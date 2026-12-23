@@ -340,8 +340,14 @@ details.sec[open]>.sech .chev,details.fold[open]>.foldh .chev,details.isec[open]
 .bar>div>b{position:absolute;top:0;bottom:0;left:0;background:rgba(255,255,255,.3);border-radius:4px}
 .bar:has(:focus-visible){outline:2px solid #8b6cff;border-radius:6px}
 @media(max-width:520px){.ctl .row{gap:2px}.ctl button{min-width:40px}.ctl .q{display:none}}
-.pdfv{background:var(--card2);border-radius:14px;padding:12px;display:grid;gap:12px;justify-items:center;max-height:82vh;overflow:auto}
-.pdfv canvas{max-width:100%;height:auto;background:#fff;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.15)}
+.pdfv{background:var(--card2);border-radius:14px;padding:12px;display:grid;gap:12px;justify-items:safe center;align-content:start;max-height:82vh;overflow:auto;direction:ltr;position:relative}
+.pdfv canvas{background:#fff;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.15)}
+.pdfd{position:fixed;inset:0;width:100%;height:100dvh;background:var(--bg);color:var(--ink)}.pdfd[open]{display:flex;flex-direction:column;animation:fade .18s ease}
+.pdfd header,.pdfd footer{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--card)}
+.pdfd header{border-bottom:1px solid var(--line);padding-top:max(8px,env(safe-area-inset-top))}.pdfd footer{border-top:1px solid var(--line);padding-bottom:max(8px,env(safe-area-inset-bottom))}
+.pdfd .ttl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pdfw{flex:1;min-height:0;display:flex;flex-direction:column}.pdfw>.sk{flex:1;margin:12px}.pdfw>.empty{margin:12px}.pdfw .pdfv{flex:1;max-height:none;border-radius:0}
+.pdff{flex-wrap:wrap}.pdff .nm,.file>.nm{flex:1 1 130px;min-width:0;text-align:start;overflow-wrap:anywhere}.pdff .acts{display:flex;gap:8px;margin-inline-start:auto}.pdff .acts .btn{min-height:44px}
 .sk{background:linear-gradient(90deg,var(--card2) 25%,var(--line) 50%,var(--card2) 75%);background-size:200% 100%;animation:sk 1.3s infinite;border-radius:12px}
 @keyframes sk{to{background-position:-200% 0}}
 .modal{animation:fade .18s ease}.modal .box{animation:tin .2s ease}@keyframes fade{from{opacity:0}}

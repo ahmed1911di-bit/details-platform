@@ -84,17 +84,3 @@ export const Switch = ({ on, set, label }: { on: boolean; set: (v: boolean) => v
 export async function copyText(text: string, msg: string) {
   try { await navigator.clipboard.writeText(text); toast(msg); } catch { toast("تعذّر النسخ. حدّد النص وانسخه يدويًا.", true); }
 }
-export async function openFile(itemId: string, mediaId: string, download: boolean) {
-  // نفتح النافذة قبل الانتظار عشان Safari ما يمنعها
-  const w = download ? null : window.open("", "_blank");
-  try {
-    const { url } = await call("file", { itemId, mediaId, download });
-    if (w) w.location.href = url; else window.location.href = url;
-    if (download) toast("بدأ التحميل");
-  } catch (e) { w?.close(); toast((e as Error).message, true); }
-}
-export const FileButton = ({ itemId, mediaId, label, sub, open }: { itemId: string; mediaId: string; label: string; sub: string; open: boolean }) => (
-  <button className="file" style={{ width: "100%", cursor: "pointer" }} onClick={() => (open ? openFile(itemId, mediaId, true) : toast("اشترك في المادة لتحميل الملفات"))}>
-    <span className="tic t-pdf"><Ic n="pdf" /></span><span style={{ flex: 1, textAlign: "start" }}><bdi>{label}</bdi><span className="xs mut" style={{ display: "block" }}>{sub}</span></span><Ic n={open ? "dl" : "lock"} c={open ? "" : "lockico"} />
-  </button>
-);

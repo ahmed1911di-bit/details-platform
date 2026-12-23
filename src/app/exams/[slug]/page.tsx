@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
+import { FileButton } from "@/components/pdf";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { canOpen } from "@/components/course";
 import { Filters } from "@/components/course-client";
-import { FileButton } from "@/components/client";
 import { Bd, CourseTabs, Empty, Ic, TypeIcon } from "@/components/ui";
 import { allCourses, courseBySlug, examCards, publicTree, viewer } from "@/lib/content";
 import { duration, fdateS, results } from "@/lib/fmt";

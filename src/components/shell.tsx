@@ -1,0 +1,95 @@
+"use client";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ago } from "@/lib/fmt";
+import { call, toast } from "./client";
+import type { IconName } from "./icons";
+import { Bd, Ic, Logo } from "./ui";
+
+type Me = { role: "student" | "assistant" | "admin" } | null;
+type Notif = { id: string; type: string; text: string; link: string; read: boolean; at: string };
+const NICON: Record<string, [IconName, string]> = { content: ["video", "t-video"], ann: ["mega", "t-exam"], expiry: ["clock", "t-quiz"], reply: ["check", "t-text"] };
+
+export function NotifRow({ n, onOpen }: { n: Notif; onOpen?: () => void }) {
+  const [i, c] = NICON[n.type] ?? NICON.reply;
+  return (
+    <Link className={`it ${n.read ? "" : "new"}`} href={n.link} onClick={() => { onOpen?.(); if (!n.read) void call("notifsRead", { id: n.id }, true).catch(() => {}); }}>
+      <span className={`tic ${c}`}><Ic n={i} /></span><span className="ti"><span style={{ display: "block" }}><Bd>{n.text}</Bd></span><span className="xs mut">{ago(n.at)}</span></span>
+    </Link>
+  );
+}
+export function ReadAll() {
+  const r = useRouter();
+  return <button className="btn s" onClick={async () => { await call("notifsRead"); toast("تم تعليم الكل كمقروء"); r.refresh(); }}>تعليم الكل كمقروء</button>;
+}
+
+export function Header({ me, unread, notifs, courses }: { me: Me; unread: number; notifs: Notif[]; courses: { slug: string; name: string }[] }) {
+  const path = usePathname(), [open, setOpen] = useState(false), [bell, setBell] = useState(false), [off, setOff] = useState(false);
+  const first = courses[1]?.slug ?? courses[0]?.slug ?? "java-1";
+  useEffect(() => { setOpen(false); setBell(false); }, [path]);
+  useEffect(() => {
+    const f = () => setOff(!navigator.onLine);
+    f();
+    window.addEventListener("online", f); window.addEventListener("offline", f);
+    if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") navigator.serviceWorker.register("/sw.js").catch(() => {});
+    return () => { window.removeEventListener("online", f); window.removeEventListener("offline", f); };
+  }, []);
+  useEffect(() => {
+    if (!bell && !open) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setBell(false); setOpen(false); } };
+    const c = (e: MouseEvent) => { if (!(e.target as Element).closest(".pop,.bell")) setBell(false); };
+    window.addEventListener("keydown", k); window.addEventListener("click", c);
+    return () => { window.removeEventListener("keydown", k); window.removeEventListener("click", c); };
+  }, [bell, open]);
+  const theme = () => {
+    const r = document.documentElement, dark = r.dataset.theme === "dark" || (!r.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+    r.dataset.theme = dark ? "light" : "dark";
+    document.cookie = `theme=${r.dataset.theme};path=/;max-age=31536000;samesite=lax`;
+  };
+  const staff = me && me.role !== "student";
+  const nav: [string, string, string][] = [["/", "الرئيسية", "/"], [`/courses/${first}`, "المواد", "/courses"], [`/exams/${first}`, "بنك الاختبارات", "/exams"], ["/announcements", "الإعلانات", "/announcements"], ["/about", "من أنا", "/about"]];
+  const on = (m: string) => (m === "/" ? path === "/" : path.startsWith(m));
+  const menu: [string, string][] = [["/", "الرئيسية"], ...courses.map((c) => [`/courses/${c.slug}`, c.name] as [string, string]), [`/exams/${first}`, "بنك الاختبارات"], ["/announcements", "الإعلانات"],
+    ...(me?.role === "student" ? [["/my", "لوحتي"], ["/mistakes", "أخطائي"], ["/notes", "ملاحظاتي"], ["/account", "حسابي"]] as [string, string][] : []),
+    ...(staff ? [["/admin", "لوحة التحكم"], ["/account", "حسابي"]] as [string, string][] : []), ...(!me ? [["/login", "تسجيل / دخول"]] as [string, string][] : []), ["/about", "من أنا"], ["/contact", "تواصل"]];
+  return (
+    <>
+      {off && <div className="offline" role="alert">ما فيه اتصال بالإنترنت. بنرجع نحدّث الصفحة لما يرجع.</div>}
+      <header className="hd"><div className="wrap">
+        <button className="btn icon mb" onClick={() => setOpen(true)} aria-label="القائمة" aria-expanded={open}><Ic n="menu" /></button>
+        <Link href="/" className="logo" aria-label="ديتيلز — الرئيسية"><Logo /></Link>
+        <nav className="nav" aria-label="القائمة الرئيسية">{nav.map(([h, l, m]) => <Link key={m} href={h} className={on(m) ? "on" : ""} aria-current={on(m) ? "page" : undefined}>{l}</Link>)}</nav>
+        <div className="hact">
+          {me && <button className="btn icon bell" onClick={() => setBell(!bell)} aria-label={`الإشعارات${unread ? `، ${unread} جديدة` : ""}`} aria-expanded={bell}><Ic n="bell" />{unread > 0 && <em>{unread > 99 ? "99+" : unread}</em>}</button>}
+          <button className="btn icon" onClick={theme} aria-label="تبديل الوضع الفاتح والداكن"><Ic n="moon" /></button>
+          {!me ? <Link className="btn pri" href="/login">دخول</Link> : staff ? <Link className="btn soft" href="/admin" aria-label="لوحة التحكم"><Ic n="layers" /><span className="hide-m">لوحة التحكم</span></Link> : <Link className="btn soft" href="/my" aria-label="لوحتي"><Ic n="user" /><span className="hide-m">لوحتي</span></Link>}
+        </div>
+      </div>
+        {bell && <div className="pop"><div className="row" style={{ padding: "8px 14px", borderBottom: "1px solid var(--line)" }}><b>الإشعارات</b><span className="sp" /><ReadAll /></div>
+          {notifs.map((n) => <NotifRow key={n.id} n={n} onOpen={() => setBell(false)} />)}
+          {!notifs.length && <div className="empty">ما عندك إشعارات للحين</div>}
+          <Link className="btn" href="/notifications" style={{ margin: 10, display: "flex" }}>كل الإشعارات</Link></div>}
+      </header>
+      {open && <div className="drawer open"><div className="bk" onClick={() => setOpen(false)} /><nav className="pn" aria-label="القائمة"><div className="row" style={{ marginBottom: 8 }}><Logo sm /><span className="sp" /><button className="btn icon" onClick={() => setOpen(false)} aria-label="إغلاق" autoFocus><Ic n="x" /></button></div>
+        {menu.map(([h, l]) => <Link key={h + l} href={h} onClick={() => setOpen(false)}><Bd>{l}</Bd></Link>)}</nav></div>}
+    </>
+  );
+}
+
+/** شريط تقدّم علوي أثناء الانتقال للصفحات العامة (الصفحات الخاصة لها هيكل تحميل) */
+export function NavProgress() {
+  const path = usePathname(), [on, setOn] = useState(false);
+  useEffect(() => setOn(false), [path]);
+  useEffect(() => {
+    let t = 0;
+    const f = (e: MouseEvent) => {
+      const a = (e.target as Element).closest?.("a");
+      if (!a || e.defaultPrevented && !a.href || e.metaKey || e.ctrlKey || e.shiftKey || a.target || a.hasAttribute("download") || a.origin !== location.origin || a.pathname === location.pathname) return;
+      clearTimeout(t); t = window.setTimeout(() => setOn(true), 120); window.setTimeout(() => setOn(false), 12_000);
+    };
+    document.addEventListener("click", f, true);
+    return () => { document.removeEventListener("click", f, true); clearTimeout(t); };
+  }, [path]);
+  return on ? <div className="navp" role="progressbar" aria-label="جاري فتح الصفحة" /> : null;
+}

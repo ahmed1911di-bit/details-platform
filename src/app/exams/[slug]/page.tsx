@@ -1,0 +1,40 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { canOpen } from "@/components/course";
+import { Filters } from "@/components/course-client";
+import { FileButton } from "@/components/client";
+import { Bd, CourseTabs, Empty, Ic, TypeIcon } from "@/components/ui";
+import { allCourses, courseBySlug, examCards, publicTree, viewer } from "@/lib/content";
+import { duration, fdateS, results } from "@/lib/fmt";
+
+type P = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> };
+export async function generateMetadata({ params }: P): Promise<Metadata> {
+  const c = await courseBySlug((await params).slug);
+  return c ? { title: `بنك اختبارات ${c.name}`, description: `اختبارات ${c.name} السابقة مع نماذج الإجابة وفيديوهات الحل، بفلاتر حسب النوع والفصل والدكتور.`, alternates: { canonical: `/exams/${c.slug}` } } : {};
+}
+export default async function Exams({ params, searchParams }: P) {
+  const c = await courseBySlug((await params).slug);
+  if (!c) notFound();
+  const v = await viewer(c.id);
+  if (c.hidden && !v.own) notFound();
+  const [f, t, cards, tabs] = await Promise.all([searchParams, publicTree(c), examCards(c.id), allCourses()]);
+  const all = t.items.filter((i) => i.type === "exam").map((i) => ({ i, e: cards.find((x) => x.itemId === i.id)! })).filter((x) => x.e);
+  const uniq = (l: string[]) => [...new Set(l.filter(Boolean))].map((x) => [x, x] as [string, string]);
+  const list = all.filter(({ e }) => (!f.kind || e.kind === f.kind) && (!f.term || e.term === f.term) && (!f.doctor || e.doctor === f.doctor) && (!f.ch || e.chapters.includes(+f.ch)));
+  const chs = t.sections.filter((s) => s.kind === "chapter").map((s) => [String(s.number), `Chapter ${s.number}`] as [string, string]);
+  return (
+    <section className="band"><div className="wrap stackg">
+      <div><h1>بنك الاختبارات</h1><p className="mut">كل اختبار سابق في بطاقة واحدة: ورقة الأسئلة، ونموذج الإجابة، وفيديوهات الحل.</p></div>
+      <CourseTabs list={tabs} cur={c.slug} base="/exams" />
+      {all.length > 0 && <Filters defs={[{ key: "kind", label: "النوع", value: f.kind ?? "", options: uniq(["Quiz", "Lab Exam 1", "Midterm", "Lab Exam 2", "Final"].filter((k) => all.some((x) => x.e.kind === k))) }, { key: "term", label: "الفصل الدراسي", value: f.term ?? "", options: uniq(all.map((x) => x.e.term)) }, { key: "doctor", label: "الدكتور أو الشعبة", value: f.doctor ?? "", options: uniq(all.map((x) => x.e.doctor)) }, { key: "ch", label: "Chapter", value: f.ch ?? "", options: chs }]} />}
+      {all.length > 0 && <p className="mut" style={{ margin: 0 }} aria-live="polite">{results(list.length)}</p>}
+      <div className="grid g2">{list.map(({ i, e }) => { const open = canOpen(i, v); return (
+        <article className="card" key={i.id} style={{ display: "grid", gap: 10, alignContent: "start" }}><div className="row"><TypeIcon t="exam" /><div style={{ flex: 1 }}><b><Bd>{e.kind}</Bd></b><div className="xs mut">{e.term}</div></div>{i.isFree && !i.soon && <span className="chip ok">مجاني</span>}{i.soon ? <span className="chip warn">قريبًا{i.publishOn && ` · ${fdateS(i.publishOn)}`}</span> : !open && <span className="chip"><Ic n="lock" /> مقفل</span>}</div>
+          <div className="row">{e.doctor && <span className="chip">{e.doctor}</span>}{e.chapters.map((n) => <span className="chip" key={n}><Bd>{`Chapter ${n}`}</Bd></span>)}</div>
+          {!i.soon && <div className="grid" style={{ gap: 8 }}>{e.q && <FileButton itemId={i.id} mediaId={e.q} label="ورقة الأسئلة" sub="PDF" open={open} />}{e.a && <FileButton itemId={i.id} mediaId={e.a} label="نموذج الإجابة" sub="PDF" open={open} />}
+            {i.videoCount > 0 && <Link className="file" href={`/lesson/${i.id}`} style={{ color: "var(--ink)" }}><TypeIcon t="video" /><span style={{ flex: 1 }}>فيديوهات الحل<span className="xs mut" style={{ display: "block" }}>{i.videoCount} · {duration(i.durationSec)}</span></span><Ic n={open ? "next" : "lock"} c={open ? "" : "lockico"} /></Link>}</div>}</article>); })}</div>
+      {!list.length && <Empty>{all.length ? "ما فيه اختبارات تطابق الفلاتر." : "ما نزلت اختبارات لهذه المادة للحين."}</Empty>}
+    </div></section>
+  );
+}

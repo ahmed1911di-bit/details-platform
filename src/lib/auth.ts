@@ -1,0 +1,106 @@
+import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
+import { cookies, headers } from "next/headers";
+import { cache } from "react";
+import { db, devices, loginEvents, sessions, staffPermissions, users } from "@/db";
+import { sha, token } from "./crypto";
+import { appEnv } from "./env";
+import { can, type Perm } from "./perms";
+
+export const MAX_DEVICES = 2;
+const SID = "details_sid", DID = "details_did";
+const SESSION_DAYS = 60;
+export type User = typeof users.$inferSelect & { perms: string[]; deviceId: string };
+
+const cookieOpts = (days: number) => ({
+  httpOnly: true, sameSite: "lax" as const, secure: appEnv() !== "development", path: "/", maxAge: days * 86400,
+});
+
+export const currentUser = cache(async (): Promise<User | null> => {
+  const raw = (await cookies()).get(SID)?.value;
+  if (!raw) return null;
+  const [row] = await db.select({ u: users, deviceId: devices.id })
+    .from(sessions).innerJoin(users, eq(users.id, sessions.userId)).innerJoin(devices, eq(devices.id, sessions.deviceId))
+    .where(and(eq(sessions.tokenHash, sha(raw)), gt(sessions.expiresAt, sql`now()`), isNull(devices.revokedAt), isNull(users.suspendedAt), isNull(users.deletedAt)));
+  if (!row) return null;
+  const perms = row.u.role === "assistant"
+    ? (await db.select().from(staffPermissions).where(eq(staffPermissions.userId, row.u.id))).map((p) => p.perm) : [];
+  if (!row.u.lastSeenAt || Date.now() - row.u.lastSeenAt.getTime() > 5 * 60e3) {
+    await db.update(users).set({ lastSeenAt: new Date() }).where(eq(users.id, row.u.id));
+    await db.update(devices).set({ lastSeenAt: new Date() }).where(eq(devices.id, row.deviceId));
+  }
+  return { ...row.u, perms, deviceId: row.deviceId };
+});
+export const isStaff = (u: { role: string } | null) => u?.role === "admin" || u?.role === "assistant";
+export const allowed = (u: User | null, p: Perm) => can(u, p);
+
+/** نثق بترويسة الـ IP فقط من المنصة المستضيفة (TRUST_PROXY) */
+export async function clientInfo() {
+  const h = await headers();
+  const trust = process.env.TRUST_PROXY !== "0";
+  const ip = trust ? (h.get("cf-connecting-ip") ?? h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "0.0.0.0") : "0.0.0.0";
+  const rawCity = h.get("x-vercel-ip-city") ?? h.get("cf-ipcity");
+  let city: string | null = null;
+  try { city = rawCity ? decodeURIComponent(rawCity).slice(0, 60) : null; } catch { /* ترويسة تالفة */ }
+  return { ip: ip.slice(0, 64), city, device: deviceName(h.get("user-agent") ?? "") };
+}
+export function deviceName(ua: string) {
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "جهاز";
+  const br = /Edg\//.test(ua) ? "Edge" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /OPR\//.test(ua) ? "Opera" : /Firefox|FxiOS/.test(ua) ? "Firefox" : /Chrome|CriOS/.test(ua) ? "Chrome" : /Safari/.test(ua) ? "Safari" : "متصفح";
+  return `${os} — ${br}`;
+}
+
+const activeDevices = (userId: string) =>
+  db.select().from(devices).where(and(eq(devices.userId, userId), isNull(devices.revokedAt))).orderBy(asc(devices.lastSeenAt));
+
+/** هل هذا الدخول بيطلّع جهازًا ثانيًا؟ */
+export async function deviceToEvict(userId: string) {
+  const list = await activeDevices(userId);
+  const key = (await cookies()).get(DID)?.value;
+  if (key && list.some((d) => d.keyHash === sha(key))) return null;
+  return list.length >= MAX_DEVICES ? list[0] : null;
+}
+
+export async function startSession(userId: string) {
+  const jar = await cookies();
+  const info = await clientInfo();
+  const key = jar.get(DID)?.value ?? token();
+  const raw = token();
+  await db.transaction(async (tx) => {
+    // قفل صف المستخدم يمنع دخولين متزامنين من تجاوز حد الأجهزة
+    await tx.execute(sql`select id from users where id = ${userId} for update`);
+    const [dev] = await tx.insert(devices).values({ userId, keyHash: sha(key), name: info.device, city: info.city })
+      .onConflictDoUpdate({ target: [devices.userId, devices.keyHash], set: { name: info.device, city: info.city, revokedAt: null, lastSeenAt: new Date() } }).returning();
+    const others = await tx.select().from(devices)
+      .where(and(eq(devices.userId, userId), isNull(devices.revokedAt), sql`${devices.id} <> ${dev.id}`)).orderBy(asc(devices.lastSeenAt));
+    for (const d of others.slice(0, Math.max(0, others.length - (MAX_DEVICES - 1)))) {
+      await tx.update(devices).set({ revokedAt: new Date() }).where(eq(devices.id, d.id));
+      await tx.delete(sessions).where(eq(sessions.deviceId, d.id));
+    }
+    await tx.delete(sessions).where(eq(sessions.deviceId, dev.id));
+    await tx.insert(sessions).values({ tokenHash: sha(raw), userId, deviceId: dev.id, expiresAt: new Date(Date.now() + SESSION_DAYS * 864e5) });
+    await tx.insert(loginEvents).values({ userId, deviceId: dev.id, ip: info.ip, city: info.city });
+    await detectSharing(userId, tx);
+  });
+  jar.set(SID, raw, cookieOpts(SESSION_DAYS));
+  jar.set(DID, key, cookieOpts(730));
+}
+
+/** نمط مشبوه: 4 أجهزة أو 3 مدن خلال 48 ساعة */
+async function detectSharing(userId: string, tx: Parameters<Parameters<typeof db.transaction>[0]>[0]) {
+  const [r] = await tx.execute<{ d: number; c: number }>(sql`
+    select count(distinct device_id)::int as d, count(distinct city)::int as c
+    from login_events where user_id = ${userId} and created_at > now() - interval '48 hours'`);
+  const why = r.d >= 4 && r.c >= 3 ? `${r.d} أجهزة من ${r.c} مدن خلال 48 ساعة` : r.d >= 4 ? `دخول من ${r.d} أجهزة خلال 48 ساعة` : r.c >= 3 ? `دخول من ${r.c} مدن خلال 48 ساعة` : null;
+  if (why) await tx.update(users).set({ flagReason: why }).where(and(eq(users.id, userId), eq(users.role, "student")));
+}
+
+export async function endSession() {
+  const jar = await cookies();
+  const raw = jar.get(SID)?.value;
+  if (raw) await db.delete(sessions).where(eq(sessions.tokenHash, sha(raw)));
+  jar.delete(SID);
+}
+export async function revokeAllDevices(userId: string) {
+  await db.update(devices).set({ revokedAt: new Date() }).where(and(eq(devices.userId, userId), isNull(devices.revokedAt)));
+  await db.delete(sessions).where(eq(sessions.userId, userId));
+}

@@ -1,0 +1,150 @@
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { cache } from "react";
+import {
+  attempts, courses, db, enrollments, examDates, examVideos, folders, items, itemFiles, javaFiles, mediaAssets, pastExams, progress, questions, quizzes, sections, studyPlans, terms, timestamps,
+} from "@/db";
+import { currentUser, isStaff, type User } from "./auth";
+import { today } from "./fmt";
+import { can } from "./perms";
+
+export type Course = typeof courses.$inferSelect;
+export type Item = {
+  id: string; courseId: string; sectionId: string; folderId: string | null; type: typeof items.$inferSelect["type"]; title: string;
+  status: typeof items.$inferSelect["status"]; publishOn: string | null; isFree: boolean; position: number; tags: string[];
+  mediaId: string | null; durationSec: number; javaCount: number; videoCount: number; soon: boolean; live: boolean;
+};
+export type Folder = { id: string; name: string; items: Item[] };
+export type Section = {
+  id: string; kind: typeof sections.$inferSelect["kind"]; number: number | null; title: string;
+  loose: Item[]; folders: Folder[]; items: Item[];
+};
+export type Tree = { course: Course; sections: Section[]; items: Item[] };
+
+const everyCourse = cache(() => db.select().from(courses).orderBy(asc(courses.position)));
+/** المواد الظاهرة للجميع */
+export const allCourses = cache(async () => (await everyCourse()).filter((c) => !c.hidden));
+/** كل المواد مع نسخ الفصل القادم والنسخ السابقة (للوحة التحكم ولمشتركيها) */
+export const coursesWithHidden = everyCourse;
+export const courseBySlug = async (slug: string) => (await everyCourse()).find((c) => c.slug === slug) ?? null;
+export const courseById = async (id: string) => (await everyCourse()).find((c) => c.id === id) ?? null;
+
+/** شجرة المادة كاملة بترتيبها. المصدر الوحيد لكل الأرقام في الموقع، فما تختلف بين صفحة وثانية. */
+export async function loadTree(course: Course, opts: { drafts?: boolean } = {}): Promise<Tree> {
+  const [secs, fols, its] = await Promise.all([
+    db.select().from(sections).where(eq(sections.courseId, course.id)).orderBy(asc(sections.position)),
+    db.select({ f: folders }).from(folders).innerJoin(sections, eq(sections.id, folders.sectionId)).where(eq(sections.courseId, course.id)).orderBy(asc(folders.position)),
+    db.select({
+      id: items.id, courseId: items.courseId, sectionId: items.sectionId, folderId: items.folderId, type: items.type, title: items.title, status: items.status,
+      publishOn: items.publishOn, isFree: items.isFree, position: items.position, tags: items.tags, mediaId: items.mediaId,
+      durationSec: sql<number>`coalesce((select m.duration_sec from media_assets m where m.id = items.media_id and m.kind = 'video'), 0) + coalesce((select sum(m.duration_sec)::int from exam_videos v join media_assets m on m.id = v.media_id where v.item_id = items.id), 0)`,
+      javaCount: sql<number>`(select count(*)::int from java_files j where j.item_id = items.id)`,
+      videoCount: sql<number>`(select count(*)::int from exam_videos v where v.item_id = items.id)`,
+    }).from(items).where(eq(items.courseId, course.id)).orderBy(asc(items.position), asc(items.createdAt)),
+  ]);
+  const day = today();
+  const free = new Set(secs.filter((s) => s.kind === "start").map((s) => s.id));
+  const list: Item[] = its.map((i) => {
+    const live = i.status === "published" || (i.status === "scheduled" && !!i.publishOn && i.publishOn <= day);
+    return { ...i, isFree: i.isFree || free.has(i.sectionId), live, soon: !live && i.status !== "draft" };
+  }).filter((i) => opts.drafts || i.status !== "draft");
+  const out: Section[] = secs.map((s) => {
+    const mine = list.filter((i) => i.sectionId === s.id);
+    const fs = fols.filter((x) => x.f.sectionId === s.id).map((x) => ({ id: x.f.id, name: x.f.name, items: mine.filter((i) => i.folderId === x.f.id) }));
+    const ids = new Set(fs.map((f) => f.id));
+    const loose = mine.filter((i) => !i.folderId || !ids.has(i.folderId));
+    return { id: s.id, kind: s.kind, number: s.number, title: s.title, loose, folders: fs, items: [...loose, ...fs.flatMap((f) => f.items)] };
+  });
+  return { course, sections: out, items: out.flatMap((s) => s.items) };
+}
+export const publicTree = cache((c: Course) => loadTree(c));
+
+export function stats(t: Tree) {
+  const live = t.items.filter((i) => i.live);
+  return {
+    sections: t.sections.filter((s) => s.items.length).length,
+    chapters: t.sections.filter((s) => s.kind === "chapter").length,
+    items: live.length, soon: t.items.filter((i) => i.soon).length,
+    seconds: live.reduce((a, i) => a + i.durationSec, 0),
+  };
+}
+export const percent = (list: Item[], done: Set<string>) => {
+  const live = list.filter((i) => i.live);
+  return live.length ? Math.floor((live.filter((i) => done.has(i.id)).length / live.length) * 100) : 0;
+};
+
+/* ---------- الصلاحية ---------- */
+export type Enrollment = typeof enrollments.$inferSelect;
+export const activeEnrollments = cache(async (userId: string): Promise<Enrollment[]> =>
+  db.select().from(enrollments).where(and(eq(enrollments.userId, userId), isNull(enrollments.revokedAt), gte(enrollments.expiresOn, today()))));
+
+export async function owns(user: User | null, courseId: string) {
+  if (!user) return false;
+  if (isStaff(user)) return can(user, "content");
+  return (await activeEnrollments(user.id)).some((e) => e.courseId === courseId);
+}
+
+type ItemRow = typeof items.$inferSelect & { sectionKindIsStart: boolean };
+export async function getItem(id: string): Promise<ItemRow | null> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const [r] = await db.select({ i: items, kind: sections.kind }).from(items).innerJoin(sections, eq(sections.id, items.sectionId)).where(eq(items.id, id));
+  return r ? { ...r.i, sectionKindIsStart: r.kind === "start" } : null;
+}
+export type Access = "open" | "locked" | "soon" | "hidden";
+export async function accessTo(user: User | null, i: ItemRow): Promise<Access> {
+  if (can(user, "content")) return "open";
+  if (i.status === "draft") return "hidden";
+  const live = i.status === "published" || (i.status === "scheduled" && !!i.publishOn && i.publishOn <= today());
+  if (!live) return "soon";
+  if (i.isFree || i.sectionKindIsStart || (await owns(user, i.courseId))) return "open";
+  return "locked";
+}
+
+export const completed = cache(async (userId: string) =>
+  new Set((await db.select({ id: progress.itemId }).from(progress).where(and(eq(progress.userId, userId), isNotNull(progress.completedAt)))).map((r) => r.id)));
+
+/* ---------- الفصول والاختبارات القادمة ---------- */
+export const currentTerm = cache(async () => {
+  const [t] = await db.select().from(terms).where(gte(terms.endsOn, today())).orderBy(asc(terms.endsOn)).limit(1);
+  return t ?? null;
+});
+export async function nextExam(courseId: string) {
+  const [e] = await db.select().from(examDates).where(and(eq(examDates.courseId, courseId), gte(examDates.day, today()))).orderBy(asc(examDates.day)).limit(1);
+  return e ?? null;
+}
+export async function currentPlan(courseId: string) {
+  const e = await db.select({ p: studyPlans, day: examDates.day }).from(examDates).innerJoin(studyPlans, eq(studyPlans.id, examDates.planId))
+    .where(and(eq(examDates.courseId, courseId), gte(examDates.day, today()))).orderBy(asc(examDates.day)).limit(1);
+  return e[0] ? { ...e[0].p, day: e[0].day } : null;
+}
+
+/* ---------- تفاصيل الدرس ---------- */
+export async function lessonExtras(i: ItemRow) {
+  const codeId = i.type === "code" ? i.id : i.solutionItemId;
+  const [stamps, files, code, exam, vids, quiz, nq, asset] = await Promise.all([
+    db.select().from(timestamps).where(eq(timestamps.itemId, i.id)).orderBy(asc(timestamps.sec)),
+    db.select({ id: itemFiles.id, label: itemFiles.label, mediaId: itemFiles.mediaId, size: mediaAssets.size }).from(itemFiles).innerJoin(mediaAssets, eq(mediaAssets.id, itemFiles.mediaId)).where(and(eq(itemFiles.itemId, i.id), eq(mediaAssets.status, "ready"))).orderBy(asc(itemFiles.position)),
+    codeId ? db.select().from(javaFiles).where(eq(javaFiles.itemId, codeId)).orderBy(asc(javaFiles.position), asc(javaFiles.name)) : [],
+    i.type === "exam" ? db.select().from(pastExams).where(eq(pastExams.itemId, i.id)) : [],
+    i.type === "exam" ? db.select({ id: examVideos.id, title: examVideos.title, mediaId: examVideos.mediaId, durationSec: mediaAssets.durationSec, status: mediaAssets.status }).from(examVideos).innerJoin(mediaAssets, eq(mediaAssets.id, examVideos.mediaId)).where(eq(examVideos.itemId, i.id)).orderBy(asc(examVideos.position)) : [],
+    i.type === "quiz" ? db.select().from(quizzes).where(eq(quizzes.itemId, i.id)) : [],
+    i.type === "quiz" ? db.select({ n: sql<number>`count(*)::int` }).from(questions).where(and(eq(questions.itemId, i.id), isNull(questions.deletedAt))) : [],
+    i.mediaId ? db.select().from(mediaAssets).where(eq(mediaAssets.id, i.mediaId)) : [],
+  ]);
+  return { stamps, files, code, exam: exam[0] ?? null, vids, quiz: quiz[0] ?? null, questionCount: nq[0]?.n ?? 0, asset: asset[0] ?? null };
+}
+export const quizAttempts = (userId: string, itemId: string) =>
+  db.select().from(attempts).where(and(eq(attempts.userId, userId), eq(attempts.itemId, itemId), isNotNull(attempts.submittedAt))).orderBy(desc(attempts.submittedAt));
+
+export async function examCards(courseId: string) {
+  return db.select({ itemId: pastExams.itemId, kind: pastExams.kind, term: pastExams.termLabel, doctor: pastExams.doctor, chapters: pastExams.chapters, q: pastExams.questionsMediaId, a: pastExams.answersMediaId })
+    .from(pastExams).innerJoin(items, eq(items.id, pastExams.itemId)).where(eq(items.courseId, courseId));
+}
+export const itemsByIds = (ids: string[]) => (ids.length ? db.select({ id: items.id, title: items.title, type: items.type, courseId: items.courseId }).from(items).where(inArray(items.id, ids)) : Promise.resolve([]));
+
+/** للطالب الداخل: كل بيانات صفحة المادة بدفعة وحدة */
+export async function viewer(courseId: string) {
+  const user = await currentUser();
+  const own = await owns(user, courseId);
+  const student = user?.role === "student" && own;
+  return { user, own, student, staff: isStaff(user), done: student ? await completed(user!.id) : new Set<string>(), expiry: student ? (await activeEnrollments(user!.id)).find((e) => e.courseId === courseId)!.expiresOn : null };
+}

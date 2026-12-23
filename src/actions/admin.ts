@@ -1,0 +1,268 @@
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
+import {
+  announcements, coupons, courses, db, enrollments, examDates, items, mediaAssets, pendingReviews, questions, sessions, staffPermissions, studyPlans, surveyQuestions, terms, testimonials, users,
+} from "@/db";
+import { bad, missing } from "@/lib/api";
+import { audit } from "@/lib/audit";
+import { revokeAllDevices } from "@/lib/auth";
+import { fdate, today } from "@/lib/fmt";
+import { audience, notify } from "@/lib/messaging";
+import { refundOrder } from "@/lib/pay";
+import { ASSIGNABLE, type Perm } from "@/lib/perms";
+import { quizTitle, regrade } from "@/lib/quiz";
+import { saveSetting } from "@/lib/settings";
+import { email, phone } from "./auth";
+import { action } from "./define";
+
+const id = z.uuid("معرّف غير صحيح");
+const day = z.iso.date("اختر تاريخًا صحيحًا");
+const line = (m: string, n = 200) => z.string().trim().min(1, m).max(n);
+const ok = { ok: true } as const;
+const p = <P extends Perm>(perm: P) => ({ perm });
+const one = <T,>(r: T[], m?: string): T => { if (!r[0]) throw missing(m); return r[0]; };
+const who = (u: { name: string | null; phone: string | null; email: string | null }) => u.name || u.phone || u.email || "طالب";
+const theUser = async (i: string) => one(await db.select().from(users).where(and(eq(users.id, i), isNull(users.deletedAt))), "الطالب غير موجود");
+const theCourse = async (i: string) => one(await db.select().from(courses).where(eq(courses.id, i)), "المادة غير موجودة");
+
+/* ---------- الإعلانات ---------- */
+export const annAdd = action(p("announcements"), z.object({ courseId: id.nullable(), title: line("اكتب العنوان"), body: line("اكتب نص الإعلان", 5000), pinned: z.boolean(), membersOnly: z.boolean(), notify: z.boolean() }), async ({ notify: ping, ...v }, user) => {
+  if (!v.courseId) v.membersOnly = false;
+  await db.insert(announcements).values(v);
+  await audit(user, "أضاف إعلانًا", v.title);
+  const sent = ping ? await notify(await audience(v.courseId), "ann", `إعلان: ${v.title}`, "/announcements") : 0;
+  return { sent };
+});
+export const annSave = action(p("announcements"), z.object({ id, pinned: z.boolean() }), async ({ id, pinned }, user) => {
+  const a = one(await db.update(announcements).set({ pinned }).where(eq(announcements.id, id)).returning());
+  await audit(user, pinned ? "ثبّت إعلانًا" : "ألغى تثبيت إعلان", a.title);
+  return ok;
+});
+export const annDelete = action(p("announcements"), z.object({ id }), async ({ id }, user) => {
+  const a = one(await db.delete(announcements).where(eq(announcements.id, id)).returning());
+  await audit(user, "حذف إعلانًا", a.title);
+  return ok;
+});
+
+/* ---------- خطط المذاكرة ومواعيد الاختبارات ---------- */
+export const planAdd = action(p("plans"), z.object({ courseId: id, examName: line("اكتب اسم الاختبار", 80), day, title: z.string().trim().max(200), itemIds: z.array(id).max(300) }), async ({ courseId, examName, day, title, itemIds }, user) => {
+  if (day < today()) throw bad("تاريخ الاختبار لازم يكون قادم");
+  const own = new Set((await db.select({ id: items.id }).from(items).where(eq(items.courseId, courseId))).map((i) => i.id));
+  if (itemIds.some((i) => !own.has(i))) throw bad("فيه عنصر من مادة ثانية");
+  await db.transaction(async (tx) => {
+    const [plan] = itemIds.length ? await tx.insert(studyPlans).values({ courseId, title: title || `خطة المذاكرة: ${examName}`, itemIds }).returning() : [];
+    await tx.insert(examDates).values({ courseId, name: examName, day, planId: plan?.id });
+    await audit(user, itemIds.length ? "أضاف خطة مذاكرة" : "أضاف موعد اختبار", `${examName} — ${fdate(day)}`, tx);
+  });
+  return ok;
+});
+export const examDay = action(p("plans"), z.object({ id, day }), async ({ id, day }, user) => {
+  const e = one(await db.update(examDates).set({ day }).where(eq(examDates.id, id)).returning());
+  await audit(user, "عدّل موعد اختبار", `${e.name} — ${fdate(day)}`);
+  return ok;
+});
+export const planDelete = action(p("plans"), z.object({ id }), async ({ id }, user) => {
+  const e = one(await db.delete(examDates).where(eq(examDates.id, id)).returning());
+  if (e.planId) await db.delete(studyPlans).where(eq(studyPlans.id, e.planId));
+  await audit(user, "حذف موعد اختبار", e.name);
+  return ok;
+});
+
+/* ---------- إجابات للمراجعة ---------- */
+async function accept(questionId: string, text: string, user: { id: string; name: string | null; role: string }) {
+  const q = one(await db.select().from(questions).where(eq(questions.id, questionId)));
+  if (!q.accepted.includes(text)) await db.update(questions).set({ accepted: [...q.accepted, text] }).where(eq(questions.id, questionId));
+  const fixed = await regrade(questionId);
+  await audit(user, "اعتمد إجابة كصحيحة", text.slice(0, 120));
+  const t = await quizTitle(q.itemId);
+  await notify([...new Set(fixed.map((f) => f.userId))], "reply", `اعتمد المدرّس إجابتك في «${t}» وتعدّلت درجتك`, `/quiz/${q.itemId}`);
+  return { fixed: fixed.length };
+}
+export const answerAccept = action(p("answers"), z.object({ id }), async ({ id }, user) => {
+  const r = one(await db.select().from(pendingReviews).where(and(eq(pendingReviews.id, id), eq(pendingReviews.status, "pending"))), "انتهت مراجعة هذه الإجابة من قبل");
+  const text = typeof r.value === "object" && r.value ? r.value.fix : String(r.value);
+  return accept(r.questionId, text, user);
+});
+export const answerReject = action(p("answers"), z.object({ id }), async ({ id }, user) => {
+  const r = one(await db.update(pendingReviews).set({ status: "rejected", reviewedAt: new Date() }).where(and(eq(pendingReviews.id, id), eq(pendingReviews.status, "pending"))).returning(), "انتهت مراجعة هذه الإجابة من قبل");
+  const [q] = await db.select().from(questions).where(eq(questions.id, r.questionId));
+  await notify([r.userId], "reply", `راجع المدرّس إجابتك في «${await quizTitle(q.itemId)}» وطلعت غير صحيحة. السؤال موجود في أخطائي.`, "/mistakes");
+  await audit(user, "رفض إجابة", (typeof r.value === "object" && r.value ? r.value.fix : String(r.value)).slice(0, 120));
+  return ok;
+});
+export const answerAdd = action(p("answers"), z.object({ questionId: id, text: z.string().min(1, "اكتب الإجابة").max(5000) }), ({ questionId, text }, user) => accept(questionId, text.replace(/\r\n/g, "\n"), user));
+export const answerCase = action(p("answers"), z.object({ questionId: id, caseSensitive: z.boolean() }), async ({ questionId, caseSensitive }, user) => {
+  one(await db.update(questions).set({ caseSensitive }).where(eq(questions.id, questionId)).returning());
+  await audit(user, caseSensitive ? "فعّل حساسية الأحرف لسؤال" : "ألغى حساسية الأحرف لسؤال");
+  return { fixed: (await regrade(questionId)).length };
+});
+
+/* ---------- الاستبيانات ---------- */
+export const surveyAdd = action(p("surveys"), z.object({ courseId: id, type: z.enum(["rating", "choice", "text"]), prompt: line("اكتب السؤال", 500), options: z.array(line("خيار فاضي")).max(12).default([]) }), async (v, user) => {
+  if (v.type === "choice" && v.options.length < 2) throw bad("اكتب خيارين على الأقل");
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(surveyQuestions).where(eq(surveyQuestions.courseId, v.courseId));
+  await db.insert(surveyQuestions).values({ ...v, position: n });
+  await audit(user, "أضاف سؤال استبيان", v.prompt);
+  return ok;
+});
+export const surveyEdit = action(p("surveys"), z.object({ id, prompt: line("اكتب السؤال", 500) }), async ({ id, prompt }, user) => {
+  one(await db.update(surveyQuestions).set({ prompt }).where(eq(surveyQuestions.id, id)).returning());
+  await audit(user, "عدّل سؤال استبيان", prompt);
+  return ok;
+});
+export const surveyDelete = action(p("surveys"), z.object({ id }), async ({ id }, user) => {
+  const q = one(await db.update(surveyQuestions).set({ deletedAt: new Date() }).where(eq(surveyQuestions.id, id)).returning());
+  await audit(user, "حذف سؤال استبيان", q.prompt);
+  return ok;
+});
+
+/* ---------- الطلاب ---------- */
+const student = async (i: string) => { const u = await theUser(i); if (u.role !== "student") throw bad("هذا حساب إدارة"); return u; };
+export const grant = action(p("students"), z.object({ userId: id, courseId: id, until: day }), async ({ userId, courseId, until }, user) => {
+  const [u, c] = [await student(userId), await theCourse(courseId)];
+  if (until < today()) throw bad("تاريخ النهاية لازم يكون قادم");
+  await db.insert(enrollments).values({ userId, courseId, source: "grant", expiresOn: until })
+    .onConflictDoUpdate({ target: [enrollments.userId, enrollments.courseId], set: { expiresOn: until, revokedAt: null, remindedAt: null } });
+  await audit(user, "منح صلاحية", `${who(u)} ← ${c.name} حتى ${fdate(until)}`);
+  await notify([userId], "reply", `انفتحت لك ${c.name} حتى ${fdate(until)}`, `/courses/${c.slug}`);
+  return ok;
+});
+export const revoke = action(p("students"), z.object({ userId: id, courseId: id }), async ({ userId, courseId }, user) => {
+  const [u, c] = [await student(userId), await theCourse(courseId)];
+  await db.update(enrollments).set({ revokedAt: new Date() }).where(and(eq(enrollments.userId, userId), eq(enrollments.courseId, courseId)));
+  await audit(user, "سحب صلاحية", `${who(u)} ← ${c.name}`);
+  return ok;
+});
+export const suspend = action(p("students"), z.object({ userId: id, on: z.boolean() }), async ({ userId, on }, user) => {
+  const u = await student(userId);
+  await db.update(users).set({ suspendedAt: on ? new Date() : null }).where(eq(users.id, userId));
+  if (on) await db.delete(sessions).where(eq(sessions.userId, userId));
+  await audit(user, on ? "أوقف حسابًا" : "ألغى إيقاف حساب", who(u));
+  return ok;
+});
+export const logoutAll = action(p("students"), z.object({ userId: id }), async ({ userId }, user) => {
+  const u = await student(userId);
+  await revokeAllDevices(userId);
+  await audit(user, "سجّل خروج كل الأجهزة", who(u));
+  return ok;
+});
+export const clearFlag = action(p("students"), z.object({ userId: id }), async ({ userId }, user) => {
+  const u = await student(userId);
+  await db.update(users).set({ flagReason: null }).where(eq(users.id, userId));
+  await db.execute(sql`delete from login_events where user_id = ${userId}`);
+  await audit(user, "أزال تنبيه النمط المشبوه", who(u));
+  return ok;
+});
+
+/* ---------- الفصول ---------- */
+export const termAdd = action(p("terms"), z.object({ name: line("اكتب اسم الفصل", 80), startsOn: day, endsOn: day }), async (v, user) => {
+  if (v.endsOn <= v.startsOn) throw bad("نهاية الفصل لازم تكون بعد بدايته");
+  await db.insert(terms).values(v);
+  await audit(user, "أضاف فصلًا دراسيًا", `${v.name} حتى ${fdate(v.endsOn)}`);
+  return ok;
+});
+export const termSave = action(p("terms"), z.object({ id, name: line("اكتب اسم الفصل", 80), startsOn: day, endsOn: day }), async ({ id, ...v }, user) => {
+  if (v.endsOn <= v.startsOn) throw bad("نهاية الفصل لازم تكون بعد بدايته");
+  one(await db.update(terms).set(v).where(eq(terms.id, id)).returning());
+  await audit(user, "عدّل فصلًا دراسيًا", `${v.name} حتى ${fdate(v.endsOn)}`);
+  return ok;
+});
+export const extendAll = action(p("terms"), z.object({ courseId: id, until: day }), async ({ courseId, until }, user) => {
+  const c = await theCourse(courseId);
+  const r = await db.update(enrollments).set({ expiresOn: until, remindedAt: null })
+    .where(and(eq(enrollments.courseId, courseId), isNull(enrollments.revokedAt), sql`${enrollments.expiresOn} >= ${today()}`, sql`${enrollments.expiresOn} < ${until}`)).returning({ u: enrollments.userId });
+  await audit(user, "تمديد جماعي", `${c.name} حتى ${fdate(until)} (${r.length})`);
+  await notify(r.map((x) => x.u), "reply", `تمددت صلاحية ${c.name} حتى ${fdate(until)}`, "/my");
+  return { count: r.length };
+});
+export const extendOne = action(p("terms"), z.object({ contact: z.string().trim().min(1, "اكتب جوال الطالب أو بريده"), courseId: id, until: day }), async ({ contact, courseId, until }, user) => {
+  const c = await theCourse(courseId);
+  const ph = phone.safeParse(contact), em = email.safeParse(contact);
+  const [u] = ph.success ? await db.select().from(users).where(eq(users.phone, ph.data)) : em.success ? await db.select().from(users).where(eq(users.email, em.data)) : [];
+  if (!u) throw missing("ما لقينا طالبًا بهذا الجوال أو البريد");
+  if (until < today()) throw bad("تاريخ النهاية لازم يكون قادم");
+  const [e] = await db.update(enrollments).set({ expiresOn: until, remindedAt: null }).where(and(eq(enrollments.userId, u.id), eq(enrollments.courseId, courseId), isNull(enrollments.revokedAt))).returning();
+  if (!e) throw bad(`${who(u)} مو مشترك في ${c.name}. امنحه الصلاحية من صفحته.`);
+  await audit(user, "تمديد فردي", `${who(u)} ← ${c.name} حتى ${fdate(until)}`);
+  await notify([u.id], "reply", `تمددت صلاحية ${c.name} حتى ${fdate(until)}`, "/my");
+  return { name: who(u) };
+});
+
+/* ---------- المالية (للمدير فقط) ---------- */
+export const couponAdd = action(p("coupons"), z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,24}$/, "الكود حروف إنجليزية وأرقام، من 3 إلى 24"), type: z.enum(["pct", "amt"]), value: z.number().positive("القيمة لازم تكون أكبر من صفر"), expiresOn: day, maxUses: z.number().int().min(1).max(100_000), marketer: z.string().trim().max(80) }), async (v, user) => {
+  if (v.type === "pct" && (v.value > 100 || !Number.isInteger(v.value))) throw bad("النسبة رقم صحيح من 1 إلى 100");
+  if (v.expiresOn < today()) throw bad("تاريخ الانتهاء لازم يكون قادم");
+  const [c] = await db.insert(coupons).values({ ...v, value: v.type === "amt" ? Math.round(v.value * 100) : v.value }).onConflictDoNothing().returning();
+  if (!c) throw bad("فيه كوبون بنفس الكود");
+  await audit(user, "أنشأ كوبونًا", v.code);
+  return ok;
+});
+export const couponToggle = action(p("coupons"), z.object({ id, active: z.boolean() }), async ({ id, active }, user) => {
+  const c = one(await db.update(coupons).set({ active }).where(eq(coupons.id, id)).returning());
+  await audit(user, active ? "فعّل كوبونًا" : "أوقف كوبونًا", c.code);
+  return ok;
+});
+export const refund = action(p("refunds"), z.object({ orderId: id, reason: line("اختر السبب") }), async ({ orderId, reason }, user) => { await refundOrder(orderId, reason, user); return ok; });
+
+/* ---------- المساعدون ---------- */
+const perms = z.array(z.enum(ASSIGNABLE.map((a) => a.key) as [string, ...string[]])).max(20);
+export const assistantAdd = action(p("assistants"), z.object({ name: line("اكتب الاسم", 80), contact: z.string().trim().min(1, "اكتب البريد أو الجوال"), perms }), async ({ name, contact, perms }, user) => {
+  const ph = phone.safeParse(contact), em = email.safeParse(contact);
+  if (!ph.success && !em.success) throw bad("اكتب بريدًا أو رقم جوال صحيح");
+  const key = ph.success ? { phone: ph.data } : { email: em.data! };
+  const [ex] = await db.select().from(users).where(ph.success ? eq(users.phone, ph.data) : eq(users.email, em.data!));
+  if (ex && ex.role !== "student") throw bad("هذا الحساب مضاف من قبل");
+  await db.transaction(async (tx) => {
+    const [u] = ex ? await tx.update(users).set({ name, role: "assistant" }).where(eq(users.id, ex.id)).returning() : await tx.insert(users).values({ ...key, name, role: "assistant" }).returning();
+    if (perms.length) await tx.insert(staffPermissions).values(perms.map((perm) => ({ userId: u.id, perm }))).onConflictDoNothing();
+    await audit(user, "أضاف مساعدًا", name, tx);
+  });
+  return ok;
+});
+const assistant = async (i: string) => { const u = await theUser(i); if (u.role !== "assistant") throw missing("المساعد غير موجود"); return u; };
+export const assistantPerms = action(p("assistants"), z.object({ userId: id, perms }), async ({ userId, perms }, user) => {
+  const u = await assistant(userId);
+  await db.transaction(async (tx) => {
+    await tx.delete(staffPermissions).where(eq(staffPermissions.userId, userId));
+    if (perms.length) await tx.insert(staffPermissions).values([...new Set(perms)].map((perm) => ({ userId, perm })));
+    await audit(user, "عدّل صلاحيات مساعد", u.name ?? "", tx);
+  });
+  return ok;
+});
+export const assistantRemove = action(p("assistants"), z.object({ userId: id }), async ({ userId }, user) => {
+  const u = await assistant(userId);
+  await db.transaction(async (tx) => {
+    await tx.delete(staffPermissions).where(eq(staffPermissions.userId, userId));
+    await tx.delete(sessions).where(eq(sessions.userId, userId));
+    await tx.update(users).set({ role: "student" }).where(eq(users.id, userId));
+    await audit(user, "أزال مساعدًا", u.name ?? "", tx);
+  });
+  return ok;
+});
+
+/* ---------- إعدادات الموقع ---------- */
+const opt = (n = 200) => z.string().trim().max(n);
+const http = z.union([z.literal(""), z.url("اكتب رابطًا كاملًا يبدأ بـ https://").refine((u) => /^https:\/\//.test(u), "الرابط لازم يبدأ بـ https://")]);
+const cfg = p("settings");
+const checkVideo = async (m: string | null) => { if (m && one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, m))).kind !== "video") throw bad("اختر ملف فيديو"); };
+export const siteSave = action(cfg, z.object({
+  teacher: opt(80), bio: opt(5000), aboutShort: opt(500), introMediaId: id.nullable(),
+  whatsapp: z.union([z.literal(""), phone]), email: z.union([z.literal(""), email]), telegram: http, x: http,
+}), async (v, user) => {
+  await checkVideo(v.introMediaId);
+  await saveSetting("site", { ...v, whatsapp: v.whatsapp ? "966" + v.whatsapp.slice(1) : "" });
+  await audit(user, "عدّل بيانات الموقع");
+  return ok;
+});
+export const courseSave = action(cfg, z.object({ id, description: opt(600), price: z.number().min(0).max(10_000), groupUrl: http, introMediaId: id.nullable() }), async ({ id, price, ...v }, user) => {
+  await checkVideo(v.introMediaId);
+  const old = await theCourse(id), halalas = Math.round(price * 100);
+  if (halalas > 0 && halalas < 100) throw bad("أقل سعر ريال واحد");
+  await db.update(courses).set({ ...v, price: halalas }).where(eq(courses.id, id));
+  await audit(user, old.price !== halalas ? `غيّر السعر من ${old.price / 100} إلى ${price} ر.س` : "عدّل بيانات مادة", old.name);
+  return ok;
+});
+export const faqSave = action(cfg, z.object({ faq: z.array(z.object({ q: line("اكتب السؤال", 300), a: line("اكتب الجواب", 2000) })).max(30) }), async ({ faq }, user) => { await saveSetting("faq", faq); await audit(user, "عدّل الأسئلة الشائعة"); return ok; });
+export const legalSave = action(cfg, z.object({ terms: opt(30_000), privacy: opt(30_000), refund: opt(30_000), approved: z.boolean() }), async (v, user) => { await saveSetting("legal", v); await audit(user, v.approved ? "اعتمد النصوص القانونية" : "عدّل النصوص القانونية"); return ok; });
+export const testimonialAdd = action(cfg, z.object({ name: line("اكتب الاسم", 80), text: line("اكتب الرأي", 600) }), async (v, user) => { await db.insert(testimonials).values(v); await audit(user, "أضاف رأي طالب", v.name); return ok; });
+export const testimonialDelete = action(cfg, z.object({ id }), async ({ id }, user) => { const t = one(await db.delete(testimonials).where(eq(testimonials.id, id)).returning()); await audit(user, "حذف رأي طالب", t.name); return ok; });

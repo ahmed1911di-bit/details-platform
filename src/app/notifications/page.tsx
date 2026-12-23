@@ -1,0 +1,13 @@
+import type { Metadata } from "next";
+import { desc, eq } from "drizzle-orm";
+import { NotifRow, ReadAll } from "@/components/shell";
+import { Empty, NeedLogin } from "@/components/ui";
+import { db, notifications } from "@/db";
+import { currentUser } from "@/lib/auth";
+export const metadata: Metadata = { title: "الإشعارات", robots: { index: false } };
+export default async function Page() {
+  const u = await currentUser();
+  if (!u) return <NeedLogin next="/notifications" />;
+  const l = await db.select().from(notifications).where(eq(notifications.userId, u.id)).orderBy(desc(notifications.createdAt)).limit(100);
+  return <section className="band"><div className="wrap stackg" style={{ maxWidth: 760 }}><div className="row"><h1 style={{ margin: 0 }}>الإشعارات</h1><span className="sp" />{l.some((n) => !n.readAt) && <ReadAll />}</div>{l.length ? <div className="card" style={{ padding: 0, overflow: "hidden" }}>{l.map((n) => <NotifRow key={n.id} n={{ id: n.id, type: n.type, text: n.text, link: n.link, read: !!n.readAt, at: n.createdAt.toISOString() }} />)}</div> : <Empty>ما عندك إشعارات للحين.</Empty>}</div></section>;
+}

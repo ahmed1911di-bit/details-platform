@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { gradeAnswer, isClose, normCode, normOutput, passed } from "../src/lib/grade";
+import { highlight } from "../src/lib/java";
+import { clock, count, parseClock, results, sar } from "../src/lib/fmt";
+import { readXlsx, writeCsv, writeXlsx } from "../src/lib/xlsx";
+import { discountOf } from "../src/lib/pay";
+import { parseStamps } from "../src/actions/content";
+import { can } from "../src/lib/perms";
+
+const base = { correctIndex: 1, errorLine: 5, accepted: [] as string[], caseSensitive: true };
+test("توقع المخرج: المسافات في الأطراف ما تأثر، وحالة الأحرف تفرق", () => {
+  const q = { ...base, type: "output" as const, accepted: ["Hi5\n10"] };
+  assert.ok(gradeAnswer(q, "  Hi5  \r\n10 \n\n"));
+  assert.ok(!gradeAnswer(q, "hi5\n10"));
+  assert.ok(gradeAnswer({ ...q, caseSensitive: false }, "hi5\n10"));
+  assert.ok(!gradeAnswer(q, "Hi5 10"));
+  assert.ok(!gradeAnswer(q, ""));
+});
+test("صحّح الخطأ: المسافات داخل الكود والفاصلة المنقوطة الناقصة ما تأثر", () => {
+  const q = { ...base, type: "error" as const, accepted: ["ArrayList<Integer> list = new ArrayList<>();"] };
+  assert.ok(gradeAnswer(q, { line: 5, fix: "ArrayList < Integer > list=new ArrayList<>( )" }));
+  assert.ok(!gradeAnswer(q, { line: 4, fix: "ArrayList<Integer> list = new ArrayList<>();" }));
+  assert.ok(!gradeAnswer(q, { line: 5, fix: "ArrayList<Integer> list = newArrayList<>();" }));
+  assert.notEqual(normCode('print("a b")'), normCode('print("ab")'));
+  assert.equal(normCode("int   x = 5 ;"), normCode("int x=5"));
+});
+test("الإجابة القريبة فقط تروح للمراجعة", () => {
+  const q = { ...base, type: "output" as const, accepted: ["7banana"] };
+  assert.ok(isClose(q, "7 banana!"));
+  assert.ok(!isClose(q, "compile error here"));
+  assert.ok(!isClose({ ...base, type: "mcq" }, 2));
+});
+test("نسبة النجاح", () => { assert.ok(passed(3, 5, 60)); assert.ok(!passed(2, 5, 60)); assert.ok(!passed(0, 0, 60)); assert.ok(passed(2, 3, 66)); });
+test("تلوين Java آمن ويحافظ على النص", () => {
+  const src = 'if (a < b && "<script>".length() > 0) { // تعليق <b>\n  return 0x1F; }';
+  const h = highlight(src), text = h.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  assert.equal(text, src);
+  assert.ok(!h.includes("<script>") && h.includes('class="kc"') && h.includes('class="c"'));
+});
+test("صيغ العدد والوقت بالعربي", () => {
+  assert.equal(results(1), "نتيجة واحدة"); assert.equal(results(2), "نتيجتان"); assert.equal(results(7), "7 نتائج"); assert.equal(results(12), "12 نتيجة"); assert.equal(results(103), "103 نتائج");
+  assert.equal(count(11, "أ", "ب", "ج", "د"), "11 د");
+  assert.equal(clock(716), "11:56"); assert.equal(parseClock("11:56"), 716); assert.equal(parseClock("1:02:05"), 3725); assert.equal(parseClock("11:99"), null); assert.equal(sar(19900), "199 ر.س");
+});
+test("الفواصل: تنرفض خارج مدة الفيديو", () => {
+  assert.deepEqual(parseStamps("11:56 Ex2\n00:00 Ex1", 800), [{ sec: 0, label: "Ex1" }, { sec: 716, label: "Ex2" }]);
+  assert.throws(() => parseStamps("20:00 Ex3", 800), /بعد نهاية الفيديو/);
+  assert.throws(() => parseStamps("بدون وقت", 800));
+});
+test("Excel ذهاب وعودة، وCSV بدون حقن معادلات", () => {
+  const rows = [["Chapter 1 | A & B <x>", 5], ["نص عربي\"", 12.5]];
+  assert.deepEqual(readXlsx(writeXlsx("ورقة", ["ا", "ب"], rows)), [["ا", "ب"], ["Chapter 1 | A & B <x>", "5"], ['نص عربي"', "12.5"]]);
+  assert.ok(writeCsv([["=HYPERLINK(1)"]]).includes("'=HYPERLINK"));
+  assert.throws(() => readXlsx(new Uint8Array([1, 2, 3])));
+});
+test("الخصم ما يتجاوز السعر", () => { assert.equal(discountOf(19900, { type: "pct", value: 20 }), 3980); assert.equal(discountOf(19900, { type: "amt", value: 50000 }), 19900); });
+test("الصفحات المالية ما تنعطى للمساعد حتى لو انكتبت في صلاحياته", () => {
+  const a = { role: "assistant", perms: ["content", "sales", "refunds", "settings"] };
+  assert.ok(can(a, "content") && !can(a, "sales") && !can(a, "refunds") && !can(a, "settings") && !can(a, "assistants") && !can(a, "students"));
+  assert.ok(can({ role: "admin", perms: [] }, "sales") && !can({ role: "student", perms: ["content"] }, "content") && !can(null, "home"));
+});

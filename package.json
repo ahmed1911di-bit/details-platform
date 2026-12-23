@@ -1,0 +1,49 @@
+{
+  "name": "details-platform",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "postinstall": "node scripts/copy-assets.mjs",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
+    "db:setup": "tsx --env-file-if-exists=.env scripts/setup.ts",
+    "db:demo": "tsx --env-file-if-exists=.env scripts/demo.ts",
+    "cron": "tsx --env-file-if-exists=.env scripts/cron.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/unit.test.ts",
+    "test:providers": "tsx --env-file-if-exists=.env --test tests/providers.test.ts",
+    "test:e2e": "tsx --env-file-if-exists=.env --test tests/api.test.ts"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "aws4fetch": "^1.0.20",
+    "drizzle-orm": "^0.45.4",
+    "fflate": "^0.8.4",
+    "hls.js": "^1.7.5",
+    "next": "^16.5.3",
+    "pdfjs-dist": "^6.5.438",
+    "postgres": "^4.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.16",
+    "tus-js-client": "^4.3.1",
+    "web-push": "^4.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^5.9.3"
+  }
+}

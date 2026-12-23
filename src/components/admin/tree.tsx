@@ -1,0 +1,105 @@
+"use client";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { elements } from "@/lib/fmt";
+import { call, Confirm, Modal, Switch, useAct } from "../client";
+import { Bd, Ic, TYPE_LABEL, TypeIcon, type ItemKind } from "../ui";
+import { MediaPicker, type AssetLite } from "./upload";
+
+type It = { id: string; type: ItemKind; title: string; status: "draft" | "published" | "scheduled" | "soon"; publishOn: string | null; isFree: boolean; folderId: string | null; javaCount: number; media: string | null };
+type Sec = { id: string; kind: string; title: string; folders: { id: string; name: string }[]; items: It[] };
+export const STATUS = { draft: "مسودة", published: "منشور", scheduled: "مجدول", soon: "قريبًا" } as const;
+type Drag = { kind: "sec" | "item" | "folder"; id: string; sec: string } | null;
+const moveIn = <T,>(l: T[], i: number, j: number) => { const x = [...l]; const [m] = x.splice(i, 1); x.splice(j, 0, m); return x; };
+
+export function ContentTree({ course, sections, template, assets }: { course: { id: string; slug: string; name: string; hidden: boolean; clone: boolean }; sections: Sec[]; template: string[]; assets: AssetLite[] }) {
+  const [secs, setSecs] = useState(sections), [drag, setDrag] = useState<Drag>(null), [over, setOver] = useState(""), [box, setBox] = useState<string | null>(null), [val, setVal] = useState(""), [del, setDel] = useState<{ t: string; m: string; go: () => Promise<unknown> } | null>(null), [pick, setPick] = useState<Set<string>>(new Set());
+  const { busy, run } = useAct(), r = useRouter();
+  useEffect(() => setSecs(sections), [sections]);
+  const patch = (id: string, v: Partial<It>) => setSecs((l) => l.map((s) => ({ ...s, items: s.items.map((i) => (i.id === id ? { ...i, ...v } : i)) })));
+  const save = async (i: It, v: Partial<It>, msg: string) => { patch(i.id, v); if (!(await run(() => call("itemSave", { id: i.id, ...v }), msg))) patch(i.id, i); };
+  const ordered = (s: Sec) => [...s.items.filter((i) => !i.folderId), ...s.folders.flatMap((f) => s.items.filter((i) => i.folderId === f.id))];
+  /** ينقل عنصرًا لقسم/مجلد قبل عنصر معيّن، أو في الآخر */
+  const place = async (id: string, to: string, folderId: string | null, before: string | null) => {
+    const item = secs.flatMap((s) => s.items).find((i) => i.id === id)!, old = secs;
+    const next = secs.map((s) => {
+      let items = s.items.filter((i) => i.id !== id);
+      if (s.id === to) { const at = before ? items.findIndex((i) => i.id === before) : -1; items = at < 0 ? [...items, { ...item, folderId }] : [...items.slice(0, at), { ...item, folderId }, ...items.slice(at)]; }
+      return { ...s, items };
+    });
+    setSecs(next);
+    const order = ordered(next.find((s) => s.id === to)!).map((i) => i.id);
+    if (!(await run(() => call("itemMove", { id, sectionId: to, folderId, order }), "تم حفظ الترتيب"))) setSecs(old);
+  };
+  const bump = (s: Sec, i: It, d: number) => { const g = s.items.filter((x) => x.folderId === i.folderId), k = g.indexOf(i), o = g[k + d]; if (!o) return; void place(i.id, s.id, i.folderId, d < 0 ? o.id : g[k + 2]?.id ?? null); };
+  const orderSecs = (l: Sec[]) => { const old = secs; setSecs(l); void run(() => call("sectionOrder", { courseId: course.id, ids: l.map((s) => s.id) }), "تم حفظ الترتيب").then((x) => x || setSecs(old)); };
+  const orderFolders = (s: Sec, l: Sec["folders"]) => { setSecs((a) => a.map((x) => (x.id === s.id ? { ...x, folders: l } : x))); void run(() => call("folderOrder", { sectionId: s.id, ids: l.map((f) => f.id) }), "تم ترتيب المجلدات"); };
+  const drop = (sec: Sec, folderId: string | null, before: string | null) => {
+    if (drag?.kind === "item" && drag.id !== before) void place(drag.id, sec.id, folderId, before);
+    if (drag?.kind === "sec" && drag.id !== sec.id) orderSecs(moveIn(secs, secs.findIndex((s) => s.id === drag.id), secs.findIndex((s) => s.id === sec.id)));
+    if (drag?.kind === "folder" && drag.sec === sec.id && folderId && folderId !== drag.id) orderFolders(sec, moveIn(sec.folders, sec.folders.findIndex((f) => f.id === drag.id), sec.folders.findIndex((f) => f.id === folderId)));
+    setDrag(null); setOver("");
+  };
+  const dz = (key: string, sec: Sec, folderId: string | null, before: string | null) => ({
+    onDragOver: (e: React.DragEvent) => { if (!drag) return; e.preventDefault(); e.stopPropagation(); setOver(key); },
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); e.stopPropagation(); drop(sec, folderId, before); },
+  });
+  const grab = (d: Drag) => ({ draggable: true, onDragStart: (e: React.DragEvent) => { e.stopPropagation(); e.dataTransfer.setData("text/plain", "x"); e.dataTransfer.effectAllowed = "move"; setDrag(d); }, onDragEnd: () => { setDrag(null); setOver(""); } });
+  const ask = (k: string, v = "") => { setBox(k); setVal(v); };
+  const form = (label: string, go: () => Promise<unknown>, msg: string, extra?: React.ReactNode) => <form className="form" onSubmit={async (e) => { e.preventDefault(); if (await run(go, msg)) setBox(null); }}>{extra}<label>{label}<input value={val} onChange={(e) => setVal(e.target.value)} required maxLength={200} autoFocus dir="auto" /></label><div><button className={`btn pri ${busy ? "busy" : ""}`}>حفظ</button></div></form>;
+
+  const row = (s: Sec, i: It) => (
+    <div key={i.id} className={`trow ${i.folderId ? "inf" : ""} ${drag?.id === i.id ? "drag" : ""} ${over === i.id ? "over" : ""}`} {...dz(i.id, s, i.folderId, i.id)}>
+      <input type="checkbox" checked={pick.has(i.id)} onChange={(e) => setPick((p) => { const n = new Set(p); if (e.target.checked) n.add(i.id); else n.delete(i.id); return n; })} aria-label={`حدد ${i.title}`} style={{ width: 20, height: 20, minHeight: 0, flex: "none" }} />
+      <span className="hdl" {...grab({ kind: "item", id: i.id, sec: s.id })} title="اسحب العنصر"><Ic n="grip" /></span><TypeIcon t={i.type} />
+      <span className="tt"><Link href={`/admin/content/${i.id}`} style={{ color: "var(--ink)", fontWeight: 500 }}><Bd>{i.title}</Bd></Link> {(i.type === "video" || i.type === "pdf") && i.media !== "ready" && <span className={`chip ${i.media === "processing" ? "warn" : "bad"}`}>{!i.media ? "بدون ملف" : i.media === "processing" ? "يتجهز" : "الملف فيه مشكلة"}</span>}{i.type === "code" && <span className="chip pri">{i.javaCount} ملف</span>}</span>
+      <span className="acts">
+        <select value={i.status} onChange={(e) => { const status = e.target.value as It["status"]; if ((status === "scheduled" || status === "soon") && !i.publishOn) { const d = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10); void save(i, { status, publishOn: d }, `الحالة: ${STATUS[status]}`); } else void save(i, { status }, `الحالة: ${STATUS[status]}`); }} aria-label="حالة النشر">{Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        {(i.status === "scheduled" || i.status === "soon") && <input type="date" value={i.publishOn ?? ""} onChange={(e) => e.target.value && void save(i, { publishOn: e.target.value }, "تم حفظ التاريخ")} aria-label="تاريخ النزول" />}
+        <select value={i.folderId ? `f:${i.folderId}` : `s:${s.id}`} onChange={(e) => { const [k, id] = [e.target.value[0], e.target.value.slice(2)]; const to = k === "s" ? id : secs.find((x) => x.folders.some((f) => f.id === id))!.id; void place(i.id, to, k === "f" ? id : null, null); }} aria-label="انقل إلى" style={{ maxWidth: 190 }}>
+          {secs.filter((x) => (x.kind === "exams") === (i.type === "exam")).map((x) => <optgroup key={x.id} label={x.title}><option value={`s:${x.id}`}>{x.folders.length ? "بدون مجلد" : x.title}</option>{x.folders.map((f) => <option key={f.id} value={`f:${f.id}`}>{f.name}</option>)}</optgroup>)}</select>
+        {s.kind !== "start" && <label className="row xs" style={{ gap: 6 }}>مجاني <Switch on={i.isFree} set={(v) => void save(i, { isFree: v }, v ? "صار معاينة مجانية" : "ألغينا المعاينة المجانية")} label="معاينة مجانية" /></label>}
+        <button className="btn icon" onClick={() => bump(s, i, -1)} aria-label="أعلى"><Ic n="up" /></button><button className="btn icon" onClick={() => bump(s, i, 1)} aria-label="أسفل"><Ic n="down" /></button>
+        <Link className="btn icon" href={`/admin/content/${i.id}`} aria-label={`تعديل ${i.title}`}><Ic n="edit" /></Link>
+      </span></div>
+  );
+  return (
+    <>
+      {course.hidden && <div className="alert warn"><span style={{ flex: "1 1 240px" }}>{course.clone ? "نسخة الفصل القادم، غير ظاهرة للطلاب. لما تجهز اعتمدها وتاخذ مكان المادة الحالية." : "نسخة سابقة يكمل عليها مشتركوها لين تنتهي صلاحيتهم."}</span>{course.clone && <><button className="btn pri" onClick={() => setDel({ t: "اعتماد نسخة الفصل القادم", m: "تاخذ النسخة مكان المادة الحالية للمشتركين الجدد. المشتركون الحاليون يكملون على النسخة السابقة.", go: () => run(() => call("cloneActivate", { courseId: course.id }), (x) => { r.push(`/admin/content?course=${x.slug}`); return "تم اعتماد النسخة"; }) })}>اعتماد النسخة</button><button className="btn danger" onClick={() => setDel({ t: "حذف النسخة", m: "تنحذف النسخة بكل عناصرها. الملفات تبقى في المكتبة.", go: () => run(() => call("cloneDelete", { courseId: course.id }), () => { r.push("/admin/content"); return "انحذفت النسخة"; }) })}>حذف</button></>}</div>}
+      <div className="row"><button className="btn pri" onClick={() => setBox("item")}><Ic n="plus" /> إضافة عنصر</button><button className="btn" onClick={() => ask("chapter")}><Ic n="plus" /> Chapter جديد من القالب</button><button className="btn" onClick={() => ask("tpl", template.join("\n"))}><Ic n="folder" /> قالب المجلدات</button>{!course.hidden && <button className="btn" onClick={() => ask("clone")}><Ic n="copy" /> نسخ هيكل المادة للفصل القادم</button>}</div>
+      {pick.size > 0 && <div className="alert info" style={{ position: "sticky", top: 72, zIndex: 20 }}><b>{elements(pick.size)} محدد</b><span className="sp" /><button className={`btn pri ${busy ? "busy" : ""}`} onClick={async () => { const x = await run(() => call("publishMany", { ids: [...pick] }), (y) => `انتشر ${y.published}${y.skipped ? `، وتخطينا ${y.skipped} غير جاهز أو منشور` : ""}`); if (x) setPick(new Set()); }}>نشر المحدد</button><button className="btn" onClick={() => setPick(new Set())}>إلغاء التحديد</button></div>}
+      <div className="tree">{secs.map((s, si) => (
+        <details key={s.id} open={si < 2} className={`sec ${over === s.id && drag?.kind === "sec" ? "over" : ""}`} onDragOver={(e) => { if (drag?.kind === "sec") { e.preventDefault(); setOver(s.id); } }} onDrop={(e) => { if (drag?.kind === "sec") { e.preventDefault(); drop(s, null, null); } }}>
+          <summary className="sech" style={{ flexWrap: "wrap" }}><span className="hdl" {...grab({ kind: "sec", id: s.id, sec: s.id })} title="اسحب القسم"><Ic n="grip" /></span><b style={{ flex: "1 1 160px" }}><Bd>{s.title}</Bd></b><span className="xs mut">{elements(s.items.length)}</span><span className="chev"><Ic n="chev" /></span></summary>
+          <div className="secb">
+            <div className="fhd"><span className="sp" /><button className="btn" onClick={() => ask(`fadd:${s.id}`)}><Ic n="folder" /> مجلد جديد</button><button className="btn icon" onClick={() => ask(`sren:${s.id}`, s.title)} aria-label="إعادة تسمية القسم"><Ic n="edit" /></button><button className="btn icon" disabled={!si} onClick={() => orderSecs(moveIn(secs, si, si - 1))} aria-label="القسم لأعلى"><Ic n="up" /></button><button className="btn icon" disabled={si === secs.length - 1} onClick={() => orderSecs(moveIn(secs, si, si + 1))} aria-label="القسم لأسفل"><Ic n="down" /></button>{s.kind === "chapter" && <button className="btn icon danger" onClick={() => setDel({ t: "حذف القسم", m: `ينحذف «${s.title}» ومجلداته.`, go: () => run(() => call("sectionDelete", { id: s.id }), "انحذف القسم") })} aria-label="حذف القسم"><Ic n="trash" /></button>}</div>
+            {s.items.filter((i) => !i.folderId).map((i) => row(s, i))}
+            {s.folders.map((f, fi) => { const l = s.items.filter((i) => i.folderId === f.id); return (
+              <div key={f.id}><div className={`fhd ${over === f.id ? "over" : ""}`} {...dz(f.id, s, f.id, l[0]?.id ?? null)}><span className="hdl" {...grab({ kind: "folder", id: f.id, sec: s.id })} title="اسحب المجلد"><Ic n="grip" /></span><Ic n="folder" /><b style={{ flex: 1 }}>{f.name}</b><span className="xs mut">{elements(l.length)}</span><button className="btn icon" onClick={() => ask(`fren:${f.id}`, f.name)} aria-label={`إعادة تسمية ${f.name}`}><Ic n="edit" /></button><button className="btn icon" disabled={!fi} onClick={() => orderFolders(s, moveIn(s.folders, fi, fi - 1))} aria-label="المجلد لأعلى"><Ic n="up" /></button><button className="btn icon" disabled={fi === s.folders.length - 1} onClick={() => orderFolders(s, moveIn(s.folders, fi, fi + 1))} aria-label="المجلد لأسفل"><Ic n="down" /></button><button className="btn icon danger" onClick={() => setDel({ t: "حذف المجلد", m: l.length ? `ينحذف مجلد «${f.name}». عناصره (${l.length}) ما تنحذف، وتنتقل لـ «بدون مجلد».` : `ينحذف مجلد «${f.name}».`, go: () => run(() => call("folderDelete", { id: f.id }), "انحذف المجلد") })} aria-label={`حذف ${f.name}`}><Ic n="trash" /></button></div>
+                {l.map((i) => row(s, i))}{!l.length && <div className={`fempty ${over === `e${f.id}` ? "over" : ""}`} {...dz(`e${f.id}`, s, f.id, null)}>اسحب العناصر هنا</div>}</div>); })}
+            {!s.items.length && !s.folders.length && <div className="fempty" {...dz(`e${s.id}`, s, null, null)}>القسم فاضي</div>}
+          </div></details>))}</div>
+      {box === "chapter" && <Modal title="Chapter جديد" onClose={() => setBox(null)}>{form("اسم الـ Chapter بدون رقم، مثل: Recursion", () => call("chapterAdd", { courseId: course.id, title: val }), "انضاف الـ Chapter", <p className="mut sm" style={{ margin: 0 }}>ينضاف برقمه التالي ومعه المجلدات: {template.join("، ")}.</p>)}</Modal>}
+      {box === "clone" && <Modal title="نسخ هيكل المادة" onClose={() => setBox(null)}>{form("اسم الفصل القادم", () => call("cloneCourse", { courseId: course.id, label: val }).then((x) => { r.push(`/admin/content?course=${x.slug}`); return x; }), "تم نسخ الهيكل كمسودات", <p className="mut sm" style={{ margin: 0 }}>تتكون نسخة بنفس الأقسام والمجلدات والعناصر كمسودات، والملفات مربوطة من المكتبة بدون تكرار. الطلاب ما يشوفونها لين تعتمدها.</p>)}</Modal>}
+      {box === "tpl" && <Modal title="قالب مجلدات الـ Chapter" onClose={() => setBox(null)}><form className="form" onSubmit={async (e) => { e.preventDefault(); if (await run(() => call("templateSave", { names: val.split("\n").map((x) => x.trim()).filter(Boolean) }), "تم حفظ القالب")) setBox(null); }}><label>سطر لكل مجلد<textarea value={val} onChange={(e) => setVal(e.target.value)} rows={5} /></label><p className="mut sm" style={{ margin: 0 }}>ينطبق على أي Chapter جديد، والموجود ما يتغير.</p><div><button className="btn pri">حفظ القالب</button></div></form></Modal>}
+      {box?.startsWith("fadd:") && <Modal title="مجلد جديد" onClose={() => setBox(null)}>{form("اسم المجلد", () => call("folderAdd", { sectionId: box.slice(5), name: val }), "انضاف المجلد")}</Modal>}
+      {box?.startsWith("fren:") && <Modal title="إعادة تسمية المجلد" onClose={() => setBox(null)}>{form("الاسم", () => call("folderRename", { id: box.slice(5), name: val }), "تم الحفظ")}</Modal>}
+      {box?.startsWith("sren:") && <Modal title="إعادة تسمية القسم" onClose={() => setBox(null)}>{form("الاسم", () => call("sectionRename", { id: box.slice(5), title: val }), "تم الحفظ")}</Modal>}
+      {box === "item" && <AddItem secs={secs} assets={assets} onClose={() => setBox(null)} />}
+      {del && <Confirm title={del.t} text={del.m} yes={del.t} busy={busy} onClose={() => setDel(null)} onYes={async () => { await del.go(); setDel(null); }} />}
+    </>
+  );
+}
+
+function AddItem({ secs, assets, onClose }: { secs: Sec[]; assets: AssetLite[]; onClose: () => void }) {
+  const [sec, setSec] = useState(secs.find((s) => s.kind === "chapter")?.id ?? secs[0].id), s = secs.find((x) => x.id === sec)!, [folder, setFolder] = useState(s.folders[0]?.id ?? ""), [type, setType] = useState<ItemKind>("video"), [title, setTitle] = useState(""), [media, setMedia] = useState<string | null>(null), { busy, run } = useAct(), r = useRouter();
+  const kinds: ItemKind[] = s.kind === "exams" ? ["exam"] : ["video", "pdf", "text", "code", "quiz"], t = kinds.includes(type) ? type : kinds[0];
+  return (
+    <Modal title="إضافة عنصر" onClose={onClose}><form className="form" onSubmit={async (e) => { e.preventDefault(); const x = await run(() => call("itemAdd", { sectionId: sec, folderId: folder || null, type: t, title, mediaId: t === "video" || t === "pdf" ? media : null }), "انضاف العنصر كمسودة"); if (x) { onClose(); if (!["video", "pdf"].includes(t)) r.push(t === "quiz" ? `/admin/quizzes/${x.id}` : `/admin/content/${x.id}`); } }}>
+      <div className="grid g2" style={{ gap: 12 }}><label>القسم<select value={sec} onChange={(e) => { setSec(e.target.value); setFolder(secs.find((x) => x.id === e.target.value)?.folders[0]?.id ?? ""); }}>{secs.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></label>{s.folders.length > 0 && <label>المجلد<select value={folder} onChange={(e) => setFolder(e.target.value)}><option value="">بدون مجلد</option>{s.folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>}<label>النوع<select value={t} onChange={(e) => { setType(e.target.value as ItemKind); setMedia(null); }}>{kinds.map((k) => <option key={k} value={k}>{TYPE_LABEL[k]}</option>)}</select></label></div>
+      <label>العنوان<input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} dir="auto" placeholder="Chapter 7 (Part 3) | Processing Arrays" /></label>
+      {(t === "video" || t === "pdf") && <MediaPicker key={t} kind={t} value={media} onChange={setMedia} assets={assets} label={t === "video" ? "الفيديو" : "ملف PDF"} />}
+      <div><button className={`btn pri ${busy ? "busy" : ""}`}>إضافة العنصر</button></div></form></Modal>
+  );
+}

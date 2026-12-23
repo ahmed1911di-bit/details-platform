@@ -1,0 +1,32 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { ICONS, type IconName } from "./icons";
+import { LOGO } from "./logo-svg";
+
+export const Ic = ({ n, c = "" }: { n: IconName; c?: string }) => <svg className={`i ${c}`} viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[n] }} />;
+export const Logo = ({ sm }: { sm?: boolean }) => <span className={`logo ${sm ? "sm" : ""}`} dangerouslySetInnerHTML={{ __html: LOGO }} />;
+
+export const TYPE_LABEL = { video: "فيديو", pdf: "ملف PDF", text: "شرح نصي", quiz: "اختبار قصير", exam: "حزمة اختبار سابق", code: "حل Java", survey: "استبيان" } as const;
+export type ItemKind = keyof typeof TYPE_LABEL;
+export const TypeIcon = ({ t }: { t: ItemKind }) => <span className={`tic t-${t}`}><Ic n={t} /></span>;
+
+/** يعزل النص الإنجليزي والأرقام داخل العربي عشان ما تنقلب الأقواس: Chapter 7 (Part 3) | Processing Arrays */
+export function Bd({ children }: { children: string | null | undefined }) {
+  const parts = String(children ?? "").split(/([A-Za-z@][A-Za-z0-9 .()|&,:+\-#'_/<>=]*[A-Za-z0-9)>]|[A-Za-z])/);
+  if (parts.length === 3 && !parts[0] && !parts[2]) return <bdi dir="ltr" className="bl">{parts[1]}</bdi>;
+  return <>{parts.map((p, i) => (i % 2 ? <bdi dir="ltr" key={i}>{p}</bdi> : p))}</>;
+}
+export const Clock = ({ children }: { children: string }) => <bdi dir="ltr" className="mono">{children}</bdi>;
+export const Bar = ({ p }: { p: number }) => <div className="prog" role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label="نسبة الإنجاز"><i style={{ width: `${p}%` }} /></div>;
+export const Ring = ({ p, children }: { p: number; children?: ReactNode }) => <span className="ring" style={{ ["--p" as string]: p }}><b>{children ?? `${p}%`}</b></span>;
+export const Empty = ({ children }: { children: ReactNode }) => <div className="empty card">{children}</div>;
+export const Lock = ({ icon = "lock", title, children }: { icon?: IconName; title: string; children?: ReactNode }) => (
+  <section className="band"><div className="wrap" style={{ maxWidth: 620 }}><div className="card lockpage"><span className="tic"><Ic n={icon} /></span><h1 style={{ fontSize: 26 }}>{title}</h1>{children}</div></div></section>
+);
+export const NeedLogin = ({ next }: { next: string }) => (
+  <Lock icon="user" title="سجّل دخولك أولًا"><p className="mut">هذه الصفحة للطلاب المسجلين.</p><Link className="btn pri big" href={`/login?next=${encodeURIComponent(next)}`}>تسجيل / دخول</Link></Lock>
+);
+export const CourseTabs = ({ list, cur, base }: { list: { slug: string; name: string }[]; cur: string; base: string }) => (
+  <div className="tabs">{list.map((c) => <Link key={c.slug} href={`${base}/${c.slug}`} className={c.slug === cur ? "on" : ""} aria-current={c.slug === cur ? "page" : undefined}><Bd>{c.name}</Bd></Link>)}</div>
+);
+export const shortName = (n: string) => n.replace(/^Java\s+(\d).*/, "J$1").slice(0, 3);

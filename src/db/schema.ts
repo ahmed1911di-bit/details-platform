@@ -1,0 +1,454 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, real, serial, text, timestamp, uniqueIndex, uuid,
+} from "drizzle-orm/pg-core";
+
+const id = () => uuid("id").primaryKey().defaultRandom();
+const at = (name: string) => timestamp(name, { withTimezone: true });
+const created = () => at("created_at").notNull().defaultNow();
+
+export const roleEnum = pgEnum("role", ["student", "assistant", "admin"]);
+export const sectionKind = pgEnum("section_kind", ["start", "chapter", "tutorials", "exams", "end"]);
+export const itemType = pgEnum("item_type", ["video", "pdf", "text", "code", "quiz", "exam", "survey"]);
+export const itemStatus = pgEnum("item_status", ["draft", "published", "scheduled", "soon"]);
+export const orderStatus = pgEnum("order_status", ["pending", "paid", "failed", "refunded"]);
+export const questionType = pgEnum("question_type", ["mcq", "output", "error"]);
+
+/* ---------- المستخدمون والأجهزة ---------- */
+export const users = pgTable("users", {
+  id: id(),
+  name: text("name"),
+  phone: text("phone").unique(),
+  email: text("email").unique(),
+  major: text("major"),
+  role: roleEnum("role").notNull().default("student"),
+  suspendedAt: at("suspended_at"),
+  flagReason: text("flag_reason"),
+  notifyContent: boolean("notify_content").notNull().default(true),
+  notifyAnn: boolean("notify_ann").notNull().default(true),
+  notifyExpiry: boolean("notify_expiry").notNull().default(true),
+  lastSeenAt: at("last_seen_at"),
+  deletedAt: at("deleted_at"),
+  createdAt: created(),
+});
+
+export const staffPermissions = pgTable("staff_permissions", {
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  perm: text("perm").notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.perm] })]);
+
+export const devices = pgTable("devices", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  keyHash: text("key_hash").notNull(),
+  name: text("name").notNull(),
+  city: text("city"),
+  createdAt: created(),
+  lastSeenAt: at("last_seen_at").notNull().defaultNow(),
+  revokedAt: at("revoked_at"),
+}, (t) => [uniqueIndex("devices_user_key").on(t.userId, t.keyHash)]);
+
+export const sessions = pgTable("sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  deviceId: uuid("device_id").notNull().references(() => devices.id, { onDelete: "cascade" }),
+  expiresAt: at("expires_at").notNull(),
+  createdAt: created(),
+}, (t) => [index("sessions_user").on(t.userId)]);
+
+export const loginEvents = pgTable("login_events", {
+  id: serial("id").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  deviceId: uuid("device_id"),
+  ip: text("ip"),
+  city: text("city"),
+  createdAt: created(),
+}, (t) => [index("login_events_user").on(t.userId, t.createdAt)]);
+
+export const otpCodes = pgTable("otp_codes", {
+  id: id(),
+  target: text("target").notNull(),
+  codeHash: text("code_hash").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  expiresAt: at("expires_at").notNull(),
+  consumedAt: at("consumed_at"),
+  createdAt: created(),
+}, (t) => [index("otp_target").on(t.target, t.createdAt)]);
+
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  resetAt: at("reset_at").notNull(),
+});
+
+/* ---------- المحتوى ---------- */
+export const mediaAssets = pgTable("media_assets", {
+  id: id(),
+  kind: text("kind").$type<"video" | "pdf">().notNull(),
+  name: text("name").notNull(),
+  size: real("size").notNull().default(0),
+  status: text("status").$type<"uploading" | "processing" | "ready" | "failed">().notNull().default("uploading"),
+  provider: text("provider").notNull(),
+  ref: text("ref").notNull(),
+  durationSec: integer("duration_sec").notNull().default(0),
+  error: text("error"),
+  createdAt: created(),
+});
+
+export const courses = pgTable("courses", {
+  id: id(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  nameAr: text("name_ar").notNull(),
+  code: text("code").notNull(),
+  description: text("description").notNull().default(""),
+  price: integer("price").notNull(), // بالهللات
+  groupUrl: text("group_url").notNull().default(""),
+  introMediaId: uuid("intro_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
+  position: integer("position").notNull().default(0),
+  hidden: boolean("hidden").notNull().default(false), // نسخة الفصل القادم قبل اعتمادها، أو نسخة سابقة
+  clonedFrom: uuid("cloned_from"),
+});
+
+export const terms = pgTable("terms", {
+  id: id(),
+  name: text("name").notNull(),
+  startsOn: date("starts_on").notNull(),
+  endsOn: date("ends_on").notNull(),
+  createdAt: created(),
+});
+
+export const sections = pgTable("sections", {
+  id: id(),
+  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+  kind: sectionKind("kind").notNull(),
+  number: integer("number"),
+  title: text("title").notNull(),
+  position: integer("position").notNull().default(0),
+}, (t) => [index("sections_course").on(t.courseId, t.position)]);
+
+export const folders = pgTable("folders", {
+  id: id(),
+  sectionId: uuid("section_id").notNull().references(() => sections.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  position: integer("position").notNull().default(0),
+});
+
+export const items = pgTable("items", {
+  id: id(),
+  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+  sectionId: uuid("section_id").notNull().references(() => sections.id, { onDelete: "cascade" }),
+  folderId: uuid("folder_id").references(() => folders.id, { onDelete: "set null" }),
+  type: itemType("type").notNull(),
+  title: text("title").notNull(),
+  status: itemStatus("status").notNull().default("draft"),
+  publishOn: date("publish_on"),
+  isFree: boolean("is_free").notNull().default(false),
+  position: integer("position").notNull().default(0),
+  tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+  mediaId: uuid("media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
+  body: text("body").notNull().default(""),
+  code: text("code").notNull().default(""),
+  allowDownload: boolean("allow_download").notNull().default(false),
+  solutionItemId: uuid("solution_item_id"),
+  notifiedAt: at("notified_at"),
+  createdAt: created(),
+}, (t) => [index("items_course").on(t.courseId), index("items_section").on(t.sectionId, t.position)]);
+
+export const itemFiles = pgTable("item_files", {
+  id: id(),
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  mediaId: uuid("media_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  position: integer("position").notNull().default(0),
+}, (t) => [index("item_files_item").on(t.itemId)]);
+
+export const timestamps = pgTable("timestamps", {
+  id: id(),
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  sec: integer("sec").notNull(),
+  label: text("label").notNull(),
+}, (t) => [index("timestamps_item").on(t.itemId, t.sec)]);
+
+export const javaFiles = pgTable("java_files", {
+  id: id(),
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  exercise: text("exercise").notNull().default(""),
+  code: text("code").notNull(),
+  position: integer("position").notNull().default(0),
+}, (t) => [uniqueIndex("java_files_name").on(t.itemId, t.name)]);
+
+export const pastExams = pgTable("past_exams", {
+  itemId: uuid("item_id").primaryKey().references(() => items.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  termLabel: text("term_label").notNull().default(""),
+  doctor: text("doctor").notNull().default(""),
+  chapters: integer("chapters").array().notNull().default(sql`'{}'::integer[]`),
+  questionsMediaId: uuid("questions_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
+  answersMediaId: uuid("answers_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
+});
+
+export const examVideos = pgTable("exam_videos", {
+  id: id(),
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  mediaId: uuid("media_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  position: integer("position").notNull().default(0),
+});
+
+/* ---------- الاختبارات القصيرة ---------- */
+export const quizzes = pgTable("quizzes", {
+  itemId: uuid("item_id").primaryKey().references(() => items.id, { onDelete: "cascade" }),
+  minutes: integer("minutes").notNull().default(10),
+  passPercent: integer("pass_percent").notNull().default(60),
+});
+
+export const questions = pgTable("questions", {
+  id: id(),
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  type: questionType("type").notNull(),
+  prompt: text("prompt").notNull(),
+  code: text("code").notNull().default(""),
+  options: jsonb("options").$type<string[]>().notNull().default([]),
+  correctIndex: integer("correct_index").notNull().default(0),
+  errorLine: integer("error_line").notNull().default(0),
+  accepted: jsonb("accepted").$type<string[]>().notNull().default([]),
+  caseSensitive: boolean("case_sensitive").notNull().default(true),
+  explanation: text("explanation").notNull().default(""),
+  lessonItemId: uuid("lesson_item_id").references(() => items.id, { onDelete: "set null" }),
+  position: integer("position").notNull().default(0),
+  deletedAt: at("deleted_at"),
+}, (t) => [index("questions_item").on(t.itemId, t.position)]);
+
+export type AnswerValue = number | string | { line: number; fix: string } | null;
+
+export const attempts = pgTable("attempts", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  questionIds: jsonb("question_ids").$type<string[]>().notNull(),
+  draft: jsonb("draft").$type<Record<string, AnswerValue>>().notNull().default({}),
+  startedAt: at("started_at").notNull().defaultNow(),
+  endsAt: at("ends_at").notNull(),
+  submittedAt: at("submitted_at"),
+  auto: boolean("auto").notNull().default(false),
+  score: integer("score").notNull().default(0),
+  total: integer("total").notNull().default(0),
+  passed: boolean("passed").notNull().default(false),
+}, (t) => [
+  index("attempts_user_item").on(t.userId, t.itemId),
+  uniqueIndex("attempts_one_open").on(t.userId, t.itemId).where(sql`submitted_at is null`),
+]);
+
+export const answers = pgTable("answers", {
+  attemptId: uuid("attempt_id").notNull().references(() => attempts.id, { onDelete: "cascade" }),
+  questionId: uuid("question_id").notNull().references(() => questions.id, { onDelete: "cascade" }),
+  value: jsonb("value").$type<AnswerValue>(),
+  correct: boolean("correct").notNull(),
+}, (t) => [primaryKey({ columns: [t.attemptId, t.questionId] })]);
+
+export const pendingReviews = pgTable("pending_reviews", {
+  id: id(),
+  questionId: uuid("question_id").notNull().references(() => questions.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  attemptId: uuid("attempt_id").references(() => attempts.id, { onDelete: "cascade" }), // فاضي إذا الإجابة من صفحة أخطائي
+  value: jsonb("value").$type<AnswerValue>().notNull(),
+  status: text("status").$type<"pending" | "accepted" | "rejected">().notNull().default("pending"),
+  createdAt: created(),
+  reviewedAt: at("reviewed_at"),
+}, (t) => [index("pending_status").on(t.status)]);
+
+export const mistakes = pgTable("mistakes", {
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  questionId: uuid("question_id").notNull().references(() => questions.id, { onDelete: "cascade" }),
+  count: integer("count").notNull().default(1),
+  lastAt: at("last_at").notNull().defaultNow(),
+  resolvedAt: at("resolved_at"),
+}, (t) => [primaryKey({ columns: [t.userId, t.questionId] })]);
+
+/* ---------- الشراء ---------- */
+export const coupons = pgTable("coupons", {
+  id: id(),
+  code: text("code").notNull().unique(),
+  type: text("type").$type<"pct" | "amt">().notNull(),
+  value: integer("value").notNull(), // نسبة مئوية أو هللات
+  expiresOn: date("expires_on").notNull(),
+  maxUses: integer("max_uses").notNull(),
+  marketer: text("marketer").notNull().default(""),
+  active: boolean("active").notNull().default(true),
+  createdAt: created(),
+});
+
+export const orders = pgTable("orders", {
+  id: id(),
+  number: serial("number").notNull().unique(),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  courseId: uuid("course_id").notNull().references(() => courses.id),
+  termId: uuid("term_id").notNull().references(() => terms.id),
+  couponId: uuid("coupon_id").references(() => coupons.id),
+  price: integer("price").notNull(),
+  discount: integer("discount").notNull().default(0),
+  total: integer("total").notNull(),
+  status: orderStatus("status").notNull().default("pending"),
+  provider: text("provider").notNull(),
+  providerRef: text("provider_ref"),
+  paymentRef: text("payment_ref"),
+  method: text("method").notNull().default(""),
+  createdAt: created(),
+  paidAt: at("paid_at"),
+}, (t) => [index("orders_user").on(t.userId), index("orders_status").on(t.status, t.paidAt)]);
+
+export const paymentEvents = pgTable("payment_events", {
+  id: serial("id").primaryKey(),
+  provider: text("provider").notNull(),
+  eventId: text("event_id").notNull(),
+  type: text("type").notNull(),
+  orderId: uuid("order_id"),
+  createdAt: created(),
+}, (t) => [uniqueIndex("payment_events_unique").on(t.provider, t.eventId)]);
+
+export const refunds = pgTable("refunds", {
+  id: id(),
+  orderId: uuid("order_id").notNull().unique().references(() => orders.id),
+  amount: integer("amount").notNull(),
+  reason: text("reason").notNull(),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: created(),
+});
+
+export const enrollments = pgTable("enrollments", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+  source: text("source").$type<"order" | "grant">().notNull(),
+  orderId: uuid("order_id").references(() => orders.id),
+  expiresOn: date("expires_on").notNull(), // آخر يوم شامل
+  revokedAt: at("revoked_at"),
+  remindedAt: at("reminded_at"),
+  createdAt: created(),
+}, (t) => [uniqueIndex("enrollments_user_course").on(t.userId, t.courseId)]);
+
+/* ---------- نشاط الطالب ---------- */
+export const progress = pgTable("progress", {
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  positionSec: integer("position_sec").notNull().default(0),
+  completedAt: at("completed_at"),
+  openedAt: at("opened_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.itemId] }), index("progress_recent").on(t.userId, t.openedAt)]);
+
+export const favorites = pgTable("favorites", {
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  createdAt: created(),
+}, (t) => [primaryKey({ columns: [t.userId, t.itemId] })]);
+
+export const notes = pgTable("notes", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  sec: integer("sec").notNull(),
+  text: text("text").notNull(),
+  createdAt: created(),
+}, (t) => [index("notes_user").on(t.userId, t.itemId)]);
+
+/** مشاهدات مجمّعة: صف لكل (طالب، درس، يوم) */
+export const watchDays = pgTable("watch_days", {
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  day: date("day").notNull(),
+  seconds: integer("seconds").notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.userId, t.itemId, t.day] }), index("watch_days_day").on(t.day)]);
+
+/** إعادات مجهولة الهوية: عدّاد لكل مقطع 10 ثوانٍ بدون أي ربط بالطالب */
+export const replayEvents = pgTable("replay_events", {
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  bucket: integer("bucket").notNull(),
+  count: integer("count").notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.itemId, t.bucket] })]);
+
+/* ---------- الاستبيان والإعلانات والخطط ---------- */
+export const surveyQuestions = pgTable("survey_questions", {
+  id: id(),
+  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+  type: text("type").$type<"rating" | "choice" | "text">().notNull(),
+  prompt: text("prompt").notNull(),
+  options: jsonb("options").$type<string[]>().notNull().default([]),
+  position: integer("position").notNull().default(0),
+  deletedAt: at("deleted_at"),
+});
+
+export const surveyResponses = pgTable("survey_responses", {
+  id: id(),
+  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  answers: jsonb("answers").$type<Record<string, string>>().notNull(),
+  createdAt: created(),
+}, (t) => [uniqueIndex("survey_once").on(t.courseId, t.userId)]);
+
+export const announcements = pgTable("announcements", {
+  id: id(),
+  courseId: uuid("course_id").references(() => courses.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  pinned: boolean("pinned").notNull().default(false),
+  membersOnly: boolean("members_only").notNull().default(false),
+  createdAt: created(),
+});
+
+export const studyPlans = pgTable("study_plans", {
+  id: id(),
+  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  itemIds: jsonb("item_ids").$type<string[]>().notNull().default([]),
+  createdAt: created(),
+});
+
+export const examDates = pgTable("exam_dates", {
+  id: id(),
+  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  day: date("day").notNull(),
+  planId: uuid("plan_id").references(() => studyPlans.id, { onDelete: "set null" }),
+});
+
+export const testimonials = pgTable("testimonials", {
+  id: id(),
+  name: text("name").notNull(),
+  text: text("text").notNull(),
+  createdAt: created(),
+});
+
+/* ---------- الإشعارات والسجل والإعدادات ---------- */
+export const notifications = pgTable("notifications", {
+  id: id(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: text("type").$type<"content" | "ann" | "expiry" | "reply">().notNull(),
+  text: text("text").notNull(),
+  link: text("link").notNull().default("/my"),
+  readAt: at("read_at"),
+  createdAt: created(),
+}, (t) => [index("notifications_user").on(t.userId, t.createdAt)]);
+
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  endpoint: text("endpoint").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  createdAt: created(),
+});
+
+export const auditLog = pgTable("audit_log", {
+  id: serial("id").primaryKey(),
+  actorId: uuid("actor_id"),
+  actorName: text("actor_name").notNull(),
+  action: text("action").notNull(),
+  target: text("target").notNull().default(""),
+  createdAt: created(),
+}, (t) => [index("audit_created").on(t.createdAt)]);
+
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+});

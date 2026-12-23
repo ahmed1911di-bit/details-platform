@@ -1,0 +1,55 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { lineCount } from "@/lib/java";
+import { call, Confirm, Switch, toast, useAct } from "../client";
+import { CodeView, type JFile } from "../code";
+import { Ic, type ItemKind } from "../ui";
+import { STATUS } from "./tree";
+import { MediaPicker, type AssetLite } from "./upload";
+
+type Item = { id: string; type: ItemKind; title: string; status: keyof typeof STATUS; publishOn: string | null; isFree: boolean; start: boolean; tags: string[]; mediaId: string | null; body: string; code: string; allowDownload: boolean; solutionItemId: string | null };
+type Exam = { kind: string; termLabel: string; doctor: string; chapters: number[]; questionsMediaId: string | null; answersMediaId: string | null; videos: { mediaId: string; title: string }[] };
+const Card = ({ t, children }: { t: string; children: React.ReactNode }) => <div className="card stackg"><h2 style={{ fontSize: 18, margin: 0 }}>{t}</h2>{children}</div>;
+
+export function ItemEditor({ item, assets, codes, stamps, files, java, exam, back }: { item: Item; assets: AssetLite[]; codes: { id: string; title: string }[]; stamps: string; files: { mediaId: string; label: string }[]; java: JFile[]; exam: Exam | null; back: string }) {
+  const [v, setV] = useState(item), [tags, setTags] = useState(item.tags.join("، ")), [st, setSt] = useState(stamps), [fl, setFl] = useState(files), [ex, setEx] = useState(exam), [del, setDel] = useState(false), { busy, run } = useAct(), r = useRouter();
+  const set = (x: Partial<Item>) => setV((o) => ({ ...o, ...x })), cls = `btn pri ${busy ? "busy" : ""}`, dated = v.status === "scheduled" || v.status === "soon";
+  const pdfs = assets.filter((a) => a.kind === "pdf");
+  return (
+    <>
+      <form className="card form" onSubmit={(e) => { e.preventDefault(); void run(() => call("itemSave", { id: v.id, title: v.title, status: v.status, publishOn: v.publishOn || null, isFree: v.isFree, tags: tags.split(/[,،]/).map((x) => x.trim()).filter(Boolean), ...(v.type === "video" || v.type === "pdf" ? { mediaId: v.mediaId } : {}), ...(v.type === "video" ? { solutionItemId: v.solutionItemId } : {}), ...(v.type === "text" || v.type === "video" ? { body: v.body, code: v.code } : {}) }), "تم حفظ العنصر"); }}>
+        <label>العنوان<input value={v.title} onChange={(e) => set({ title: e.target.value })} required maxLength={200} dir="auto" /></label>
+        <div className="grid g3" style={{ gap: 12 }}><label>حالة النشر<select value={v.status} onChange={(e) => set({ status: e.target.value as Item["status"] })}>{Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>{dated && <label>{v.status === "scheduled" ? "ينشر تلقائيًا بتاريخ" : "موعد النزول المتوقع"}<input type="date" value={v.publishOn ?? ""} onChange={(e) => set({ publishOn: e.target.value })} required /></label>}<label>الوسوم (افصل بفاصلة)<input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Lab، Generics" /></label></div>
+        {v.start ? <p className="mut sm" style={{ margin: 0 }}>قسم «ابدأ هنا» مجاني للجميع.</p> : <div className="row"><Switch on={v.isFree} set={(x) => set({ isFree: x })} label="معاينة مجانية" /> معاينة مجانية للزوار</div>}
+        {(v.type === "video" || v.type === "pdf") && <MediaPicker kind={v.type} value={v.mediaId} onChange={(mediaId) => set({ mediaId })} assets={assets} label={v.type === "video" ? "الفيديو" : "ملف PDF"} />}
+        {v.type === "video" && <label>ملفات حل Java المرتبطة بالفيديو<select value={v.solutionItemId ?? ""} onChange={(e) => set({ solutionItemId: e.target.value || null })}><option value="">بدون</option>{codes.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label>}
+        {(v.type === "text" || v.type === "video") && <><label>{v.type === "text" ? "الشرح" : "شرح نصي تحت الفيديو (اختياري)"}<textarea value={v.body} onChange={(e) => set({ body: e.target.value })} rows={v.type === "text" ? 10 : 3} dir="auto" /></label><label>كود Java (اختياري)<textarea className="mono" dir="ltr" spellCheck={false} value={v.code} onChange={(e) => set({ code: e.target.value })} rows={v.type === "text" ? 10 : 3} style={{ whiteSpace: "pre", overflowX: "auto" }} /></label></>}
+        <div className="row"><button className={cls}>حفظ العنصر</button><span className="sp" />{v.type !== "survey" && <button type="button" className="btn danger" onClick={() => setDel(true)}><Ic n="trash" /> حذف العنصر</button>}</div></form>
+      {v.type === "video" && <Card t="الفواصل الزمنية"><label className="form"><span className="sm mut">سطر لكل فاصل: الوقت ثم الاسم. إذا سمّيت الفاصل Ex1 أو Ex2 ينفتح ملف الحل المرتبط بنفس الاسم.</span><textarea className="mono" dir="ltr" value={st} onChange={(e) => setSt(e.target.value)} rows={6} placeholder={"00:00 Ex1\n11:56 Ex2"} aria-label="الفواصل الزمنية" /></label><div><button className={cls} onClick={() => void run(() => call("stampsSave", { itemId: v.id, text: st }), "تم حفظ الفواصل")}>حفظ الفواصل</button></div></Card>}
+      {v.type === "code" && <JavaFiles itemId={v.id} files={java} download={v.allowDownload} />}
+      {ex && <Card t="حزمة الاختبار"><div className="form"><div className="grid g3" style={{ gap: 12 }}><label>النوع<select value={ex.kind} onChange={(e) => setEx({ ...ex, kind: e.target.value })}>{["Quiz", "Lab Exam 1", "Midterm", "Lab Exam 2", "Final"].map((k) => <option key={k}>{k}</option>)}</select></label><label>الفصل الدراسي<input value={ex.termLabel} onChange={(e) => setEx({ ...ex, termLabel: e.target.value })} placeholder="الفصل الأول 2025" /></label><label>الدكتور أو الشعبة<input value={ex.doctor} onChange={(e) => setEx({ ...ex, doctor: e.target.value })} /></label></div>
+        <label>الـ Chapters اللي يغطيها<input dir="ltr" defaultValue={ex.chapters.join(", ")} onChange={(e) => setEx({ ...ex, chapters: (e.target.value.match(/\d+/g) ?? []).map(Number).filter((n) => n > 0 && n <= 40) })} placeholder="1, 2, 3" /></label>
+        <div className="grid g2" style={{ gap: 12 }}><MediaPicker kind="pdf" label="ورقة الأسئلة" value={ex.questionsMediaId} onChange={(x) => setEx({ ...ex, questionsMediaId: x })} assets={assets} /><MediaPicker kind="pdf" label="نموذج الإجابة" value={ex.answersMediaId} onChange={(x) => setEx({ ...ex, answersMediaId: x })} assets={assets} /></div>
+        <b>فيديوهات الحل</b>{ex.videos.map((x, k) => <div className="row" key={k}><input style={{ flex: "1 1 160px" }} value={x.title} onChange={(e) => setEx({ ...ex, videos: ex.videos.map((y, j) => (j === k ? { ...y, title: e.target.value } : y)) })} aria-label="عنوان الفيديو" /><bdi className="sm mut" style={{ flex: "1 1 120px" }}>{assets.find((a) => a.id === x.mediaId)?.name ?? "ملف جديد"}</bdi><button type="button" className="btn icon danger" onClick={() => setEx({ ...ex, videos: ex.videos.filter((_, j) => j !== k) })} aria-label="إزالة"><Ic n="trash" /></button></div>)}
+        <MediaPicker key={ex.videos.length} kind="video" label="إضافة فيديو حل" value={null} onChange={(id) => id && setEx({ ...ex, videos: [...ex.videos, { mediaId: id, title: `حل السؤال ${ex.videos.length + 1}` }] })} assets={assets} /></div>
+        <div><button className={cls} onClick={() => void run(() => call("examSave", { itemId: v.id, ...ex }), "تم حفظ حزمة الاختبار")}>حفظ حزمة الاختبار</button></div></Card>}
+      {(v.type === "video" || v.type === "text") && <Card t="الملفات المرفقة">{fl.map((f, k) => <div className="row" key={k}><input style={{ flex: "1 1 180px" }} value={f.label} onChange={(e) => setFl(fl.map((y, j) => (j === k ? { ...y, label: e.target.value } : y)))} aria-label="اسم الملف الظاهر" /><button className="btn icon danger" onClick={() => setFl(fl.filter((_, j) => j !== k))} aria-label="إزالة"><Ic n="trash" /></button></div>)}
+        <MediaPicker key={fl.length} kind="pdf" label="إضافة ملف PDF" value={null} onChange={(id) => id && setFl([...fl, { mediaId: id, label: pdfs.find((p) => p.id === id)?.name ?? "ملف مرفق" }])} assets={assets} /><div><button className={cls} onClick={() => void run(() => call("filesSave", { itemId: v.id, files: fl }), "تم حفظ المرفقات")}>حفظ المرفقات</button></div></Card>}
+      {del && <Confirm title="حذف العنصر" text={<>ينحذف «{v.title}» ومعه تقدّم الطلاب وملاحظاتهم عليه. الملف نفسه يبقى في المكتبة.</>} yes="احذف العنصر" busy={busy} onClose={() => setDel(false)} onYes={async () => { if (await run(() => call("itemDelete", { id: v.id }), "انحذف العنصر", false)) { r.push(back); r.refresh(); } }} />}
+    </>
+  );
+}
+
+const b64 = (f: File) => new Promise<string>((ok, no) => { const x = new FileReader(); x.onload = () => ok(String(x.result).split(",")[1] ?? ""); x.onerror = () => no(new Error("تعذّرت قراءة الملف")); x.readAsDataURL(f); });
+function JavaFiles({ itemId, files, download }: { itemId: string; files: JFile[]; download: boolean }) {
+  const { busy, run } = useAct(), [dl, setDl] = useState(download);
+  const up = async (l: FileList | null) => { if (!l?.length) return; const f = [...l]; if (f.some((x) => x.size > 4e6)) return toast("الحد الأعلى 4 MB للملف", true); await run(async () => call("javaUpload", { itemId, files: await Promise.all(f.map(async (x) => ({ name: x.name, b64: await b64(x) }))) }), (x) => `انضاف ${x.added} ملف${x.replaced ? `، وتحدّث ${x.replaced}` : ""}`); };
+  return (
+    <Card t="ملفات حل Java"><div className="row"><label className={`btn pri ${busy ? "busy" : ""}`}><Ic n="upload" /> رفع ملفات .java أو ZIP<input type="file" multiple accept=".java,.zip" className="sr" onChange={(e) => { void up(e.target.files); e.target.value = ""; }} /></label><span className="row"><Switch on={dl} set={(x) => { setDl(x); void run(() => call("itemSave", { id: itemId, allowDownload: x }), x ? "صار التحميل متاحًا للطلاب" : "أوقفنا التحميل، والنسخ متاح"); }} label="السماح بالتحميل" /> السماح للطالب بالتحميل</span></div>
+      <p className="mut sm" style={{ margin: 0 }}>الملف بنفس الاسم يتحدّث بدون ما يتغير مكانه. «مرتبط بـ» يربط الملف بفاصل زمني في فيديو الحل.</p>
+      {files.map((f, k) => <div className="uline" key={f.id}><bdi className="mono sm" style={{ flex: "1 1 140px" }}>{f.name}</bdi><span className="xs mut">{lineCount(f.code)} سطر</span><label className="row sm">مرتبط بـ<input dir="ltr" defaultValue={f.exercise} style={{ width: 90 }} onBlur={(e) => e.target.value !== f.exercise && void run(() => call("javaSave", { id: f.id, exercise: e.target.value }), "تم الربط")} /></label>
+        {[-1, 1].map((d) => <button key={d} className="btn icon" disabled={!files[k + d]} aria-label={d < 0 ? "أعلى" : "أسفل"} onClick={() => { const ids = files.map((x) => x.id); [ids[k], ids[k + d]] = [ids[k + d], ids[k]]; void run(() => call("javaOrder", { itemId, ids }), "تم الترتيب"); }}><Ic n={d < 0 ? "up" : "down"} /></button>)}<button className="btn icon danger" aria-label={`حذف ${f.name}`} onClick={() => void run(() => call("javaDelete", { id: f.id }), `انحذف ${f.name}`)}><Ic n="trash" /></button></div>)}
+      {files.length > 0 && <><b>معاينة</b><CodeView files={files} download={dl} /></>}</Card>
+  );
+}

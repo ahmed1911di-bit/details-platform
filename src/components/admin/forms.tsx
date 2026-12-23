@@ -1,0 +1,71 @@
+"use client";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Registry } from "@/actions";
+import { call, Confirm, Modal, Switch, useAct } from "../client";
+import { Bd, Ic } from "../ui";
+
+type Name = keyof Registry;
+/** زر ينفذ عملية، مع تأكيد اختياري */
+export function Do({ name, input, ok, children, cls = "btn", confirm, disabled, label }: { name: Name; input: unknown; ok: string; children: ReactNode; cls?: string; confirm?: { t: string; m: string }; disabled?: boolean; label?: string }) {
+  const { busy, run } = useAct(), [ask, setAsk] = useState(false);
+  const go = async () => { await run(() => call(name, input), ok); setAsk(false); };
+  return <><button className={`${cls} ${busy ? "busy" : ""}`} disabled={disabled} aria-label={label} onClick={() => (confirm ? setAsk(true) : void go())}>{children}</button>{ask && confirm && <Confirm title={confirm.t} text={confirm.m} yes={confirm.t} busy={busy} onClose={() => setAsk(false)} onYes={() => void go()} />}</>;
+}
+export function Search({ placeholder }: { placeholder: string }) {
+  const sp = useSearchParams(), p = usePathname(), r = useRouter(), [v, setV] = useState(sp.get("q") ?? ""), first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } const t = setTimeout(() => { const s = new URLSearchParams(sp); if (v.trim()) s.set("q", v.trim()); else s.delete("q"); s.delete("page"); r.replace(`${p}?${s}`, { scroll: false }); }, 300); return () => clearTimeout(t); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [v]);
+  return <div className="search"><Ic n="search" /><input type="search" value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} aria-label={placeholder} dir="auto" /></div>;
+}
+type C = { id: string; name: string };
+const S = ({ list, name = "courseId", all }: { list: C[]; name?: string; all?: string }) => <select name={name} aria-label="المادة">{all && <option value="">{all}</option>}{list.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>;
+/** نموذج عام: يجمع الحقول ويرسلها */
+export function F({ name, map, ok, children, submit, onDone, cls = "card form" }: { name: Name; map: (f: Record<string, string>, d: FormData) => unknown; ok: string | ((r: never) => string); children: ReactNode; submit: string; onDone?: () => void; cls?: string }) {
+  const { busy, run } = useAct(), ref = useRef<HTMLFormElement>(null);
+  return <form ref={ref} className={cls} onSubmit={async (e) => { e.preventDefault(); const d = new FormData(e.currentTarget); if (await run(() => call(name, map(Object.fromEntries(d) as Record<string, string>, d)), ok as string)) { ref.current?.reset(); onDone?.(); } }}>{children}<div><button className={`btn pri ${busy ? "busy" : ""}`}>{submit}</button></div></form>;
+}
+const Tick = ({ name, l, on }: { name: string; l: string; on?: boolean }) => <label className="chkrow"><input type="checkbox" name={name} defaultChecked={on} /> {l}</label>;
+
+export const AnnForm = ({ courses }: { courses: C[] }) => <F name="annAdd" submit="نشر الإعلان" ok={((r: { sent: number }) => (r.sent ? `انتشر الإعلان ووصل الإشعار إلى ${r.sent}` : "انتشر الإعلان")) as never} map={(f) => ({ courseId: f.courseId || null, title: f.title, body: f.body, pinned: !!f.pinned, membersOnly: !!f.members, notify: !!f.notify })}><h2 style={{ fontSize: 18, margin: 0 }}>إعلان جديد</h2><label>المادة<S list={courses} all="عام لكل الطلاب" /></label><label>العنوان<input name="title" required maxLength={200} dir="auto" /></label><label>النص<textarea name="body" required maxLength={5000} dir="auto" /></label><div className="row"><Tick name="notify" l="أرسل إشعارًا للطلاب" on /><Tick name="pinned" l="تثبيت" /><Tick name="members" l="التفاصيل للمشتركين فقط" /></div></F>;
+
+export function PlanForm({ courses, tree }: { courses: C[]; tree: Record<string, { title: string; items: { id: string; title: string }[] }[]> }) {
+  const [c, setC] = useState(courses[0]?.id ?? "");
+  return <F name="planAdd" submit="حفظ" ok="تم حفظ الموعد" map={(f, d) => ({ courseId: c, examName: f.exam, day: f.day, title: f.title, itemIds: d.getAll("it") })}><h2 style={{ fontSize: 18, margin: 0 }}>اختبار قادم</h2><div className="grid g2" style={{ gap: 12 }}><label>المادة<select value={c} onChange={(e) => setC(e.target.value)}>{courses.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label><label>الاختبار<input name="exam" list="exs" required maxLength={80} placeholder="ميدترم" /><datalist id="exs">{["ميدترم", "فاينل", "Lab Exam 1", "Lab Exam 2", "Quiz"].map((x) => <option key={x} value={x} />)}</datalist></label><label>تاريخ الاختبار<input name="day" type="date" required /></label><label>عنوان الخطة (اختياري)<input name="title" maxLength={200} /></label></div>
+    <b>عناصر خطة المذاكرة</b><p className="mut sm" style={{ margin: 0 }}>اختياري. بدون عناصر يظهر العدّاد التنازلي فقط.</p><div key={c} style={{ maxHeight: 340, overflow: "auto", border: "1px solid var(--line)", borderRadius: 12 }} tabIndex={0} role="group" aria-label="عناصر الخطة">{tree[c]?.map((s) => <details key={s.title} style={{ borderBottom: "1px solid var(--line)" }}><summary style={{ padding: "12px 14px", cursor: "pointer", fontWeight: 600 }}><Bd>{s.title}</Bd></summary><div style={{ padding: "0 14px 8px" }}>{s.items.map((i) => <label className="chkrow" key={i.id}><input type="checkbox" name="it" value={i.id} /> <Bd>{i.title}</Bd></label>)}</div></details>)}</div></F>;
+}
+export function DayEdit({ id, day }: { id: string; day: string }) {
+  const { run } = useAct();
+  return <input type="date" defaultValue={day} className="fit" aria-label="تاريخ الاختبار" onChange={(e) => e.target.value && void run(() => call("examDay", { id, day: e.target.value }), "تحدّث الموعد")} />;
+}
+export const AcceptForm = ({ questionId }: { questionId: string }) => <F cls="form" name="answerAdd" submit="إضافة إجابة مقبولة" ok={((r: { fixed: number }) => `انضافت الإجابة${r.fixed ? ` واعتمدنا ${r.fixed} معلّقة` : ""}`) as never} map={(f) => ({ questionId, text: f.t })}><textarea name="t" className="mono" dir="ltr" rows={2} style={{ minHeight: 52 }} required aria-label="إجابة مقبولة جديدة" /></F>;
+export function CaseSwitch({ questionId, on }: { questionId: string; on: boolean }) {
+  const [v, setV] = useState(on), { run } = useAct();
+  return <span className="row sm">حالة الأحرف تفرق <Switch on={v} set={(x) => { setV(x); void run(() => call("answerCase", { questionId, caseSensitive: x }), "تم الحفظ وإعادة التصحيح"); }} label="حالة الأحرف تفرق" /></span>;
+}
+export function SurveyQ({ courseId }: { courseId: string }) {
+  const [t, setT] = useState("rating");
+  return <F name="surveyAdd" submit="إضافة السؤال" ok="انضاف السؤال" map={(f) => ({ courseId, type: t, prompt: f.q, options: t === "choice" ? f.o.split("\n").map((x) => x.trim()).filter(Boolean) : [] })}><h2 style={{ fontSize: 18, margin: 0 }}>سؤال جديد</h2><label>النوع<select value={t} onChange={(e) => setT(e.target.value)}><option value="rating">تقييم من 5</option><option value="choice">اختيار</option><option value="text">نص حر</option></select></label><label>السؤال<input name="q" required maxLength={500} /></label>{t === "choice" && <label>الخيارات، سطر لكل خيار<textarea name="o" required rows={4} /></label>}</F>;
+}
+export function Rename({ name, id, value, field, title }: { name: Name; id: string; value: string; field: string; title: string }) {
+  const [o, setO] = useState(false);
+  return <><button className="btn icon" onClick={() => setO(true)} aria-label={title}><Ic n="edit" /></button>{o && <Modal title={title} onClose={() => setO(false)}><F cls="form" name={name} submit="حفظ" ok="تم الحفظ" map={(f) => ({ id, [field]: f.v })} onDone={() => setO(false)}><input name="v" defaultValue={value} required aria-label={title} /></F></Modal>}</>;
+}
+export const GrantForm = ({ userId, courses, until }: { userId: string; courses: C[]; until: string }) => <F cls="form" name="grant" submit="منح صلاحية" ok="انفتحت المادة للطالب" map={(f) => ({ userId, courseId: f.courseId, until: f.until })}><div className="grid g2" style={{ gap: 10 }}><label>المادة<S list={courses} /></label><label>حتى تاريخ<input type="date" name="until" defaultValue={until} required /></label></div></F>;
+const TermFields = ({ t }: { t?: { name: string; startsOn: string; endsOn: string } }) => <div className="grid g3" style={{ gap: 12 }}><label>اسم الفصل<input name="name" defaultValue={t?.name} required placeholder="الفصل الثاني 2027" maxLength={80} /></label><label>البداية<input name="startsOn" type="date" defaultValue={t?.startsOn} required /></label><label>النهاية<input name="endsOn" type="date" defaultValue={t?.endsOn} required /></label></div>;
+export const TermForm = () => <F name="termAdd" submit="إضافة الفصل" ok="انضاف الفصل" map={(f) => f}><h2 style={{ fontSize: 18, margin: 0 }}>فصل جديد</h2><TermFields /></F>;
+export function TermEdit({ t }: { t: { id: string; name: string; startsOn: string; endsOn: string } }) {
+  const [o, setO] = useState(false);
+  return <><button className="btn" onClick={() => setO(true)}>تعديل</button>{o && <Modal wide title="تعديل الفصل" onClose={() => setO(false)}><F cls="form" name="termSave" submit="حفظ" ok="تم حفظ الفصل" map={(f) => ({ ...f, id: t.id })} onDone={() => setO(false)}><TermFields t={t} /><p className="mut sm" style={{ margin: 0 }}>التعديل ينطبق على المشتريات الجاية. لتمديد المشتركين الحاليين استخدم «تمديد جماعي».</p></F></Modal>}</>;
+}
+export const ExtendAll = ({ courses }: { courses: C[] }) => <F name="extendAll" submit="تمديد لكل المشتركين" ok={((r: { count: number }) => `تمددت صلاحية ${r.count} طالب`) as never} map={(f) => f}><h2 style={{ fontSize: 18, margin: 0 }}>تمديد جماعي</h2><p className="mut sm" style={{ margin: 0 }}>عند تأجيل الاختبارات مثلًا. ما يقصّر صلاحية أحد.</p><label>المادة<S list={courses} /></label><label>الصلاحية حتى<input type="date" name="until" required /></label></F>;
+export const ExtendOne = ({ courses }: { courses: C[] }) => <F name="extendOne" submit="تمديد" ok={((r: { name: string }) => `تمددت صلاحية ${r.name}`) as never} map={(f) => f}><h2 style={{ fontSize: 18, margin: 0 }}>تمديد فردي</h2><label>جوال الطالب أو بريده<input name="contact" dir="ltr" required /></label><label>المادة<S list={courses} /></label><label>الصلاحية حتى<input type="date" name="until" required /></label></F>;
+export const CouponForm = () => <F name="couponAdd" submit="إنشاء الكوبون" ok="انضاف الكوبون" map={(f) => ({ ...f, value: Number(f.value), maxUses: Number(f.maxUses) })}><h2 style={{ fontSize: 18, margin: 0 }}>كوبون جديد</h2><div className="grid g3" style={{ gap: 12 }}><label>الكود<input name="code" dir="ltr" required placeholder="FINAL15" autoCapitalize="characters" /></label><label>النوع<select name="type"><option value="pct">نسبة %</option><option value="amt">مبلغ ر.س</option></select></label><label>القيمة<input name="value" type="number" min="1" step="any" required /></label><label>تاريخ الانتهاء<input name="expiresOn" type="date" required /></label><label>حد الاستخدام<input name="maxUses" type="number" min="1" required /></label><label>المسوّق (اختياري)<input name="marketer" maxLength={80} /></label></div></F>;
+export function RefundButton({ orderId, text, provider }: { orderId: string; text: string; provider: string }) {
+  const [o, setO] = useState(false);
+  return <><button className="btn danger" onClick={() => setO(true)}>استرداد</button>{o && <Modal title="تأكيد الاسترداد" onClose={() => setO(false)}><F cls="form" name="refund" submit="تأكيد الاسترداد" ok="تم الاسترداد وانسحبت الصلاحية" map={(f) => ({ orderId, reason: f.r })} onDone={() => setO(false)}><p style={{ margin: 0 }}><b>{text}</b></p><div className="alert warn sm">{provider === "moyasar" ? "يرجع المبلغ كامل من بوابة الدفع، وتنسحب صلاحية المادة. ما نقدر نتراجع بعدها." : "تنسحب صلاحية المادة. ما نقدر نتراجع بعدها."}</div><label>السبب<select name="r"><option>طلب خلال فترة الاسترجاع</option><option>خطأ في الدفع</option><option>دفع مكرر</option><option>سبب آخر</option></select></label></F></Modal>}</>;
+}
+type PL = { key: string; label: string }[];
+const Boxes = ({ list, on }: { list: PL; on: string[] }) => <div className="grid g4" style={{ gap: 0 }}>{list.map((p) => <label className="chkrow" key={p.key}><input type="checkbox" name="perm" value={p.key} defaultChecked={on.includes(p.key)} /> {p.label}</label>)}</div>;
+export const AssistantForm = ({ list, def }: { list: PL; def: string[] }) => <F name="assistantAdd" submit="إضافة المساعد" ok="انضاف المساعد. يدخل برمز التحقق" map={(f, d) => ({ name: f.name, contact: f.contact, perms: d.getAll("perm") })}><h2 style={{ fontSize: 18, margin: 0 }}>إضافة مساعد</h2><div className="grid g2" style={{ gap: 12 }}><label>الاسم<input name="name" required maxLength={80} /></label><label>البريد أو الجوال<input name="contact" dir="ltr" required /></label></div><Boxes list={list} on={def} /></F>;
+export const PermsForm = ({ userId, list, on }: { userId: string; list: PL; on: string[] }) => <F key={on.join()} cls="form" name="assistantPerms" submit="حفظ الصلاحيات" ok="تم حفظ الصلاحيات" map={(_, d) => ({ userId, perms: d.getAll("perm") })}><Boxes list={list} on={on} /></F>;
+export const SayForm = () => <F cls="form" name="testimonialAdd" submit="إضافة الرأي" ok="انضاف الرأي" map={(f) => f}><label>اسم الطالب كما يظهر<input name="name" required maxLength={80} /></label><label>الرأي<textarea name="text" required maxLength={600} /></label></F>;

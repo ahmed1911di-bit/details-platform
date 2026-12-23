@@ -1,0 +1,280 @@
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
+import {
+  attempts, courses, db, devices, enrollments, favorites, itemFiles, mediaAssets, mistakes, notes, notifications, orders, pastExams, pendingReviews, progress, pushSubscriptions, questions, quizzes, replayEvents, sessions, surveyQuestions, surveyResponses, users, watchDays,
+} from "@/db";
+import { ApiError, bad, forbidden, missing } from "@/lib/api";
+import { endSession, type User } from "@/lib/auth";
+import { accessTo, activeEnrollments, currentTerm, getItem, owns } from "@/lib/content";
+import { env } from "@/lib/env";
+import { clock, today } from "@/lib/fmt";
+import { gradeAnswer, isBlank, isClose } from "@/lib/grade";
+import { fileUrl, playbackUrl } from "@/lib/media";
+import { createCheckout, discountOf, findCoupon, reconcile, settle } from "@/lib/pay";
+import { addMistake, finishAttempt, liveQuestions, openAttempt } from "@/lib/quiz";
+import { limit } from "@/lib/ratelimit";
+import { action } from "./define";
+
+const id = z.uuid("معرّف غير صحيح");
+const sec = z.number().int().min(0).max(100_000);
+
+async function openItem(user: User | null, itemId: string) {
+  const i = await getItem(itemId);
+  if (!i) throw missing();
+  const a = await accessTo(user, i);
+  if (a === "hidden") throw missing();
+  if (a !== "open") throw forbidden(a === "soon" ? "هذا الدرس ما نزل للحين" : "هذا المحتوى للمشتركين في المادة");
+  return i;
+}
+
+/* ---------- المشاهدة ---------- */
+export const video = action("any", z.object({ itemId: id, mediaId: id.optional() }), async ({ itemId, mediaId }, user) => {
+  const i = await openItem(user, itemId);
+  let m = i.mediaId;
+  if (mediaId) {
+    const [v] = await db.execute<{ media_id: string }>(sql`select media_id from exam_videos where item_id = ${itemId} and media_id = ${mediaId}`);
+    if (!v) throw missing();
+    m = v.media_id;
+  }
+  const [a] = m ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, m)) : [];
+  if (!a) throw missing("ما انرفع الفيديو للحين");
+  return { url: playbackUrl(a), duration: a.durationSec };
+});
+
+export const introVideo = action("any", z.object({ mediaId: id }), async ({ mediaId }) => {
+  const [ok] = await db.execute(sql`select 1 from courses where intro_media_id = ${mediaId} union all select 1 from settings where key = 'site' and value->>'introMediaId' = ${mediaId} limit 1`);
+  const [a] = ok ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, mediaId)) : [];
+  if (!a) throw missing();
+  return { url: playbackUrl(a), duration: a.durationSec };
+});
+
+export const file = action("any", z.object({ itemId: id, mediaId: id, download: z.boolean().default(false) }), async ({ itemId, mediaId, download }, user) => {
+  const i = await openItem(user, itemId);
+  let ok = i.mediaId === mediaId;
+  if (!ok) ok = !!(await db.select().from(itemFiles).where(and(eq(itemFiles.itemId, itemId), eq(itemFiles.mediaId, mediaId))))[0];
+  if (!ok && i.type === "exam") {
+    const [x] = await db.select().from(pastExams).where(eq(pastExams.itemId, itemId));
+    ok = x?.questionsMediaId === mediaId || x?.answersMediaId === mediaId;
+  }
+  const [a] = ok ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, mediaId)) : [];
+  if (!a || a.kind !== "pdf" || a.status !== "ready") throw missing("الملف غير متاح");
+  return { url: await fileUrl(a, download) };
+});
+
+/** نبضة المشغّل كل 10 ثوانٍ: مكان التوقف + وقت المشاهدة + المقاطع المُعادة (مجهولة) */
+export const beat = action("student", z.object({ itemId: id, pos: sec, watched: z.number().int().min(0).max(120), replayed: z.array(sec).max(60).default([]) }), async ({ itemId, pos, watched, replayed }, user) => {
+  await openItem(user, itemId);
+  await db.insert(progress).values({ userId: user.id, itemId, positionSec: pos }).onConflictDoUpdate({ target: [progress.userId, progress.itemId], set: { positionSec: pos, openedAt: new Date() } });
+  if (watched) await db.insert(watchDays).values({ userId: user.id, itemId, day: today(), seconds: watched })
+    .onConflictDoUpdate({ target: [watchDays.userId, watchDays.itemId, watchDays.day], set: { seconds: sql`${watchDays.seconds} + ${watched}` } });
+  for (const b of [...new Set(replayed)]) await db.insert(replayEvents).values({ itemId, bucket: b, count: 1 })
+    .onConflictDoUpdate({ target: [replayEvents.itemId, replayEvents.bucket], set: { count: sql`${replayEvents.count} + 1` } });
+  return { ok: true };
+});
+
+export const opened = action("student", z.object({ itemId: id }), async ({ itemId }, user) => {
+  await openItem(user, itemId);
+  await db.insert(progress).values({ userId: user.id, itemId }).onConflictDoUpdate({ target: [progress.userId, progress.itemId], set: { openedAt: new Date() } });
+  return { ok: true };
+});
+
+export const done = action("student", z.object({ itemId: id, done: z.boolean() }), async ({ itemId, done }, user) => {
+  const i = await openItem(user, itemId);
+  if (i.type === "quiz") throw bad("الاختبار يكتمل لما تنجح فيه");
+  if (i.type === "survey") throw bad("الاستبيان يكتمل لما ترسله");
+  const completedAt = done ? new Date() : null;
+  await db.insert(progress).values({ userId: user.id, itemId, completedAt }).onConflictDoUpdate({ target: [progress.userId, progress.itemId], set: { completedAt } });
+  return { ok: true };
+});
+
+export const favorite = action("student", z.object({ itemId: id, on: z.boolean() }), async ({ itemId, on }, user) => {
+  await openItem(user, itemId);
+  if (on) await db.insert(favorites).values({ userId: user.id, itemId }).onConflictDoNothing();
+  else await db.delete(favorites).where(and(eq(favorites.userId, user.id), eq(favorites.itemId, itemId)));
+  return { ok: true };
+});
+
+/* ---------- الملاحظات ---------- */
+const noteText = z.string().trim().min(1, "اكتب الملاحظة أولًا").max(1000);
+export const noteAdd = action("student", z.object({ itemId: id, sec, text: noteText }), async ({ itemId, sec, text }, user) => {
+  await openItem(user, itemId);
+  const [n] = await db.insert(notes).values({ userId: user.id, itemId, sec, text }).returning();
+  return { id: n.id, sec: n.sec, text: n.text, at: clock(sec) };
+});
+export const noteEdit = action("student", z.object({ id, text: noteText }), async ({ id, text }, user) => {
+  const [n] = await db.update(notes).set({ text }).where(and(eq(notes.id, id), eq(notes.userId, user.id))).returning();
+  if (!n) throw missing();
+  return { ok: true };
+});
+export const noteDelete = action("student", z.object({ id }), async ({ id }, user) => {
+  await db.delete(notes).where(and(eq(notes.id, id), eq(notes.userId, user.id)));
+  return { ok: true };
+});
+
+/* ---------- الاختبار القصير ---------- */
+const answer = z.union([z.number().int().min(0).max(20), z.string().max(5000), z.object({ line: z.number().int().min(0).max(9999), fix: z.string().max(1000) }), z.null()]);
+
+export const quizStart = action("student", z.object({ itemId: id }), async ({ itemId }, user) => {
+  const i = await openItem(user, itemId);
+  if (i.type !== "quiz") throw missing();
+  if (await openAttempt(user.id, itemId)) return { ok: true };
+  const [qz] = await db.select().from(quizzes).where(eq(quizzes.itemId, itemId));
+  const qs = await liveQuestions(itemId);
+  if (!qz || !qs.length) throw bad("الاختبار ما فيه أسئلة للحين");
+  await db.insert(attempts).values({ userId: user.id, itemId, questionIds: qs.map((q) => q.id), total: qs.length, endsAt: new Date(Date.now() + qz.minutes * 60e3) }).onConflictDoNothing();
+  return { ok: true };
+});
+const myAttempt = async (user: User, attemptId: string) => {
+  const [a] = await db.select().from(attempts).where(and(eq(attempts.id, attemptId), eq(attempts.userId, user.id)));
+  if (!a) throw missing();
+  return a;
+};
+const saveDraft = async (a: typeof attempts.$inferSelect, given: Record<string, z.infer<typeof answer>>) => {
+  const draft = Object.fromEntries(Object.entries(given).filter(([k]) => a.questionIds.includes(k)));
+  // سماح ثانيتين لتأخر الشبكة عند انتهاء الوقت
+  const [r] = await db.update(attempts).set({ draft: { ...a.draft, ...draft } }).where(and(eq(attempts.id, a.id), isNull(attempts.submittedAt), sql`${attempts.endsAt} > now() - interval '2 seconds'`)).returning();
+  return !!r;
+};
+export const quizSave = action("student", z.object({ attemptId: id, answers: z.record(z.string(), answer) }), async ({ attemptId, answers }, user) => {
+  const a = await myAttempt(user, attemptId);
+  return { saved: await saveDraft(a, answers) };
+});
+export const quizSubmit = action("student", z.object({ attemptId: id, answers: z.record(z.string(), answer), force: z.boolean().default(false) }), async ({ attemptId, answers, force }, user) => {
+  let a = await myAttempt(user, attemptId);
+  if (a.submittedAt) return { ok: true };
+  await saveDraft(a, answers);
+  a = await myAttempt(user, attemptId);
+  const late = a.endsAt.getTime() <= Date.now();
+  if (!force && !late) {
+    const qs = (await liveQuestions(a.itemId)).filter((q) => a.questionIds.includes(q.id));
+    const blank = qs.filter((q) => isBlank(q.type, a.draft[q.id])).length;
+    if (blank) return { blank };
+  }
+  await finishAttempt(a.id, late);
+  return { ok: true };
+});
+
+export const mistakeCheck = action("student", z.object({ questionId: id, value: answer }), async ({ questionId, value }, user) => {
+  const [m] = await db.select().from(mistakes).where(and(eq(mistakes.userId, user.id), eq(mistakes.questionId, questionId), isNull(mistakes.resolvedAt)));
+  const [q] = await db.select().from(questions).where(eq(questions.id, questionId));
+  if (!m || !q) throw missing();
+  if (isBlank(q.type, value)) throw bad("اكتب إجابتك أولًا");
+  if (gradeAnswer(q, value)) {
+    await db.update(mistakes).set({ resolvedAt: new Date() }).where(and(eq(mistakes.userId, user.id), eq(mistakes.questionId, questionId)));
+    return { correct: true };
+  }
+  await db.transaction(async (tx) => {
+    await addMistake(tx, user.id, questionId);
+    if (!isClose(q, value)) return;
+    const [dup] = await tx.select().from(pendingReviews).where(and(eq(pendingReviews.userId, user.id), eq(pendingReviews.questionId, questionId), eq(pendingReviews.status, "pending"), sql`${pendingReviews.value} = ${JSON.stringify(value)}::jsonb`));
+    if (!dup) await tx.insert(pendingReviews).values({ userId: user.id, questionId, value });
+  });
+  return { correct: false, explanation: q.explanation };
+});
+
+/* ---------- الاستبيان ---------- */
+export const survey = action("student", z.object({ itemId: id, answers: z.record(z.string(), z.string().max(1000)) }), async ({ itemId, answers }, user) => {
+  const i = await openItem(user, itemId);
+  if (i.type !== "survey") throw missing();
+  if (!(await owns(user, i.courseId))) throw forbidden("الاستبيان للمشتركين في المادة");
+  const qs = await db.select().from(surveyQuestions).where(and(eq(surveyQuestions.courseId, i.courseId), isNull(surveyQuestions.deletedAt)));
+  const clean: Record<string, string> = {};
+  for (const q of qs) {
+    const v = (answers[q.id] ?? "").trim();
+    if (q.type === "rating" && !/^[1-5]$/.test(v)) throw bad(`باقي تقييم: ${q.prompt}`);
+    if (q.type === "choice" && !q.options.includes(v)) throw bad(`باقي اختيار: ${q.prompt}`);
+    if (v) clean[q.id] = v;
+  }
+  const [r] = await db.insert(surveyResponses).values({ courseId: i.courseId, userId: user.id, answers: clean }).onConflictDoNothing().returning();
+  if (!r) throw bad("وصلنا استبيانك من قبل، شكرًا لك");
+  await db.insert(progress).values({ userId: user.id, itemId, completedAt: new Date() }).onConflictDoUpdate({ target: [progress.userId, progress.itemId], set: { completedAt: new Date() } });
+  return { ok: true };
+});
+
+/* ---------- الشراء ---------- */
+const COUPON_BAD = "الكوبون غير صالح أو منتهي";
+export const coupon = action("student", z.object({ courseId: id, code: z.string().trim().min(1, "اكتب الكود").max(40) }), async ({ courseId, code }, user) => {
+  await limit(`coupon:${user.id}`, 15, 600);
+  const [c] = await db.select().from(courses).where(eq(courses.id, courseId));
+  const k = await findCoupon(code, today());
+  if (!c || !k) throw bad(COUPON_BAD);
+  const discount = discountOf(c.price, k);
+  return { code: k.code, discount, total: c.price - discount };
+});
+export const checkout = action("student", z.object({ courseId: id, code: z.string().trim().max(40).default(""), expected: z.number().int() }), async ({ courseId, code, expected }, user) => {
+  await limit(`checkout:${user.id}`, 12, 600);
+  const [c] = await db.select().from(courses).where(eq(courses.id, courseId));
+  if (!c) throw missing();
+  if ((await activeEnrollments(user.id)).some((e) => e.courseId === c.id)) throw bad("أنت مشترك في هذه المادة");
+  const term = await currentTerm();
+  if (!term) throw bad("التسجيل مقفل لين يبدأ الفصل الجاي");
+  // محاولاتي السابقة غير المدفوعة ما تحجز من حد الكوبون
+  await db.update(orders).set({ status: "failed" }).where(and(eq(orders.userId, user.id), eq(orders.courseId, c.id), eq(orders.status, "pending")));
+  const k = code ? await findCoupon(code, today()) : null;
+  if (code && !k) throw bad(COUPON_BAD);
+  const discount = k ? discountOf(c.price, k) : 0, total = c.price - discount;
+  if (total !== expected) throw new ApiError(409, "تغيّر السعر. حدّث الصفحة وراجع المبلغ قبل الدفع.");
+  if (total > 0 && total < 100) throw bad(COUPON_BAD);
+  const [o] = await db.insert(orders).values({ userId: user.id, courseId: c.id, termId: term.id, couponId: k?.id, price: c.price, discount, total, provider: total ? env.payment() : "free" }).returning();
+  if (!total) {
+    await settle(o.id, null, "كوبون");
+    return { url: `/checkout/result?order=${o.id}` };
+  }
+  try {
+    return { url: await createCheckout(o, c.name) };
+  } catch (e) {
+    console.error(e);
+    await db.update(orders).set({ status: "failed" }).where(eq(orders.id, o.id));
+    throw new ApiError(502, "بوابة الدفع ما ردّت. ما انخصم منك شيء، حاول مرة ثانية.");
+  }
+});
+export const orderStatus = action("student", z.object({ orderId: id }), async ({ orderId }, user) => {
+  const [o] = await db.select().from(orders).where(and(eq(orders.id, orderId), eq(orders.userId, user.id)));
+  if (!o) throw missing();
+  if (o.status !== "pending" || o.provider !== "moyasar") return { status: o.status };
+  await limit(`reconcile:${orderId}`, 40, 600);
+  return { status: (await reconcile(orderId).catch((e) => (console.error(e), o)))?.status ?? o.status };
+});
+
+/* ---------- الحساب ---------- */
+export const profile = action("user", z.object({ name: z.string().trim().min(2, "اكتب اسمك").max(80), major: z.string().trim().max(80).default("") }), async ({ name, major }, user) => {
+  await db.update(users).set({ name, major }).where(eq(users.id, user.id));
+  return { ok: true };
+});
+export const prefs = action("user", z.object({ content: z.boolean(), ann: z.boolean(), expiry: z.boolean() }), async (p, user) => {
+  await db.update(users).set({ notifyContent: p.content, notifyAnn: p.ann, notifyExpiry: p.expiry }).where(eq(users.id, user.id));
+  return { ok: true };
+});
+export const deviceRemove = action("user", z.object({ id }), async ({ id }, user) => {
+  if (id === user.deviceId) throw bad("هذا جهازك الحالي. استخدم تسجيل الخروج.");
+  const [d] = await db.update(devices).set({ revokedAt: new Date() }).where(and(eq(devices.id, id), eq(devices.userId, user.id))).returning();
+  if (!d) throw missing();
+  await db.delete(sessions).where(eq(sessions.deviceId, id));
+  return { ok: true };
+});
+export const deleteAccount = action("student", z.object({ confirm: z.literal("حذف", { error: "اكتب كلمة «حذف» للتأكيد" }) }), async (_, user) => {
+  await db.transaction(async (tx) => {
+    for (const t of [notes, favorites, progress, watchDays, mistakes, notifications, pushSubscriptions, surveyResponses, pendingReviews, sessions, devices] as const) await tx.delete(t).where(eq(t.userId, user.id));
+    await tx.delete(attempts).where(eq(attempts.userId, user.id));
+    await tx.execute(sql`delete from login_events where user_id = ${user.id}`);
+    await tx.update(enrollments).set({ revokedAt: new Date() }).where(eq(enrollments.userId, user.id));
+    await tx.update(users).set({ name: null, phone: null, email: null, major: null, flagReason: null, deletedAt: new Date() }).where(eq(users.id, user.id));
+  });
+  await endSession();
+  return { ok: true };
+});
+
+/* ---------- الإشعارات ---------- */
+export const notifsRead = action("user", z.object({ id: id.optional() }), async ({ id }, user) => {
+  await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, user.id), isNull(notifications.readAt), id ? eq(notifications.id, id) : undefined));
+  return { ok: true };
+});
+const PUSH_HOSTS = /(^|\.)(googleapis\.com|push\.apple\.com|mozilla\.com|windows\.com)$/;
+export const pushOn = action("user", z.object({ endpoint: z.url().max(1000).refine((u) => u.startsWith("https://") && PUSH_HOSTS.test(new URL(u).hostname), "متصفحك غير مدعوم"), p256dh: z.string().max(200), auth: z.string().max(100) }), async (s, user) => {
+  await db.insert(pushSubscriptions).values({ ...s, userId: user.id }).onConflictDoUpdate({ target: pushSubscriptions.endpoint, set: { userId: user.id, p256dh: s.p256dh, auth: s.auth } });
+  return { ok: true };
+});
+export const pushOff = action("user", z.object({ endpoint: z.string().max(1000) }), async ({ endpoint }, user) => {
+  await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, user.id)));
+  return { ok: true };
+});

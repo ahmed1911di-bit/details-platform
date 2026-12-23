@@ -1,0 +1,36 @@
+# تشغيل كامل على سيرفر واحد: الموقع + قاعدة البيانات + HTTPS تلقائي + المهام الدورية + نسخ احتياطي يومي
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment: { POSTGRES_USER: details, POSTGRES_DB: details, POSTGRES_PASSWORD: "${DB_PASSWORD:?اكتب DB_PASSWORD في ملف .env}" }
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U details"], interval: 5s, retries: 20 }
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment: { DATABASE_URL: "postgres://details:${DB_PASSWORD}@db:5432/details" }
+    depends_on: { db: { condition: service_healthy } }
+    volumes: [media:/data]
+  web:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { DOMAIN: "${DOMAIN:?اكتب DOMAIN في ملف .env}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on: [app]
+  cron:
+    image: curlimages/curl:latest
+    restart: unless-stopped
+    environment: { CRON_SECRET: "${CRON_SECRET}" }
+    command: ["sh", "-c", "while true; do sleep 600; curl -s -m 300 -H \"Authorization: Bearer $$CRON_SECRET\" http://app:3000/api/cron; echo; done"]
+    depends_on: [app]
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    environment: { PGPASSWORD: "${DB_PASSWORD}" }
+    volumes: ["./backups:/backups"]
+    command: ["bash", "-c", "while true; do pg_dump -h db -U details -Fc details > /backups/details-$$(date +%F).dump && find /backups -name '*.dump' -mtime +30 -delete; sleep 86400; done"]
+    depends_on: { db: { condition: service_healthy } }
+volumes: { db: {}, media: {}, caddy: {} }

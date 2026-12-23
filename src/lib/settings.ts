@@ -1,0 +1,33 @@
+import { cache } from "react";
+import { db, settings } from "@/db";
+
+export type Site = {
+  teacher: string; bio: string; aboutShort: string; introMediaId: string | null;
+  whatsapp: string; email: string; telegram: string; x: string;
+};
+export type Legal = { terms: string; privacy: string; refund: string; approved: boolean };
+export type Faq = { q: string; a: string }[];
+export type SettingsMap = { site: Site; legal: Legal; faq: Faq; folderTemplate: string[] };
+
+export const DEFAULTS: SettingsMap = {
+  site: { teacher: "", bio: "", aboutShort: "", introMediaId: null, whatsapp: "", email: "", telegram: "", x: "" },
+  legal: { terms: "", privacy: "", refund: "", approved: false },
+  faq: [],
+  folderTemplate: ["شرح التشابتر", "اللاب", "التيوتوريال"],
+};
+
+export async function readSettings(): Promise<SettingsMap> {
+  const rows = await db.select().from(settings);
+  const m = Object.fromEntries(rows.map((r) => [r.key, r.value])) as Partial<SettingsMap>;
+  return {
+    site: { ...DEFAULTS.site, ...m.site },
+    legal: { ...DEFAULTS.legal, ...m.legal },
+    faq: m.faq ?? DEFAULTS.faq,
+    folderTemplate: m.folderTemplate ?? DEFAULTS.folderTemplate,
+  };
+}
+export const getSettings = cache(readSettings);
+
+export async function saveSetting<K extends keyof SettingsMap>(key: K, value: SettingsMap[K]) {
+  await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+}

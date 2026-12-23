@@ -1,0 +1,25 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { AccountForms, DeviceList, LogoutButton, DeleteAccount, PushToggle } from "@/components/account";
+import { Bd, NeedLogin } from "@/components/ui";
+import { courses, db, devices, orders } from "@/db";
+import { currentUser, MAX_DEVICES } from "@/lib/auth";
+import { ago, fdate, sar } from "@/lib/fmt";
+export const metadata: Metadata = { title: "حسابي", robots: { index: false } };
+export default async function Account() {
+  const u = await currentUser();
+  if (!u) return <NeedLogin next="/account" />;
+  const [bills, dev] = await Promise.all([
+    db.select({ o: orders, c: courses.name }).from(orders).innerJoin(courses, eq(courses.id, orders.courseId)).where(and(eq(orders.userId, u.id), inArray(orders.status, ["paid", "refunded"]))).orderBy(desc(orders.paidAt)),
+    db.select().from(devices).where(and(eq(devices.userId, u.id), isNull(devices.revokedAt))).orderBy(desc(devices.lastSeenAt)),
+  ]);
+  const student = u.role === "student";
+  return (
+    <section className="band"><div className="wrap stackg" style={{ maxWidth: 900 }}><div className="row"><h1 style={{ margin: 0 }}>حسابي</h1><span className="sp" /><LogoutButton /></div>
+      <AccountForms name={u.name ?? ""} major={u.major ?? ""} phone={u.phone} email={u.email} prefs={{ content: u.notifyContent, ann: u.notifyAnn, expiry: u.notifyExpiry }} student={student}><PushToggle vapid={process.env.VAPID_PUBLIC_KEY ?? ""} /></AccountForms>
+      {student && <div className="card"><h2 style={{ fontSize: 18 }}>الفواتير</h2>{bills.length ? <table className="stack"><thead><tr><th>رقم الفاتورة</th><th>المادة</th><th>التاريخ</th><th className="num">المبلغ</th><th /></tr></thead><tbody>{bills.map(({ o, c }) => <tr key={o.id}><td data-l="رقم الفاتورة">{o.number}{o.status === "refunded" && <> <span className="chip warn">مستردة</span></>}</td><td data-l="المادة"><Bd>{c}</Bd></td><td data-l="التاريخ">{fdate(o.paidAt!)}</td><td className="num" data-l="المبلغ">{sar(o.total)}</td><td><Link className="btn" href={`/invoice/${o.id}`}>عرض الفاتورة</Link></td></tr>)}</tbody></table> : <p className="mut sm" style={{ margin: 0 }}>ما عندك فواتير للحين.</p>}</div>}
+      <div className="card"><h2 style={{ fontSize: 18 }}>الأجهزة المسجلة <span className="chip">{dev.length} من {MAX_DEVICES}</span></h2><p className="sm mut">الحد الأقصى جهازان. الدخول من جهاز ثالث يطلّع أقدم جهاز، وننبهك قبلها.</p><DeviceList list={dev.map((d) => ({ id: d.id, name: d.name, sub: [d.city, `آخر استخدام ${ago(d.lastSeenAt)}`].filter(Boolean).join(" · "), cur: d.id === u.deviceId }))} /></div>
+      {student && <DeleteAccount />}</div></section>
+  );
+}

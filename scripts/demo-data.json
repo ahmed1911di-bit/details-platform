@@ -1,0 +1,114 @@
+{
+ "lab6": [
+  {
+   "name": "Ex1.java",
+   "exercise": "Ex1",
+   "code": "// Lab 6 — Ex1: Generic method to print any array\npublic class Ex1 {\n    // اطبع العناصر مفصولة بمسافة\n    public static <T> void printArray(T[] arr) {\n        for (T item : arr) {\n            System.out.print(item + \" \");\n        }\n        System.out.println();\n    }\n\n    public static void main(String[] args) {\n        Integer[] nums = {1, 2, 3};\n        String[] names = {\"Sara\", \"Fahad\"};\n        printArray(nums);   // 1 2 3\n        printArray(names);  // Sara Fahad\n    }\n}"
+  },
+  {
+   "name": "Ex2.java",
+   "exercise": "Ex2",
+   "code": "// Lab 6 — Ex2: Bounded type parameter\npublic class Ex2 {\n    public static <T extends Comparable<T>> T max(T[] arr) {\n        T best = arr[0];\n        for (int i = 1; i < arr.length; i++) {\n            if (arr[i].compareTo(best) > 0) {\n                best = arr[i];\n            }\n        }\n        return best;\n    }\n\n    public static void main(String[] args) {\n        Integer[] nums = {4, 9, 2};\n        String[] words = {\"kiwi\", \"apple\", \"mango\"};\n        System.out.println(max(nums));  // 9\n        System.out.println(max(words)); // mango\n    }\n}"
+  },
+  {
+   "name": "Pair.java",
+   "exercise": "Ex3",
+   "code": "// Lab 6 — Ex3: Generic class with two type parameters\npublic class Pair<K, V> {\n    private K key;\n    private V value;\n\n    public Pair(K key, V value) {\n        this.key = key;\n        this.value = value;\n    }\n\n    public K getKey() { return key; }\n    public V getValue() { return value; }\n\n    @Override\n    public String toString() {\n        return \"(\" + key + \", \" + value + \")\";\n    }\n}"
+  },
+  {
+   "name": "Ex3Main.java",
+   "exercise": "Ex3",
+   "code": "public class Ex3Main {\n    public static void main(String[] args) {\n        Pair<String, Integer> p = new Pair<>(\"Java 2\", 95);\n        System.out.println(p);            // (Java 2, 95)\n        System.out.println(p.getValue()); // 95\n    }\n}"
+  }
+ ],
+ "lab5": [
+  {
+   "name": "Ex1.java",
+   "exercise": "Ex1",
+   "code": "// Lab 5 — Ex1: Handle division by zero\nimport java.util.Scanner;\n\npublic class Ex1 {\n    public static void main(String[] args) {\n        Scanner in = new Scanner(System.in);\n        System.out.print(\"Enter two numbers: \");\n        int a = in.nextInt();\n        int b = in.nextInt();\n        try {\n            System.out.println(\"Result = \" + (a / b));\n        } catch (ArithmeticException e) {\n            System.out.println(\"Cannot divide by zero\");\n        } finally {\n            in.close();\n        }\n    }\n}"
+  },
+  {
+   "name": "InvalidAgeException.java",
+   "exercise": "Ex2",
+   "code": "// Lab 5 — Ex2: Custom checked exception\npublic class InvalidAgeException extends Exception {\n    public InvalidAgeException(String message) {\n        super(message);\n    }\n}"
+  },
+  {
+   "name": "Ex2.java",
+   "exercise": "Ex2",
+   "code": "public class Ex2 {\n    static void register(int age) throws InvalidAgeException {\n        if (age < 17) {\n            throw new InvalidAgeException(\"Age must be 17 or more\");\n        }\n        System.out.println(\"Registered\");\n    }\n\n    public static void main(String[] args) {\n        try {\n            register(15);\n        } catch (InvalidAgeException e) {\n            System.out.println(e.getMessage());\n        }\n    }\n}"
+  }
+ ],
+ "text": {
+  "intro": "الكلاس هو القالب، والكائن (Object) هو النسخة اللي ننشئها منه بـ new. لاحظ كيف الـ Constructor يعطي القيم الابتدائية، و this تفرّق بين الحقل والباراميتر.",
+  "code": "public class Student {\n    private String name;\n    private double gpa;\n\n    public Student(String name, double gpa) {\n        this.name = name;   // this refers to the field\n        this.gpa = gpa;\n    }\n\n    public boolean isHonor() {\n        return gpa >= 4.5;\n    }\n}\n\n// Usage\nStudent s = new Student(\"Abdullah\", 4.7);\nSystem.out.println(s.isHonor()); // true"
+ },
+ "quiz": [
+  {
+   "type": "mcq",
+   "prompt": "أي تعريف لـ Generic Method صحيح في Java؟",
+   "code": "",
+   "options": [
+    "`public static <T> void print(T[] arr)`",
+    "`public static void <T> print(T[] arr)`",
+    "`public <T> static void print(T[] arr)`",
+    "`public static void print(<T> arr)`"
+   ],
+   "correctIndex": 0,
+   "errorLine": 0,
+   "accepted": [],
+   "explanation": "قائمة الـ Type Parameters مثل `<T>` تُكتب بعد كل الـ modifiers (public static) ومباشرة قبل نوع الإرجاع void."
+  },
+  {
+   "type": "mcq",
+   "prompt": "في التعريف `<T extends Comparable<T>>`، وش معنى extends هنا؟",
+   "code": "",
+   "options": [
+    "أن T لازم يكون نوعًا يطبّق Comparable، فنقدر نستدعي compareTo عليه",
+    "أن T لازم يكون كلاسًا يرث من كلاس اسمه Comparable فقط، ولا يقبل الواجهات",
+    "أن T يقبل أي نوع بدون قيود",
+    "أن T لازم يكون نوعًا أساسيًا مثل int"
+   ],
+   "correctIndex": 0,
+   "errorLine": 0,
+   "accepted": [],
+   "explanation": "في Generics كلمة extends تستخدم للكلاسات والواجهات معًا، ومعناها \"حدّ أعلى\" (Upper Bound). فأي نوع يطبّق Comparable مثل Integer و String مقبول."
+  },
+  {
+   "type": "output",
+   "prompt": "اكتب مخرج الكود:",
+   "code": "public static <T extends Comparable<T>> T max(T a, T b) {\n    return a.compareTo(b) >= 0 ? a : b;\n}\n\npublic static void main(String[] args) {\n    System.out.println(max(3, 7) + max(\"apple\", \"banana\"));\n}",
+   "options": [],
+   "correctIndex": 0,
+   "errorLine": 0,
+   "accepted": [
+    "7banana"
+   ],
+   "explanation": "max(3, 7) ترجع Integer قيمته 7. و \"apple\".compareTo(\"banana\") سالبة فترجع \"banana\". جمع Integer مع String يصير دمج نصوص، فالناتج 7banana."
+  },
+  {
+   "type": "output",
+   "prompt": "اكتب مخرج الكود (سطرين):",
+   "code": "class Box<T> {\n    private T v;\n    Box(T v) { this.v = v; }\n    T get() { return v; }\n}\n\nBox<String> b = new Box<>(\"Hi\");\nBox<Integer> n = new Box<>(5);\nSystem.out.println(b.get() + n.get());\nSystem.out.println(n.get() * 2);",
+   "options": [],
+   "correctIndex": 0,
+   "errorLine": 0,
+   "accepted": [
+    "Hi5\n10"
+   ],
+   "explanation": "السطر الأول: \"Hi\" + 5 دمج نصوص فيطلع Hi5. السطر الثاني: n.get() ترجع Integer قيمته 5، وضربه في 2 عملية حسابية فيطلع 10."
+  },
+  {
+   "type": "error",
+   "prompt": "في أي سطر الخطأ؟ واكتب السطر بعد التصحيح:",
+   "code": "import java.util.ArrayList;\n\npublic class Main {\n    public static void main(String[] args) {\n        ArrayList<int> list = new ArrayList<>();\n        list.add(5);\n        System.out.println(list.get(0));\n    }\n}",
+   "options": [],
+   "correctIndex": 0,
+   "errorLine": 5,
+   "accepted": [
+    "ArrayList<Integer> list = new ArrayList<>();",
+    "ArrayList<Integer> list = new ArrayList<Integer>();"
+   ],
+   "explanation": "الـ Generics ما تقبل الأنواع الأساسية مثل int. نستخدم الـ Wrapper Class: `ArrayList<Integer> list = new ArrayList<>();`"
+  }
+ ]
+}

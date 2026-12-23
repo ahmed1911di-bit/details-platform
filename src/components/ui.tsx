@@ -6,7 +6,7 @@ import { LOGO } from "./logo-svg";
 export const Ic = ({ n, c = "" }: { n: IconName; c?: string }) => <svg className={`i ${c}`} viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICONS[n] }} />;
 export const Logo = ({ sm }: { sm?: boolean }) => <span className={`logo ${sm ? "sm" : ""}`} dangerouslySetInnerHTML={{ __html: LOGO }} />;
 
-export const TYPE_LABEL = { video: "فيديو", pdf: "ملف PDF", text: "شرح نصي", quiz: "اختبار قصير", exam: "حزمة اختبار سابق", code: "حل Java", survey: "استبيان" } as const;
+export const TYPE_LABEL = { video: "فيديو", pdf: "ملف PDF", text: "شرح نصي", quiz: "اختبار قصير", exam: "حزمة اختبار سابق", code: "حل Java", survey: "استبيان", html: "صفحة تفاعلية" } as const;
 export type ItemKind = keyof typeof TYPE_LABEL;
 export const TypeIcon = ({ t }: { t: ItemKind }) => <span className={`tic t-${t}`}><Ic n={t} /></span>;
 

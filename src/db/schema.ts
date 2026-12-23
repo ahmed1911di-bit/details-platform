@@ -9,7 +9,7 @@ const created = () => at("created_at").notNull().defaultNow();
 
 export const roleEnum = pgEnum("role", ["student", "assistant", "admin"]);
 export const sectionKind = pgEnum("section_kind", ["start", "chapter", "tutorials", "exams", "end"]);
-export const itemType = pgEnum("item_type", ["video", "pdf", "text", "code", "quiz", "exam", "survey"]);
+export const itemType = pgEnum("item_type", ["video", "pdf", "text", "code", "quiz", "exam", "survey", "html"]);
 export const itemStatus = pgEnum("item_status", ["draft", "published", "scheduled", "soon"]);
 export const orderStatus = pgEnum("order_status", ["pending", "paid", "failed", "refunded"]);
 export const questionType = pgEnum("question_type", ["mcq", "output", "error"]);
@@ -84,7 +84,7 @@ export const rateLimits = pgTable("rate_limits", {
 /* ---------- المحتوى ---------- */
 export const mediaAssets = pgTable("media_assets", {
   id: id(),
-  kind: text("kind").$type<"video" | "pdf">().notNull(),
+  kind: text("kind").$type<"video" | "pdf" | "html">().notNull(),
   name: text("name").notNull(),
   size: real("size").notNull().default(0),
   status: text("status").$type<"uploading" | "processing" | "ready" | "failed">().notNull().default("uploading"),

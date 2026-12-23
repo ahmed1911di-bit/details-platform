@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { CodeBlock, CodeView } from "@/components/code";
 import { SectionBody } from "@/components/course";
 import { HereButton, IndexDrawer, LessonActions, NotesBox, SurveyForm } from "@/components/lesson";
+import { HtmlView } from "@/components/html";
 import { FileButton, PdfView } from "@/components/pdf";
 import { Player, Stamps } from "@/components/player";
 import { Bar, Bd, Ic, Lock, TYPE_LABEL } from "@/components/ui";
@@ -54,6 +55,7 @@ export default async function Lesson({ params, searchParams }: P) {
   const media = i.type === "video" ? (x.asset ? <Player key={i.id + start} source={{ itemId: id }} title={i.title} stamps={x.stamps} start={start} track={student ? id : undefined} duration={x.asset.durationSec} /> : <div className="card empty">ما انرفع الفيديو للحين.</div>)
     : i.type === "exam" && vid ? <Player key={vid.id} source={{ itemId: id, mediaId: vid.mediaId }} title={`${i.title} — ${vid.title}`} duration={vid.durationSec} />
       : i.type === "pdf" ? (i.mediaId ? <PdfView itemId={id} mediaId={i.mediaId} title={i.title} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
+        : i.type === "html" ? (i.mediaId ? <HtmlView key={i.mediaId} itemId={id} mediaId={i.mediaId} title={i.title} download={i.allowDownload} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
         : i.type === "code" ? <CodeView files={x.code} download={i.allowDownload} />
           : i.type === "text" ? <div className="card"><div className="prose"><Bd>{i.body}</Bd></div>{i.code && <CodeBlock code={i.code} />}</div>
             : i.type === "quiz" ? <div className="card" style={{ textAlign: "center", padding: 32 }}><p className="mut">{questionsN(x.questionCount)} · {x.quiz?.minutes} دقيقة · النجاح من {x.quiz?.passPercent}%</p>{tries[0] && <p>آخر محاولة: <b>{tries[0].score} من {tries[0].total}</b> <span className={`chip ${tries[0].passed ? "ok" : "bad"}`}>{tries[0].passed ? "ناجح" : "لم تجتز"}</span></p>}<Link className="btn pri big" href={`/quiz/${id}`}>افتح الاختبار</Link></div>

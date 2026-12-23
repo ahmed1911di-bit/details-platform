@@ -1,3 +1,4 @@
+import { decodeHtml, embedHtml, isHtml, needsFrame } from "../src/lib/html";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gradeAnswer, isClose, normCode, normOutput, passed } from "../src/lib/grade";
@@ -59,4 +60,14 @@ test("الصفحات المالية ما تنعطى للمساعد حتى لو �
   const a = { role: "assistant", perms: ["content", "sales", "refunds", "settings"] };
   assert.ok(can(a, "content") && !can(a, "sales") && !can(a, "refunds") && !can(a, "settings") && !can(a, "assistants") && !can(a, "students"));
   assert.ok(can({ role: "admin", perms: [] }, "sales") && !can({ role: "student", perms: ["content"] }, "content") && !can(null, "home"));
+});
+
+test("HTML: الترميز والتحقق والتجهيز", () => {
+  const enc = new TextEncoder();
+  assert.equal(decodeHtml(enc.encode("<p>مرحبا</p>")), "<p>مرحبا</p>");
+  assert.ok(decodeHtml(new Uint8Array([...enc.encode('<meta charset="windows-1256"><p>'), 0xe3, 0xd1, 0xcd, 0xc8, 0xc7])).endsWith("مرحبا"));
+  assert.ok(isHtml("<!DOCTYPE html><html></html>") && isHtml("<div>x</div>") && !isHtml("نص عادي") && !isHtml("%PDF-1.7\0<p>"));
+  const e = embedHtml("<!DOCTYPE html><html><head><title>x</title></head><body>y</body></html>");
+  assert.ok(e.startsWith("<!DOCTYPE html><html><head><script>") && e.endsWith("<title>x</title></head><body>y</body></html>"));
+  assert.ok(needsFrame("a{min-height:100vh}") && needsFrame("nav{position: fixed}") && !needsFrame("<p>عادي</p>") && !needsFrame('<img src="data:image/png;base64,AAA1vh/BB">'));
 });

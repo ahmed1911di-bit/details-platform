@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { elements } from "@/lib/fmt";
 import { call, Confirm, Modal, Switch, useAct } from "../client";
 import { Bd, Ic, TYPE_LABEL, TypeIcon, type ItemKind } from "../ui";
-import { MediaPicker, type AssetLite } from "./upload";
+import { isMedia, MediaPicker, PICK, type AssetLite } from "./upload";
 
 type It = { id: string; type: ItemKind; title: string; status: "draft" | "published" | "scheduled" | "soon"; publishOn: string | null; isFree: boolean; folderId: string | null; javaCount: number; media: string | null };
 type Sec = { id: string; kind: string; title: string; folders: { id: string; name: string }[]; items: It[] };
@@ -53,7 +53,7 @@ export function ContentTree({ course, sections, template, assets }: { course: { 
     <div key={i.id} className={`trow ${i.folderId ? "inf" : ""} ${drag?.id === i.id ? "drag" : ""} ${over === i.id ? "over" : ""}`} {...dz(i.id, s, i.folderId, i.id)}>
       <input type="checkbox" checked={pick.has(i.id)} onChange={(e) => setPick((p) => { const n = new Set(p); if (e.target.checked) n.add(i.id); else n.delete(i.id); return n; })} aria-label={`حدد ${i.title}`} style={{ width: 20, height: 20, minHeight: 0, flex: "none" }} />
       <span className="hdl" {...grab({ kind: "item", id: i.id, sec: s.id })} title="اسحب العنصر"><Ic n="grip" /></span><TypeIcon t={i.type} />
-      <span className="tt"><Link href={`/admin/content/${i.id}`} style={{ color: "var(--ink)", fontWeight: 500 }}><Bd>{i.title}</Bd></Link> {(i.type === "video" || i.type === "pdf") && i.media !== "ready" && <span className={`chip ${i.media === "processing" ? "warn" : "bad"}`}>{!i.media ? "بدون ملف" : i.media === "processing" ? "يتجهز" : "الملف فيه مشكلة"}</span>}{i.type === "code" && <span className="chip pri">{i.javaCount} ملف</span>}</span>
+      <span className="tt"><Link href={`/admin/content/${i.id}`} style={{ color: "var(--ink)", fontWeight: 500 }}><Bd>{i.title}</Bd></Link> {isMedia(i.type) && i.media !== "ready" && <span className={`chip ${i.media === "processing" ? "warn" : "bad"}`}>{!i.media ? "بدون ملف" : i.media === "processing" ? "يتجهز" : "الملف فيه مشكلة"}</span>}{i.type === "code" && <span className="chip pri">{i.javaCount} ملف</span>}</span>
       <span className="acts">
         <select value={i.status} onChange={(e) => { const status = e.target.value as It["status"]; if ((status === "scheduled" || status === "soon") && !i.publishOn) { const d = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10); void save(i, { status, publishOn: d }, `الحالة: ${STATUS[status]}`); } else void save(i, { status }, `الحالة: ${STATUS[status]}`); }} aria-label="حالة النشر">{Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         {(i.status === "scheduled" || i.status === "soon") && <input type="date" value={i.publishOn ?? ""} onChange={(e) => e.target.value && void save(i, { publishOn: e.target.value }, "تم حفظ التاريخ")} aria-label="تاريخ النزول" />}
@@ -94,12 +94,12 @@ export function ContentTree({ course, sections, template, assets }: { course: { 
 
 function AddItem({ secs, assets, onClose }: { secs: Sec[]; assets: AssetLite[]; onClose: () => void }) {
   const [sec, setSec] = useState(secs.find((s) => s.kind === "chapter")?.id ?? secs[0].id), s = secs.find((x) => x.id === sec)!, [folder, setFolder] = useState(s.folders[0]?.id ?? ""), [type, setType] = useState<ItemKind>("video"), [title, setTitle] = useState(""), [media, setMedia] = useState<string | null>(null), { busy, run } = useAct(), r = useRouter();
-  const kinds: ItemKind[] = s.kind === "exams" ? ["exam"] : ["video", "pdf", "text", "code", "quiz"], t = kinds.includes(type) ? type : kinds[0];
+  const kinds: ItemKind[] = s.kind === "exams" ? ["exam"] : ["video", "pdf", "html", "text", "code", "quiz"], t = kinds.includes(type) ? type : kinds[0];
   return (
-    <Modal title="إضافة عنصر" onClose={onClose}><form className="form" onSubmit={async (e) => { e.preventDefault(); const x = await run(() => call("itemAdd", { sectionId: sec, folderId: folder || null, type: t, title, mediaId: t === "video" || t === "pdf" ? media : null }), "انضاف العنصر كمسودة"); if (x) { onClose(); if (!["video", "pdf"].includes(t)) r.push(t === "quiz" ? `/admin/quizzes/${x.id}` : `/admin/content/${x.id}`); } }}>
-      <div className="grid g2" style={{ gap: 12 }}><label>القسم<select value={sec} onChange={(e) => { setSec(e.target.value); setFolder(secs.find((x) => x.id === e.target.value)?.folders[0]?.id ?? ""); }}>{secs.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></label>{s.folders.length > 0 && <label>المجلد<select value={folder} onChange={(e) => setFolder(e.target.value)}><option value="">بدون مجلد</option>{s.folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>}<label>النوع<select value={t} onChange={(e) => { setType(e.target.value as ItemKind); setMedia(null); }}>{kinds.map((k) => <option key={k} value={k}>{TYPE_LABEL[k]}</option>)}</select></label></div>
+    <Modal title="إضافة عنصر" onClose={onClose}><form className="form" onSubmit={async (e) => { e.preventDefault(); const x = await run(() => call("itemAdd", { sectionId: sec, folderId: folder || null, type: t, title, mediaId: isMedia(t) ? media : null }), "انضاف العنصر كمسودة"); if (x) { onClose(); if (!isMedia(t)) r.push(t === "quiz" ? `/admin/quizzes/${x.id}` : `/admin/content/${x.id}`); } }}>
+      <div className="grid g2" style={{ gap: 12 }}><label>القسم<select value={sec} onChange={(e) => { setSec(e.target.value); setFolder(secs.find((x) => x.id === e.target.value)?.folders[0]?.id ?? ""); }}>{secs.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></label>{s.folders.length > 0 && <label>المجلد<select value={folder} onChange={(e) => setFolder(e.target.value)}><option value="">بدون مجلد</option>{s.folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>}<label>النوع<select value={t} onChange={(e) => { setType(e.target.value as ItemKind); setMedia(null); }}>{kinds.map((k) => <option key={k} value={k}>{TYPE_LABEL[k]}{k === "html" ? " (HTML)" : ""}</option>)}</select></label></div>
       <label>العنوان<input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} dir="auto" placeholder="Chapter 7 (Part 3) | Processing Arrays" /></label>
-      {(t === "video" || t === "pdf") && <MediaPicker key={t} kind={t} value={media} onChange={setMedia} assets={assets} label={t === "video" ? "الفيديو" : "ملف PDF"} />}
+      {isMedia(t) && <MediaPicker key={t} kind={t} value={media} onChange={setMedia} assets={assets} label={PICK[t].label} />}
       <div><button className={`btn pri ${busy ? "busy" : ""}`}>إضافة العنصر</button></div></form></Modal>
   );
 }

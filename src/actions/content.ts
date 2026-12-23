@@ -82,7 +82,7 @@ export const folderOrder = action(content, z.object({ sectionId: id, ids: z.arra
 
 /* ---------- العناصر ---------- */
 export const itemAdd = action(content, z.object({
-  sectionId: id, folderId: id.nullable().default(null), type: z.enum(["video", "pdf", "text", "code", "quiz", "exam"]), title,
+  sectionId: id, folderId: id.nullable().default(null), type: z.enum(["video", "pdf", "html", "text", "code", "quiz", "exam"]), title,
   status: status.default("draft"), mediaId: id.nullable().default(null),
 }), async (v, user) => {
   const s = one(await db.select().from(sections).where(eq(sections.id, v.sectionId)), "القسم غير موجود");
@@ -112,7 +112,7 @@ export const itemSave = action(content, z.object({
   const st = v.status ?? i.status, on = v.publishOn !== undefined ? v.publishOn : i.publishOn;
   if ((st === "scheduled" || st === "soon") && !on) throw bad("حدد تاريخ النزول");
   if (st === "published" && i.status !== "published") {
-    if (i.type === "video" || i.type === "pdf") {
+    if (i.type === "video" || i.type === "pdf" || i.type === "html") {
       const [m] = (v.mediaId ?? i.mediaId) ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, (v.mediaId ?? i.mediaId)!)) : [];
       if (!m) throw bad("ما تقدر تنشر عنصرًا بدون ملف");
       if (m.status !== "ready") throw bad("الملف لسا يتجهز. انشره بعد ما يخلص.");
@@ -322,7 +322,7 @@ export const cloneDelete = action(content, z.object({ courseId: id }), async ({ 
 
 /* ---------- مكتبة الوسائط ---------- */
 const media = { perm: "media" } as const;
-export const uploadStart = action(media, z.object({ kind: z.enum(["video", "pdf"]), name: z.string().min(1).max(200), size: z.number().positive() }), ({ kind, name, size }) => startUpload(kind, name, size));
+export const uploadStart = action(media, z.object({ kind: z.enum(["video", "pdf", "html"]), name: z.string().min(1).max(200), size: z.number().positive() }), ({ kind, name, size }) => startUpload(kind, name, size));
 export const uploadFinish = action(media, z.object({ assetId: id }), async ({ assetId }, user) => {
   const a = one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, assetId)));
   if (a.status === "uploading") { await finishUpload(a); await audit(user, "رفع ملفًا", a.name); }
@@ -411,7 +411,7 @@ export const bulkImport = action(bulk, z.object({ rows: z.array(z.array(z.string
         folderId = fs.find((f) => f.name === folder)?.id ?? (await tx.insert(folders).values({ sectionId: s.id, name: folder, position: fs.length }).returning())[0].id;
       }
       const m = med.find((x) => x.name.toLowerCase() === file.toLowerCase());
-      const [i] = await tx.insert(items).values({ courseId: co.id, sectionId: s.id, folderId, type: m?.kind ?? (/\.pdf$/i.test(file) ? "pdf" : "video"), title: ttl || "عنصر بدون عنوان", status: "draft", isFree: free === "مجاني", mediaId: m?.id ?? null, position: /^\d+$/.test(pos) ? +pos : await nextPos(tx, s.id) }).returning();
+      const [i] = await tx.insert(items).values({ courseId: co.id, sectionId: s.id, folderId, type: m?.kind ?? (/\.pdf$/i.test(file) ? "pdf" : /\.html?$/i.test(file) ? "html" : "video"), title: ttl || "عنصر بدون عنوان", status: "draft", isFree: free === "مجاني", mediaId: m?.id ?? null, position: /^\d+$/.test(pos) ? +pos : await nextPos(tx, s.id) }).returning();
       if (stamps && !problems.some((p) => p.startsWith("الفواصل"))) {
         const l = parseStamps(stamps, m?.durationSec ?? 0);
         if (l.length) await tx.insert(timestamps).values(l.map((x) => ({ itemId: i.id, ...x })));

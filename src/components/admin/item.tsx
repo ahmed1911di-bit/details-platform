@@ -6,7 +6,7 @@ import { call, Confirm, Switch, toast, useAct } from "../client";
 import { CodeView, type JFile } from "../code";
 import { Ic, type ItemKind } from "../ui";
 import { STATUS } from "./tree";
-import { MediaPicker, type AssetLite } from "./upload";
+import { isMedia, MediaPicker, PICK, type AssetLite } from "./upload";
 
 type Item = { id: string; type: ItemKind; title: string; status: keyof typeof STATUS; publishOn: string | null; isFree: boolean; start: boolean; tags: string[]; mediaId: string | null; body: string; code: string; allowDownload: boolean; solutionItemId: string | null };
 type Exam = { kind: string; termLabel: string; doctor: string; chapters: number[]; questionsMediaId: string | null; answersMediaId: string | null; videos: { mediaId: string; title: string }[] };
@@ -18,11 +18,12 @@ export function ItemEditor({ item, assets, codes, stamps, files, java, exam, bac
   const pdfs = assets.filter((a) => a.kind === "pdf");
   return (
     <>
-      <form className="card form" onSubmit={(e) => { e.preventDefault(); void run(() => call("itemSave", { id: v.id, title: v.title, status: v.status, publishOn: v.publishOn || null, isFree: v.isFree, tags: tags.split(/[,،]/).map((x) => x.trim()).filter(Boolean), ...(v.type === "video" || v.type === "pdf" ? { mediaId: v.mediaId } : {}), ...(v.type === "video" ? { solutionItemId: v.solutionItemId } : {}), ...(v.type === "text" || v.type === "video" ? { body: v.body, code: v.code } : {}) }), "تم حفظ العنصر"); }}>
+      <form className="card form" onSubmit={(e) => { e.preventDefault(); void run(() => call("itemSave", { id: v.id, title: v.title, status: v.status, publishOn: v.publishOn || null, isFree: v.isFree, tags: tags.split(/[,،]/).map((x) => x.trim()).filter(Boolean), ...(isMedia(v.type) ? { mediaId: v.mediaId } : {}), ...(v.type === "html" ? { allowDownload: v.allowDownload } : {}), ...(v.type === "video" ? { solutionItemId: v.solutionItemId } : {}), ...(v.type === "text" || v.type === "video" ? { body: v.body, code: v.code } : {}) }), "تم حفظ العنصر"); }}>
         <label>العنوان<input value={v.title} onChange={(e) => set({ title: e.target.value })} required maxLength={200} dir="auto" /></label>
         <div className="grid g3" style={{ gap: 12 }}><label>حالة النشر<select value={v.status} onChange={(e) => set({ status: e.target.value as Item["status"] })}>{Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>{dated && <label>{v.status === "scheduled" ? "ينشر تلقائيًا بتاريخ" : "موعد النزول المتوقع"}<input type="date" value={v.publishOn ?? ""} onChange={(e) => set({ publishOn: e.target.value })} required /></label>}<label>الوسوم (افصل بفاصلة)<input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Lab، Generics" /></label></div>
         {v.start ? <p className="mut sm" style={{ margin: 0 }}>قسم «ابدأ هنا» مجاني للجميع.</p> : <div className="row"><Switch on={v.isFree} set={(x) => set({ isFree: x })} label="معاينة مجانية" /> معاينة مجانية للزوار</div>}
-        {(v.type === "video" || v.type === "pdf") && <MediaPicker kind={v.type} value={v.mediaId} onChange={(mediaId) => set({ mediaId })} assets={assets} label={v.type === "video" ? "الفيديو" : "ملف PDF"} />}
+        {isMedia(v.type) && <MediaPicker kind={v.type} value={v.mediaId} onChange={(mediaId) => set({ mediaId })} assets={assets} label={PICK[v.type].label} />}
+        {v.type === "html" && <div className="row"><Switch on={v.allowDownload} set={(x) => set({ allowDownload: x })} label="السماح بالتحميل" /> السماح للطالب بتحميل الملف</div>}
         {v.type === "video" && <label>ملفات حل Java المرتبطة بالفيديو<select value={v.solutionItemId ?? ""} onChange={(e) => set({ solutionItemId: e.target.value || null })}><option value="">بدون</option>{codes.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label>}
         {(v.type === "text" || v.type === "video") && <><label>{v.type === "text" ? "الشرح" : "شرح نصي تحت الفيديو (اختياري)"}<textarea value={v.body} onChange={(e) => set({ body: e.target.value })} rows={v.type === "text" ? 10 : 3} dir="auto" /></label><label>كود Java (اختياري)<textarea className="mono" dir="ltr" spellCheck={false} value={v.code} onChange={(e) => set({ code: e.target.value })} rows={v.type === "text" ? 10 : 3} style={{ whiteSpace: "pre", overflowX: "auto" }} /></label></>}
         <div className="row"><button className={cls}>حفظ العنصر</button><span className="sp" />{v.type !== "survey" && <button type="button" className="btn danger" onClick={() => setDel(true)}><Ic n="trash" /> حذف العنصر</button>}</div></form>

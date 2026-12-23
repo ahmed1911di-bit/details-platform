@@ -296,3 +296,28 @@ test("ترويسات الأمان", async () => {
   assert.equal(r.headers.get("x-content-type-options"), "nosniff"); assert.equal(r.headers.get("x-powered-by"), null);
   assert.match((await visitor.fetch("/login")).headers.get("x-robots-tag") ?? "", /noindex/);
 });
+
+test("ملف HTML: رفع، ونشر، وعرض معزول، وقفل المدفوع والتحميل", async () => {
+  const up = async (name: string, body: string) => { const s = await admin.call("uploadStart", { kind: "html", name, size: Buffer.byteLength(body) }); assert.equal(s.status, 200); assert.equal((await admin.fetch(s.body.url, { method: "PUT", body, headers: { origin: URL_ } })).status, 200); return { id: s.body.assetId as string, r: await admin.call("uploadFinish", { assetId: s.body.assetId }) }; };
+  assert.equal((await admin.call("uploadStart", { kind: "html", name: "x.php", size: 10 })).status, 400);
+  assert.equal((await up("فاضي.html", "نص بدون وسوم")).r.status, 400);
+  const a = await up("مراجعة.html", "<!DOCTYPE html><html><head><title>م</title></head><body><h1>مراجعة</h1></body></html>");
+  assert.equal(a.r.status, 200);
+  const [src] = await db.select().from(items).where(eq(items.id, paid.id));
+  const add = await admin.call("itemAdd", { sectionId: src.sectionId, type: "html", title: "مراجعة تفاعلية", mediaId: a.id }); assert.equal(add.status, 200, JSON.stringify(add.body));
+  const iid = add.body.id as string;
+  assert.equal((await visitor.call("file", { itemId: iid, mediaId: a.id })).status, 404);
+  assert.equal((await admin.call("itemSave", { id: iid, status: "published" })).status, 200);
+  assert.equal((await visitor.call("file", { itemId: iid, mediaId: a.id })).status, 403);
+  assert.equal((await admin.call("itemSave", { id: iid, isFree: true })).status, 200);
+  const f = await visitor.call("file", { itemId: iid, mediaId: a.id }); assert.equal(f.status, 200);
+  const h = await visitor.fetch(f.body.url), csp = h.headers.get("content-security-policy")!;
+  assert.ok(h.status === 200 && (await h.text()).includes("<h1>مراجعة</h1>") && csp.startsWith("sandbox ") && !csp.includes("allow-same-origin") && csp.includes("frame-ancestors 'self'") && !h.headers.get("x-frame-options"));
+  assert.equal((await visitor.fetch("/courses/java-2")).headers.get("x-frame-options"), "DENY");
+  assert.equal((await visitor.fetch("/api/html/" + "x".repeat(40))).status, 403);
+  assert.equal((await visitor.call("file", { itemId: iid, mediaId: a.id, download: true })).status, 403);
+  await admin.call("itemSave", { id: iid, allowDownload: true });
+  const d = await visitor.call("file", { itemId: iid, mediaId: a.id, download: true });
+  assert.match((await visitor.fetch(d.body.url)).headers.get("content-disposition")!, /^attachment/);
+  assert.equal((await admin.call("itemDelete", { id: iid })).status, 200); assert.equal((await admin.call("mediaDelete", { id: a.id })).status, 200);
+});

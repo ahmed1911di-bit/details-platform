@@ -1,5 +1,5 @@
 /**
- * الوسائط: فيديو (Bunny Stream أو محلي بـ HLS) وملفات PDF (S3/R2 أو قرص محلي).
+ * الوسائط: فيديو (Bunny Stream أو محلي بـ HLS) وملفات PDF وHTML (S3/R2 أو قرص محلي).
  * الرفع مباشر من المتصفح برابط موقّع، والتشغيل برابط موقّع قصير العمر. ما فيه رابط mp4 مباشر.
  */
 import { spawn } from "node:child_process";
@@ -15,9 +15,10 @@ import { db, mediaAssets } from "@/db";
 import { bad } from "./api";
 import { sign, verify } from "./crypto";
 import { env, need } from "./env";
+import { decodeHtml, embedHtml, HTML_SANDBOX, isHtml } from "./html";
 
 export type Asset = typeof mediaAssets.$inferSelect;
-export const MAX_VIDEO = 10e9, MAX_PDF = 60e6;
+export const MAX_VIDEO = 10e9, MAX_PDF = 60e6, MAX_HTML = 20e6;
 const PLAY_TTL = 2 * 3600, FILE_TTL = 600;
 const dir = (...p: string[]) => path.join(/*turbopackIgnore: true*/ path.resolve(env.storageDir()), ...p);
 
@@ -48,15 +49,22 @@ async function presign(method: "GET" | "PUT", key: string, ttl: number, q: Recor
 }
 
 /* ---------- الرفع ---------- */
+/** ملف مستند (PDF أو HTML) محفوظ كما هو، بعكس الفيديو اللي يتحول */
+type Kind = Asset["kind"];
+const localPath = (a: Asset) => (a.kind === "video" ? dir("incoming", a.id) : dir(a.kind, a.ref));
+const maxOf = (k: Kind) => (k === "video" ? MAX_VIDEO : k === "pdf" ? MAX_PDF : MAX_HTML);
+const MIME = { pdf: "application/pdf", html: "text/html" } as const;
+
 export type UploadPlan =
   | { assetId: string; via: "tus"; endpoint: string; headers: Record<string, string> }
   | { assetId: string; via: "put"; url: string; headers: Record<string, string> };
 
-export async function startUpload(kind: "video" | "pdf", name: string, size: number): Promise<UploadPlan> {
+export async function startUpload(kind: Kind, name: string, size: number): Promise<UploadPlan> {
   const ext = path.extname(name).toLowerCase();
   if (kind === "video" && ![".mp4", ".mov", ".m4v", ".mkv", ".webm"].includes(ext)) throw bad("صيغة الفيديو لازم تكون MP4 أو MOV أو MKV أو WebM");
   if (kind === "pdf" && ext !== ".pdf") throw bad("الملف لازم يكون PDF");
-  if (size <= 0 || size > (kind === "video" ? MAX_VIDEO : MAX_PDF)) throw bad(kind === "video" ? "حجم الفيديو أكبر من 10 GB" : "حجم الملف أكبر من 60 MB");
+  if (kind === "html" && ext !== ".html" && ext !== ".htm") throw bad("الملف لازم يكون HTML");
+  if (size <= 0 || size > maxOf(kind)) throw bad({ video: "حجم الفيديو أكبر من 10 GB", pdf: "حجم الملف أكبر من 60 MB", html: "حجم الملف أكبر من 20 MB" }[kind]);
   const id = crypto.randomUUID();
   const row = { id, kind, name: name.slice(0, 200), size };
 
@@ -69,19 +77,19 @@ export async function startUpload(kind: "video" | "pdf", name: string, size: num
       headers: { AuthorizationSignature: createHash("sha256").update(`${lib}${need("BUNNY_API_KEY")}${expire}${v.guid}`).digest("hex"), AuthorizationExpire: String(expire), VideoId: v.guid, LibraryId: lib },
     };
   }
-  if (kind === "pdf" && env.storage() === "s3") {
-    const key = `pdf/${id}.pdf`;
+  if (kind !== "video" && env.storage() === "s3") {
+    const key = `${kind}/${id}.${kind}`;
     await db.insert(mediaAssets).values({ ...row, provider: "s3", ref: key });
-    return { assetId: id, via: "put", url: await presign("PUT", key, 3600, {}, { "content-type": "application/pdf" }), headers: { "content-type": "application/pdf" } };
+    return { assetId: id, via: "put", url: await presign("PUT", key, 3600, {}, { "content-type": MIME[kind] }), headers: { "content-type": MIME[kind] } };
   }
-  await db.insert(mediaAssets).values({ ...row, provider: "local", ref: kind === "video" ? id : `${id}.pdf` });
+  await db.insert(mediaAssets).values({ ...row, provider: "local", ref: kind === "video" ? id : `${id}.${kind}` });
   return { assetId: id, via: "put", url: `/api/upload/${id}?t=${sign({ id }, "upload", 6 * 3600)}`, headers: {} };
 }
 
 export async function receiveLocal(a: Asset, body: ReadableStream) {
-  const file = a.kind === "pdf" ? dir("pdf", a.ref) : dir("incoming", a.id);
+  const file = localPath(a);
   await mkdir(path.dirname(file), { recursive: true });
-  const max = a.kind === "pdf" ? MAX_PDF : MAX_VIDEO;
+  const max = maxOf(a.kind);
   let n = 0;
   const cap = new Transform({ transform(c, _e, cb) { n += c.length; cb(n > max ? new Error("too large") : null, c); } });
   try {
@@ -90,6 +98,13 @@ export async function receiveLocal(a: Asset, body: ReadableStream) {
     await rm(file, { force: true });
     throw bad("ما اكتمل رفع الملف. حاول مرة ثانية.");
   }
+}
+
+async function readDoc(a: Asset): Promise<Buffer> {
+  if (a.provider !== "s3") return readFile(localPath(a));
+  const r = await s3().fetch(s3Url(a.ref));
+  if (!r.ok) throw bad("تعذّر فتح الملف");
+  return Buffer.from(await r.arrayBuffer());
 }
 
 /** بعد اكتمال الرفع: نتحقق من نوع الملف الفعلي (مو الامتداد) */
@@ -104,18 +119,20 @@ export async function finishUpload(a: Asset) {
     Buffer.from(await r.arrayBuffer()).copy(head);
     size = Number(r.headers.get("content-range")?.split("/")[1] ?? a.size);
   } else {
-    const file = a.kind === "pdf" ? dir("pdf", a.ref) : dir("incoming", a.id);
+    const file = localPath(a);
     const h = await open(file).catch(() => null);
     if (!h) throw bad("ما وصل الملف. حاول الرفع مرة ثانية.");
     await h.read(head, 0, 12, 0);
     await h.close();
     size = (await stat(file)).size;
   }
-  if (a.kind === "pdf") {
-    if (head.subarray(0, 5).toString("latin1") !== "%PDF-" || size > MAX_PDF) {
-      await set({ status: "failed", error: "الملف مو PDF صحيح" });
-      if (a.provider === "s3") await s3().fetch(s3Url(a.ref), { method: "DELETE" }); else await rm(dir("pdf", a.ref), { force: true });
-      throw bad("الملف مو PDF صحيح");
+  if (a.kind !== "video") {
+    const ok = size <= maxOf(a.kind) && (a.kind === "pdf" ? head.subarray(0, 5).toString("latin1") === "%PDF-" : isHtml(decodeHtml(await readDoc(a))));
+    if (!ok) {
+      const error = a.kind === "pdf" ? "الملف مو PDF صحيح" : "الملف مو صفحة HTML صحيحة";
+      await set({ status: "failed", error });
+      if (a.provider === "s3") await s3().fetch(s3Url(a.ref), { method: "DELETE" }); else await rm(localPath(a), { force: true });
+      throw bad(error);
     }
     return void (await set({ status: "ready", size }));
   }
@@ -181,6 +198,7 @@ export function playbackUrl(a: Asset) {
   return `/api/stream/${sign({ m: a.id }, "stream", PLAY_TTL)}/playlist.m3u8`;
 }
 export async function fileUrl(a: Asset, download: boolean) {
+  if (a.kind === "html") return `/api/html/${sign({ m: a.id, d: download }, "html", FILE_TTL)}`;
   const cd = `${download ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(a.name)}`;
   if (a.provider === "s3") return presign("GET", a.ref, FILE_TTL, { "response-content-disposition": cd, "response-content-type": "application/pdf" });
   return `/api/file/${sign({ m: a.id, d: download }, "file", FILE_TTL)}`;
@@ -209,9 +227,23 @@ export async function sendLocalFile(ticket: string) {
     headers: { "content-type": "application/pdf", "content-length": String(s.size), "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-disposition": `${t.d ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(a.name)}` },
   });
 }
+/** يعرض ملف HTML معزولًا: يشتغل فيه الجافاسكربت، لكن ما يوصل لحساب الطالب ولا لبيانات الموقع */
+export async function sendHtml(ticket: string) {
+  const t = verify<{ m: string; d: boolean }>(ticket, "html");
+  const [a] = t ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, t.m)) : [];
+  if (!t || !a || a.kind !== "html" || a.status !== "ready") return new Response("انتهت صلاحية الرابط", { status: 403 });
+  const buf = await readDoc(a).catch(() => null);
+  if (!buf) return new Response("غير موجود", { status: 404 });
+  return new Response(t.d ? new Uint8Array(buf) : embedHtml(decodeHtml(buf)), {
+    headers: {
+      "content-type": t.d ? "application/octet-stream" : "text/html; charset=utf-8", "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer",
+      "content-security-policy": `sandbox ${HTML_SANDBOX}; frame-ancestors 'self'`, "content-disposition": `${t.d ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(a.name)}`,
+    },
+  });
+}
 export async function deleteAsset(a: Asset) {
   if (a.provider === "bunny") await bunny("DELETE", `/videos/${a.ref}`).catch((e) => console.error(e));
   else if (a.provider === "s3") await s3().fetch(s3Url(a.ref), { method: "DELETE" });
-  else await Promise.all([rm(dir("hls", a.id), { recursive: true, force: true }), rm(dir("incoming", a.id), { force: true }), a.kind === "pdf" ? rm(dir("pdf", a.ref), { force: true }) : null]);
+  else await Promise.all([rm(dir("hls", a.id), { recursive: true, force: true }), rm(dir("incoming", a.id), { force: true }), a.kind !== "video" ? rm(localPath(a), { force: true }) : null]);
   await db.delete(mediaAssets).where(eq(mediaAssets.id, a.id));
 }

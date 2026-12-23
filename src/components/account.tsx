@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { call, Modal, Switch, toast, useAct } from "./client";
 import { OtpInput, PassInput } from "./login";
+import { passwordRules } from "@/lib/password-rules";
 import { Ic } from "./ui";
 
 export function LogoutButton() {
@@ -13,17 +14,17 @@ export function AccountForms({ name, major, phone, email, prefs, student, hasPas
   return (
     <><div className="card"><h2 style={{ fontSize: 18 }}>البيانات الشخصية</h2><form className="form" onSubmit={(e) => { e.preventDefault(); void run(() => call("profile", { name: n, major: m }), "تم حفظ التغييرات"); }}><div className="grid g2" style={{ gap: 12 }}><label>الاسم<input value={n} onChange={(e) => setN(e.target.value)} required minLength={2} maxLength={80} autoComplete="name" /></label>{student && <label>التخصص<input value={m} onChange={(e) => setM(e.target.value)} maxLength={80} /></label>}</div><div><button className={`btn pri ${busy ? "busy" : ""}`}>حفظ التغييرات</button></div></form>
       {([["phone", "الجوال", phone], ["email", "البريد", email]] as const).map(([k, l, v]) => <div className="uline" key={k}><div style={{ flex: 1 }}><b className="sm">{l}</b><div className="sm mut">{v ? <bdi dir="ltr">{v}</bdi> : "غير مضاف"}</div></div><button className="btn" onClick={() => setLink(k)}>{v ? "تغيير" : "إضافة"}</button></div>)}
-        <PasswordRow has={hasPass} /></div>
+        <PasswordRow has={hasPass} own={[phone ?? "", email ?? ""]} /></div>
       {student && <div className="card"><h2 style={{ fontSize: 18 }}>إعدادات الإشعارات</h2>{([["content", "محتوى جديد", "لما ينزل درس أو لاب في موادك"], ["ann", "الإعلانات", "إعلانات المادة وخطط المذاكرة"], ["expiry", "تذكير الصلاحية", "قبل انتهاء اشتراكك بأسبوع، داخل الموقع وبالبريد"]] as const).map(([k, l, d]) => <div className="uline" key={k}><div style={{ flex: 1 }}><b className="sm">{l}</b><div className="xs mut">{d}</div></div><Switch on={p[k]} set={(v) => set(k, v)} label={l} /></div>)}{children}</div>}
       {link && <LinkContact via={link} onClose={() => setLink(null)} />}</>
   );
 }
-function PasswordRow({ has }: { has: boolean }) {
+function PasswordRow({ has, own }: { has: boolean; own: string[] }) {
   const [open, setOpen] = useState(false), [a, setA] = useState(""), [b, setB] = useState(""), { busy, run } = useAct();
   const close = () => { setOpen(false); setA(""); setB(""); };
   return (
     <div className="uline"><div style={{ flex: 1 }}><b className="sm">كلمة المرور</b><div className="sm mut">{has ? "تغييرها يطلّع حسابك من الأجهزة الثانية" : "غير معيّنة"}</div></div><button className="btn" onClick={() => setOpen(true)}>{has ? "تغيير" : "تعيين"}</button>
-      {open && <Modal title="كلمة المرور" onClose={close}><form className="form" onSubmit={async (e) => { e.preventDefault(); if (await run(() => call("passwordSave", { current: a, password: b }), "تم حفظ كلمة المرور")) close(); }}>{has && <PassInput label="كلمة المرور الحالية" value={a} set={setA} />}<PassInput label="كلمة المرور الجديدة" value={b} set={setB} fresh /><button className={`btn pri ${busy ? "busy" : ""}`}>حفظ</button></form></Modal>}</div>
+      {open && <Modal title="كلمة المرور" onClose={close}><form className="form" onSubmit={async (e) => { e.preventDefault(); if (await run(() => call("passwordSave", { current: a, password: b }), "تم حفظ كلمة المرور")) close(); }}>{has && <PassInput label="كلمة المرور الحالية" value={a} set={setA} />}<PassInput label="كلمة المرور الجديدة" value={b} set={setB} fresh own={own} /><button disabled={!passwordRules(b, own).every((r) => r.ok)} className={`btn pri ${busy ? "busy" : ""}`}>حفظ</button></form></Modal>}</div>
   );
 }
 function LinkContact({ via, onClose }: { via: "phone" | "email"; onClose: () => void }) {

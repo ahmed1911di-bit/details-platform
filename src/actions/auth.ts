@@ -79,6 +79,7 @@ async function checkOtp(purpose: Purpose, value: string, code: string) {
 const by = async (via: Via, value: string): Promise<Row | undefined> => (await db.select().from(users).where(eq(via === "phone" ? users.phone : users.email, value)))[0];
 const hashOf = async (userId: string) => (await db.select().from(passwords).where(eq(passwords.userId, userId)))[0]?.hash;
 const savePassword = (userId: string, hash: string, tx: Pick<typeof db, "insert"> = db) => tx.insert(passwords).values({ userId, hash }).onConflictDoUpdate({ target: passwords.userId, set: { hash, updatedAt: new Date() } });
+const stamp = (hash?: string) => sha(hash ?? "none").slice(0, 16);
 const strong = (pw: string, ...own: (string | null)[]) => { const w = weakPassword(pw, own); if (w) throw bad(w); };
 const active = (u: Row) => { if (u.suspendedAt) throw new ApiError(403, "حسابك موقوف. تواصل معنا لمعرفة السبب."); };
 
@@ -184,15 +185,24 @@ export const forgotSend = action("any", z.object({ id: identity }), async ({ id:
   await sendCode("reset", via, value, !!(await by(via, value)));
   return { sent: true };
 });
-export const forgotSave = action("any", z.object({ id: identity, code: codeIn, password: pass }), async ({ id: { via, value }, code, password }) => {
-  const u = await by(via, value);
-  strong(password, value, u?.phone ?? null, u?.email ?? null);
+/** الخطوة 2: الرمز لوحده. إذا صح نعطي تذكرة لتعيين كلمة المرور */
+export const forgotCheck = action("any", z.object({ id: identity, code: codeIn }), async ({ id: { via, value }, code }) => {
   await checkOtp("reset", value, code);
+  const u = await by(via, value);
   if (!u) throw bad("انتهت صلاحية الرمز. اطلب رمزًا جديدًا.", { expired: true });
   active(u);
+  return { ticket: sign({ u: u.id, v: via, k: stamp(await hashOf(u.id)) }, "reset", 900) };
+});
+/** الخطوة 3: كلمة المرور الجديدة. التذكرة تبطل أول ما تتغير كلمة المرور */
+export const forgotSave = action("any", z.object({ ticket: z.string().max(500), password: pass }), async ({ ticket, password }) => {
+  const t = verify<{ u: string; v: Via; k: string }>(ticket, "reset");
+  const [u] = t ? await db.select().from(users).where(and(eq(users.id, t.u), isNull(users.deletedAt))) : [];
+  if (!t || !u || stamp(await hashOf(u.id)) !== t.k) throw bad("انتهت المهلة. اطلب رمزًا جديدًا.", { restart: true });
+  active(u);
+  strong(password, u.phone, u.email);
   await savePassword(u.id, await hashPassword(password));
-  if (via === "email") await db.update(users).set({ emailVerifiedAt: new Date() }).where(eq(users.id, u.id));
-  await db.delete(rateLimits).where(sql`${rateLimits.key} like ${`login:${value}:%`}`);
+  if (t.v === "email") await db.update(users).set({ emailVerifiedAt: new Date() }).where(eq(users.id, u.id));
+  for (const v of [u.phone, u.email]) if (v) await db.delete(rateLimits).where(sql`starts_with(${rateLimits.key}, ${`login:${v}:`})`);
   // اللي عنده كلمة المرور القديمة يطلع من كل الأجهزة
   await revokeAllDevices(u.id);
   return enter(u);

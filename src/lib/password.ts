@@ -1,4 +1,5 @@
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { passwordRules } from "./password-rules";
 
 const N = 2 ** 15, R = 8, P = 1, LEN = 32;
 const derive = (pw: string, salt: Buffer, n: number, r: number, p: number) => new Promise<Buffer>((ok, no) =>
@@ -17,12 +18,8 @@ export async function checkPassword(pw: string, stored: string | undefined) {
   return timingSafeEqual(got, want) && !!stored;
 }
 
-const COMMON = new Set("password password1 passw0rd qwertyui qwerty123 qwerty12 abcd1234 abc12345 a1234567 iloveyou 1q2w3e4r 1qaz2wsx asdfghjk java1234 details1 details123 saudi123 riyadh123".split(" "));
-/** يرجع سبب الرفض، أو null إذا كانت مناسبة */
+/** يرجع سبب الرفض، أو null إذا تحققت كل الشروط */
 export function weakPassword(pw: string, own: (string | null | undefined)[] = []) {
-  const s = pw.toLowerCase();
-  if (pw.length < 8) return "كلمة المرور لازم تكون 8 خانات أو أكثر";
-  if (new Set(s).size < 4 || COMMON.has(s) || "01234567890123456789".includes(s) || "98765432109876543210".includes(s)) return "كلمة المرور سهلة التخمين. اختر كلمة أصعب.";
-  if (own.some((o) => o && (s === o.toLowerCase() || s === o.toLowerCase().split("@")[0]))) return "لا تستخدم جوالك أو بريدك ككلمة مرور";
-  return null;
+  const no = passwordRules(pw, own).filter((r) => !r.ok);
+  return no.length ? `كلمة المرور ناقصها شرط: ${no[0].label}` : null;
 }

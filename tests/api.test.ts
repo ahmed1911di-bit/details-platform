@@ -93,7 +93,7 @@ test("CSRF والتحويل لموقع خارجي", async () => {
 const reg = (p: string, x = {}) => ({ name: "طالب جديد", phone: p, email: `t${p}@example.com`, password: PASS, ...x });
 test("إنشاء حساب: رمز واحد للجوال، ثلاث محاولات ثم قفل", async () => {
   const c = new Client(), p = rnd();
-  for (const [x, m] of [[{ password: "12345678" }, /سهلة/], [{ password: "short" }, /8 خانات/], [{ password: p }, /جوالك/], [{ email: "x" }, /بريد/], [{ phone: "0512" }, /جوال/]] as const) { const r = await c.call("registerSend", reg(p, x)); assert.equal(r.status, 400); assert.match(r.body.error, m); }
+  for (const [x, m] of [[{ password: "12345678" }, /حرف/], [{ password: "short" }, /8 خانات/], [{ password: p }, /حرف/], [{ email: "x" }, /بريد/], [{ phone: "0512" }, /جوال/]] as const) { const r = await c.call("registerSend", reg(p, x)); assert.equal(r.status, 400); assert.match(r.body.error, m); }
   assert.equal((await c.call("registerSend", reg(p))).status, 200);
   assert.equal((await c.call("registerSend", reg(p))).status, 429, "فاصل بين الرسائل");
   assert.equal((await db.select().from(users).where(eq(users.phone, p))).length, 0, "ما ينفتح حساب قبل الرمز");
@@ -120,7 +120,7 @@ test("الرمز مربوط بغرضه ومرة وحدة، والمنتهي مر
   await db.insert(otpCodes).values({ target: p, codeHash: hmac(`register:${p}:4321`, "otp"), createdAt: new Date(Date.now() + 1000), expiresAt: new Date(Date.now() - 1000) });
   await db.update(otpCodes).set({ consumedAt: new Date() }).where(eq(otpCodes.codeHash, hmac(`login:${p}:4321`, "otp")));
   assert.ok((await c.call("register", { ...reg(p), code: "4321" })).body.expired);
-  await c.code("reset", p); await c.call("forgotSave", { id: p, code: "4321", password: PASS });
+  await c.code("reset", p); assert.equal((await c.call("forgotCheck", { id: p, code: "4321" })).status, 400);
   assert.equal((await db.select().from(users).where(eq(users.phone, p))).length, 0, "الاستعادة ما تنشئ حساب");
 });
 test("الدخول: الجهاز المعروف بكلمة المرور فقط، والجديد يحتاج رمز، وخمس محاولات ثم قفل", async () => {
@@ -143,7 +143,11 @@ test("نسيت كلمة المرور: تطلّع الأجهزة الثانية،
   const [s1, s2] = [await b.call("forgotSend", { id: p }), await b.call("forgotSend", { id: rnd() })];
   assert.deepEqual([s1.status, s1.body], [s2.status, s2.body], "ما نكشف وجود الحساب");
   await b.code("reset", p);
-  assert.equal((await b.call("forgotSave", { id: p, code: "4321", password: "New-pass-2026" })).body.role, "student");
+  const { ticket } = (await b.call("forgotCheck", { id: p, code: "4321" })).body;
+  assert.match((await b.call("forgotSave", { ticket, password: "abcd1234" })).body.error, /منتشرة/);
+  assert.equal((await b.call("forgotSave", { ticket: ticket + "x", password: "New-pass-2026" })).status, 400);
+  assert.equal((await b.call("forgotSave", { ticket, password: "New-pass-2026" })).body.role, "student", "كلمة مرفوضة ما تضيّع الرمز");
+  assert.ok((await b.call("forgotSave", { ticket, password: "Other-pass-2026" })).body.restart, "التذكرة مرة وحدة");
   assert.equal((await a.call("prefs", {})).status, 401, "القديم طلع");
   assert.equal((await a.call("login", { id: p, password: PASS })).status, 400);
   assert.ok((await a.call("login", { id: p, password: "New-pass-2026" })).body.code, "الجهاز المطرود يحتاج رمز");

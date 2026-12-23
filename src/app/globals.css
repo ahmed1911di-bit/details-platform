@@ -393,3 +393,8 @@ textarea:not(.mono):not(.qtext){font-variant-ligatures:normal!important;font-fea
 .htmlv.full .hbar{margin:0;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line)}.htmlv.full .hbox{flex:1;min-height:0;overflow:auto}.htmlv.full iframe{border:0;border-radius:0}.htmlv.full iframe.fr{height:100%}
 .pw{position:relative;display:grid;gap:6px}.pw input{padding-right:76px}
 .pw button{position:absolute;right:4px;top:34px;height:44px;min-width:64px;border:0;background:none;color:var(--prit);font:inherit;font-size:14px;cursor:pointer}
+.rules{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:6px;font-size:14px;color:var(--mut)}
+.rules li{display:flex;gap:8px;align-items:center}.rules li.ok{color:var(--prit)}
+.rules i{flex:none;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--mut);display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:700;line-height:1}
+.rules .ok i{background:var(--pri);border-color:var(--pri);color:var(--on)}
+.btn:disabled{cursor:not-allowed}

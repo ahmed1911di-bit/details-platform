@@ -2,7 +2,7 @@
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { courses, db, folders, items, pastExams, sections, settings, studyPlans, type Tx } from "../src/db";
 import { EXAM_FOLDERS, EXAM_KINDS } from "../src/lib/labels";
-import type { Faq } from "../src/lib/settings";
+import type { Faq, Site } from "../src/lib/settings";
 import { DATA, type Exam, type Row } from "./structure-data";
 
 const KEY = "channelStructure", OLD_PRICE = 19900, PRICE = 20000, GROUP = 15000;
@@ -74,3 +74,17 @@ export async function applyStructure() {
   console.log("انطبق هيكل القنوات على المواد");
 }
 const empty = async (tx: Tx, sectionId: string) => !(await tx.select({ id: items.id }).from(items).where(eq(items.sectionId, sectionId)).limit(1)).length && !(await tx.select({ id: folders.id }).from(folders).where(eq(folders.sectionId, sectionId)).limit(1)).length;
+
+/** تعديلات صغيرة بعد إضافة المجموعات التلقائية وأسئلة الدروس (مرة وحدة) */
+export async function applyTweaks() {
+  const K = "tweaksGroupsAsk";
+  if ((await db.select().from(settings).where(eq(settings.key, K)))[0]) return;
+  await db.transaction(async (tx) => {
+    const [f] = await tx.select().from(settings).where(eq(settings.key, "faq"));
+    if (f) await tx.update(settings).set({ value: (f.value as Faq).map((x) => (x.a.includes("كوبون المجموعة") ? { ...x, a: "نعم. إذا كنتم 5 أشخاص أو أكثر يصير الاشتراك 150 ر.س للشخص. واحد ينشئ رابط المجموعة من صفحة المادة ويرسله لربعه، وكل واحد يدفع لنفسه. تنفتح المادة للكل أول ما يكتمل عدد اللي دفعوا." } : x)) }).where(eq(settings.key, "faq"));
+    const ask = process.env.ASK_WHATSAPP?.trim();
+    const [s] = await tx.select().from(settings).where(eq(settings.key, "site")), site = (s?.value ?? {}) as Partial<Site>;
+    if (ask && /^9665\d{8}$/.test(ask) && !site.askWhatsapp) await tx.insert(settings).values({ key: "site", value: { ...site, askWhatsapp: ask } }).onConflictDoUpdate({ target: settings.key, set: { value: { ...site, askWhatsapp: ask } } });
+    await tx.insert(settings).values({ key: K, value: 1 });
+  });
+}

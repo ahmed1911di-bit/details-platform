@@ -1,10 +1,11 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
-  announcements, coupons, courses, db, enrollments, examDates, items, mediaAssets, pendingReviews, questions, sections, sessions, staffPermissions, studyPlans, surveyQuestions, terms, testimonials, users,
+  announcements, coupons, courses, db, enrollments, examDates, groups, items, lessonQuestions, mediaAssets, pendingReviews, questions, sections, sessions, staffPermissions, studyPlans, surveyQuestions, terms, testimonials, users,
 } from "@/db";
 import { bad, missing } from "@/lib/api";
 import { audit } from "@/lib/audit";
+import { activate } from "@/lib/groups";
 import { revokeAllDevices } from "@/lib/auth";
 import { fdate, today } from "@/lib/fmt";
 import { audience, notify } from "@/lib/messaging";
@@ -79,6 +80,39 @@ export const sectionPlanSave = action(p("plans"), z.object({ sectionId: id, body
   return ok;
 });
 
+/* ---------- أسئلة الطلاب ---------- */
+export const askSave = action(p("questions"), z.object({ id, body: line("اكتب السؤال", 1500), answer: z.string().trim().max(5000), status: z.enum(["new", "published", "archived"]) }), async ({ id, ...v }, user) => {
+  if (v.status === "published" && !v.answer) throw bad("اكتب الجواب قبل النشر");
+  one(await db.update(lessonQuestions).set(v).where(eq(lessonQuestions.id, id)).returning());
+  await audit(user, v.status === "published" ? "نشر سؤالًا تحت درس" : v.status === "archived" ? "أرشف سؤالًا" : "عدّل سؤالًا", v.body.slice(0, 80));
+  return ok;
+});
+export const askDelete = action(p("questions"), z.object({ id }), async ({ id }, user) => {
+  const q = one(await db.delete(lessonQuestions).where(eq(lessonQuestions.id, id)).returning());
+  await audit(user, "حذف سؤال طالب", q.body.slice(0, 80));
+  return ok;
+});
+
+/* ---------- المجموعات ---------- */
+export const groupActivate = action(p("groups"), z.object({ id }), async ({ id }, user) => {
+  const x = await db.transaction(async (tx) => {
+    const g = one(await tx.select().from(groups).where(eq(groups.id, id)).for("update"), "المجموعة غير موجودة");
+    if (g.activatedAt) throw bad("المجموعة متفعلة من قبل");
+    const list = await activate(tx, id);
+    if (!list.length) throw bad("ما دفع أحد في هذه المجموعة للحين");
+    const [c] = await tx.select().from(courses).where(eq(courses.id, g.courseId));
+    await audit(user, "فعّل مجموعة", `${c.name} — ${list.length} من ${g.min}`, tx);
+    return { list, c };
+  });
+  await notify(x.list, "reply", `تفعلت مجموعتكم وانفتحت لكم ${x.c.name}`, `/courses/${x.c.slug}`).catch(console.error);
+  return { count: x.list.length };
+});
+export const groupOpen = action(p("groups"), z.object({ id, open: z.boolean() }), async ({ id, open }, user) => {
+  one(await db.update(groups).set({ closedAt: open ? null : new Date() }).where(eq(groups.id, id)).returning());
+  await audit(user, open ? "فتح رابط مجموعة" : "قفل رابط مجموعة");
+  return ok;
+});
+
 /* ---------- إجابات للمراجعة ---------- */
 async function accept(questionId: string, text: string, user: { id: string; name: string | null; role: string }) {
   const q = one(await db.select().from(questions).where(eq(questions.id, questionId)));
@@ -91,14 +125,14 @@ async function accept(questionId: string, text: string, user: { id: string; name
 }
 export const answerAccept = action(p("answers"), z.object({ id }), async ({ id }, user) => {
   const r = one(await db.select().from(pendingReviews).where(and(eq(pendingReviews.id, id), eq(pendingReviews.status, "pending"))), "انتهت مراجعة هذه الإجابة من قبل");
-  const text = typeof r.value === "object" && r.value ? r.value.fix : String(r.value);
+  const text = typeof r.value === "object" && r.value && "fix" in r.value ? r.value.fix : String(r.value);
   return accept(r.questionId, text, user);
 });
 export const answerReject = action(p("answers"), z.object({ id }), async ({ id }, user) => {
   const r = one(await db.update(pendingReviews).set({ status: "rejected", reviewedAt: new Date() }).where(and(eq(pendingReviews.id, id), eq(pendingReviews.status, "pending"))).returning(), "انتهت مراجعة هذه الإجابة من قبل");
   const [q] = await db.select().from(questions).where(eq(questions.id, r.questionId));
   await notify([r.userId], "reply", `راجع المدرّس إجابتك في «${await quizTitle(q.itemId)}» وطلعت غير صحيحة. السؤال موجود في أخطائي.`, "/mistakes");
-  await audit(user, "رفض إجابة", (typeof r.value === "object" && r.value ? r.value.fix : String(r.value)).slice(0, 120));
+  await audit(user, "رفض إجابة", (typeof r.value === "object" && r.value && "fix" in r.value ? r.value.fix : String(r.value)).slice(0, 120));
   return ok;
 });
 export const answerAdd = action(p("answers"), z.object({ questionId: id, text: z.string().min(1, "اكتب الإجابة").max(5000) }), ({ questionId, text }, user) => accept(questionId, text.replace(/\r\n/g, "\n"), user));
@@ -260,10 +294,10 @@ const cfg = p("settings");
 const checkVideo = async (m: string | null) => { if (m && one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, m))).kind !== "video") throw bad("اختر ملف فيديو"); };
 export const siteSave = action(cfg, z.object({
   teacher: opt(80), bio: opt(5000), aboutShort: opt(500), introMediaId: id.nullable(),
-  whatsapp: z.union([z.literal(""), phone]), email: z.union([z.literal(""), email]), telegram: http, x: http,
+  whatsapp: z.union([z.literal(""), phone]), askWhatsapp: z.union([z.literal(""), phone]).default(""), email: z.union([z.literal(""), email]), telegram: http, x: http,
 }), async (v, user) => {
   await checkVideo(v.introMediaId);
-  await saveSetting("site", { ...v, whatsapp: v.whatsapp ? "966" + v.whatsapp.slice(1) : "" });
+  await saveSetting("site", { ...v, whatsapp: v.whatsapp ? "966" + v.whatsapp.slice(1) : "", askWhatsapp: v.askWhatsapp ? "966" + v.askWhatsapp.slice(1) : "" });
   await audit(user, "عدّل بيانات الموقع");
   return ok;
 });

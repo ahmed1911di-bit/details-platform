@@ -22,6 +22,7 @@ export default async function Home() {
   const max = Math.max(1, ...months.map((m) => m.v)), items = all.reduce((a, s) => a + s.items, 0);
   const setup = u.role !== "admin" ? [] : ([
     [!!term, "عرّف الفصل الدراسي الحالي عشان ينفتح الشراء", "/admin/terms"], [!!st.site.teacher, "اكتب اسمك ونبذة «من أنا»", "/admin/settings"], [!!(st.site.whatsapp || st.site.email), "أضف حسابات التواصل الحقيقية", "/admin/settings"],
+    [!!st.site.introMediaId, "ارفع المقطع التعريفي للصفحة الرئيسية", "/admin/settings"], [!!(st.site.askWhatsapp || st.site.whatsapp), "أضف رقم واتساب أسئلة الطلاب", "/admin/settings"],
     [items > 4, "ارفع المحتوى وانشره", "/admin/content"], [st.legal.approved, "راجع النصوص القانونية واعتمدها", "/admin/settings#legal"], [cs.every((c) => c.groupUrl), "أضف رابط قروب كل مادة", "/admin/settings"],
     [env.payment() === "moyasar", "اربط بوابة الدفع الحقيقية (متغيرات البيئة)", ""], [env.sms() === "taqnyat", "اربط مزوّد رسائل الجوال (متغيرات البيئة)", ""],
   ] as [boolean, string, string][]).filter((x) => !x[0]);

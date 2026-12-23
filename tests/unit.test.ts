@@ -85,3 +85,10 @@ test("ختم PDF: اسم عربي أو إنجليزي أو فاضي، والمل
   for (const n of ["سعد محمد 😀", "Saad Ali", ""]) { const out = await stampPdf(buf, n, "0537000000"); assert.ok(out.length > buf.length + 100, n); assert.equal((await PDFDocument.load(out)).getPageCount(), 2); }
   assert.deepEqual(Buffer.from(await stampPdf(Buffer.from("x"), "a", "b")), Buffer.from("x"));
 });
+test("أكمل الكود: كل فراغ لازم يصح", async () => {
+  const { gradeAnswer, gradeBlanks, isBlank } = await import("../src/lib/grade");
+  const q = { type: "complete" as const, correctIndex: 0, errorLine: 0, accepted: ["super", "new Dog( )\nnew Dog(name)"], caseSensitive: true };
+  assert.ok(gradeAnswer(q, { blanks: [" super ", "new Dog()"] })); assert.ok(gradeAnswer(q, { blanks: ["super", "new Dog(name)"] }));
+  assert.deepEqual(gradeBlanks(q, { blanks: ["Super", "new Dog()"] }), [false, true]); assert.ok(!gradeAnswer(q, { blanks: ["super"] }));
+  assert.ok(isBlank("complete", { blanks: ["super", ""] }) && isBlank("complete", { line: 1, fix: "x" }) && !isBlank("complete", { blanks: ["a", "b"] }));
+});

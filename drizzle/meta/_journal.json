@@ -50,6 +50,13 @@
       "when": 1798040738994,
       "tag": "0006_quiz_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798047157578,
+      "tag": "0007_groups_questions",
+      "breakpoints": true
     }
   ]
 }

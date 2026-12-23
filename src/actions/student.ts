@@ -1,8 +1,9 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
-  attempts, courses, db, devices, enrollments, favorites, htmlStates, itemFiles, mediaAssets, mistakes, notes, notifications, orders, passwords, pastExams, pendingReviews, progress, pushSubscriptions, questions, quizzes, replayEvents, sessions, surveyQuestions, surveyResponses, users, watchDays,
+  attempts, courses, db, devices, enrollments, favorites, htmlStates, itemFiles, mediaAssets, mistakes, notes, notifications, orders, lessonQuestions, passwords, pastExams, pendingReviews, progress, pushSubscriptions, questions, quizzes, replayEvents, sessions, surveyQuestions, surveyResponses, users, watchDays,
 } from "@/db";
+import { joinable, openGroup, pendingGroups } from "@/lib/groups";
 import { ApiError, bad, forbidden, missing } from "@/lib/api";
 import { HTML_STATE_MAX } from "@/lib/html";
 import { endSession, type User } from "@/lib/auth";
@@ -133,7 +134,7 @@ export const noteDelete = action("student", z.object({ id }), async ({ id }, use
 });
 
 /* ---------- الاختبار القصير ---------- */
-const answer = z.union([z.number().int().min(0).max(20), z.string().max(5000), z.object({ line: z.number().int().min(0).max(9999), fix: z.string().max(1000) }), z.null()]);
+const answer = z.union([z.number().int().min(0).max(20), z.string().max(5000), z.object({ line: z.number().int().min(0).max(9999), fix: z.string().max(1000) }), z.object({ blanks: z.array(z.string().max(300)).max(20) }), z.null()]);
 
 export const quizStart = action("student", z.object({ itemId: id }), async ({ itemId }, user) => {
   const i = await openItem(user, itemId);
@@ -222,21 +223,23 @@ export const coupon = action("student", z.object({ courseId: id, code: z.string(
   const discount = discountOf(c.price, k);
   return { code: k.code, discount, total: c.price - discount };
 });
-export const checkout = action("student", z.object({ courseId: id, code: z.string().trim().max(40).default(""), expected: z.number().int() }), async ({ courseId, code, expected }, user) => {
+export const checkout = action("student", z.object({ courseId: id, code: z.string().trim().max(40).default(""), expected: z.number().int(), group: z.string().max(20).default("") }), async ({ courseId, code, expected, group }, user) => {
   await limit(`checkout:${user.id}`, 12, 600);
   const [c] = await db.select().from(courses).where(eq(courses.id, courseId));
   if (!c) throw missing();
   if ((await activeEnrollments(user.id)).some((e) => e.courseId === c.id)) throw bad("أنت مشترك في هذه المادة");
   const term = await currentTerm();
   if (!term) throw bad("التسجيل مقفل لين يبدأ الفصل الجاي");
+  if ((await pendingGroups(user.id)).some((g) => g.courseId === c.id)) throw bad("دفعت ضمن مجموعة، والمادة تنفتح لك أول ما تتفعل");
+  const g = group ? await joinable(group, c.id, term.id) : null;
   // محاولاتي السابقة غير المدفوعة ما تحجز من حد الكوبون
   await db.update(orders).set({ status: "failed" }).where(and(eq(orders.userId, user.id), eq(orders.courseId, c.id), eq(orders.status, "pending")));
-  const k = code ? await findCoupon(code, today()) : null;
-  if (code && !k) throw bad(COUPON_BAD);
-  const discount = k ? discountOf(c.price, k) : 0, total = c.price - discount;
+  const k = code && !g ? await findCoupon(code, today()) : null;
+  if (code && !g && !k) throw bad(COUPON_BAD);
+  const discount = g ? Math.max(0, c.price - g.price) : k ? discountOf(c.price, k) : 0, total = c.price - discount;
   if (total !== expected) throw new ApiError(409, "تغيّر السعر. حدّث الصفحة وراجع المبلغ قبل الدفع.");
   if (total > 0 && total < 100) throw bad(COUPON_BAD);
-  const [o] = await db.insert(orders).values({ userId: user.id, courseId: c.id, termId: term.id, couponId: k?.id, price: c.price, discount, total, provider: total ? env.payment() : "free" }).returning();
+  const [o] = await db.insert(orders).values({ userId: user.id, courseId: c.id, termId: term.id, couponId: k?.id, groupId: g?.id, price: c.price, discount, total, provider: total ? env.payment() : "free" }).returning();
   if (!total) {
     await settle(o.id, null, "كوبون");
     return { url: `/checkout/result?order=${o.id}` };
@@ -248,6 +251,23 @@ export const checkout = action("student", z.object({ courseId: id, code: z.strin
     await db.update(orders).set({ status: "failed" }).where(eq(orders.id, o.id));
     throw new ApiError(502, "بوابة الدفع ما ردّت. ما انخصم منك شيء، حاول مرة ثانية.");
   }
+});
+/** ينشئ رابط مجموعة. لكل طالب رابط واحد مفتوح لكل مادة */
+export const groupCreate = action("student", z.object({ courseId: id }), async ({ courseId }, user) => {
+  await limit(`group:${user.id}`, 10, 3600);
+  const [c] = await db.select().from(courses).where(eq(courses.id, courseId)), term = await currentTerm();
+  if (!c || c.hidden || !c.groupPrice || c.groupPrice >= c.price) throw bad("عرض المجموعات غير متاح لهذه المادة");
+  if (!term) throw bad("التسجيل مقفل لين يبدأ الفصل الجاي");
+  if ((await activeEnrollments(user.id)).some((e) => e.courseId === c.id)) throw bad("أنت مشترك في هذه المادة");
+  return { code: await openGroup(user.id, { id: c.id, groupPrice: c.groupPrice, groupMin: c.groupMin }, term.id) };
+});
+
+/* ---------- سؤال عن الدرس ---------- */
+export const ask = action("student", z.object({ itemId: id, sec: sec.nullable(), body: z.string().trim().min(3, "اكتب سؤالك أول").max(1500) }), async ({ itemId, body, ...v }, user) => {
+  await openItem(user, itemId);
+  await limit(`ask:${user.id}`, 20, 3600, "أرسلت أسئلة كثيرة. حاول بعد ساعة.");
+  await db.insert(lessonQuestions).values({ itemId, userId: user.id, body, sec: v.sec });
+  return { ok: true };
 });
 export const orderStatus = action("student", z.object({ orderId: id }), async ({ orderId }, user) => {
   const [o] = await db.select().from(orders).where(and(eq(orders.id, orderId), eq(orders.userId, user.id)));

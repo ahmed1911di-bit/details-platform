@@ -1,0 +1,22 @@
+import Link from "next/link";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { AskEdit } from "@/components/admin/ask";
+import { Denied, guard, Title } from "@/components/admin/guard";
+import { Bd, Empty } from "@/components/ui";
+import { courses, db, items, lessonQuestions, sections } from "@/db";
+import { ago, clock } from "@/lib/fmt";
+export const metadata = { title: "أسئلة الطلاب" };
+const TABS = [["new", "الجديدة"], ["published", "المنشورة"], ["archived", "الأرشيف"]] as const;
+export default async function Page({ searchParams }: { searchParams: Promise<{ s?: string }> }) {
+  if (!(await guard("questions"))) return <Denied />;
+  const s = (await searchParams).s, st = TABS.some(([k]) => k === s) ? (s as (typeof TABS)[number][0]) : "new";
+  // اسم السائل ما ينقرأ أصلًا
+  const [l, n] = await Promise.all([
+    db.select({ id: lessonQuestions.id, sec: lessonQuestions.sec, body: lessonQuestions.body, answer: lessonQuestions.answer, status: lessonQuestions.status, at: lessonQuestions.createdAt, itemId: items.id, title: items.title, section: sections.title, course: courses.name })
+      .from(lessonQuestions).innerJoin(items, eq(items.id, lessonQuestions.itemId)).innerJoin(sections, eq(sections.id, items.sectionId)).innerJoin(courses, eq(courses.id, items.courseId)).where(and(eq(lessonQuestions.status, st))).orderBy(desc(lessonQuestions.createdAt)).limit(200),
+    db.select({ s: lessonQuestions.status, n: sql<number>`count(*)::int` }).from(lessonQuestions).groupBy(lessonQuestions.status)]);
+  return <><Title t="أسئلة الطلاب" sub="ما يظهر شي للطلاب إلا إذا نشرته أنت، وبدون اسم السائل. عدّل الصياغة واكتب الجواب وانشره تحت الدرس." />
+    <div className="tabs">{TABS.map(([k, t]) => <Link key={k} className={k === st ? "on" : ""} href={`/admin/questions?s=${k}`}>{t} ({n.find((x) => x.s === k)?.n ?? 0})</Link>)}</div>
+    {l.map((q) => <div className="card" key={q.id}><div className="row xs mut"><Link href={`/lesson/${q.itemId}${q.sec ? `?t=${q.sec}` : ""}`}><Bd>{`${q.course} | ${q.title}`}</Bd></Link>{q.sec !== null && <span className="chip"><bdi className="mono" dir="ltr">{clock(q.sec)}</bdi></span>}<span className="sp" /><span>{ago(q.at)}</span></div><AskEdit key={q.id + q.status} q={{ id: q.id, body: q.body, answer: q.answer, status: q.status }} /></div>)}
+    {!l.length && <Empty>{st === "new" ? "ما فيه أسئلة جديدة." : st === "published" ? "ما نشرت أسئلة للحين." : "الأرشيف فاضي."}</Empty>}</>;
+}

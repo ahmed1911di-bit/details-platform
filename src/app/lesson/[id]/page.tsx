@@ -6,17 +6,19 @@ import { notFound } from "next/navigation";
 import { CodeBlock, CodeView } from "@/components/code";
 import { SectionBody } from "@/components/course";
 import { HereButton, IndexDrawer, IndexToggle, LessonActions, NotesBox, SurveyForm } from "@/components/lesson";
+import { AskBox, LessonFaq } from "@/components/ask";
 import { QuizPanel } from "@/components/quiz-panel";
 import { HtmlView } from "@/components/html";
 import { FileButton, PdfView } from "@/components/pdf";
 import { Player, Stamps } from "@/components/player";
 import { MockExam } from "@/components/mock";
 import { BadgeChip, Bar, Bd, Ic, Lock, TYPE_LABEL } from "@/components/ui";
-import { db, favorites, items, notes, progress, surveyQuestions, surveyResponses } from "@/db";
+import { db, favorites, items, lessonQuestions, notes, progress, surveyQuestions, surveyResponses } from "@/db";
 import { currentUser } from "@/lib/auth";
 import { accessTo, courseById, getItem, lessonExtras, percent, publicTree, loadTree, viewer } from "@/lib/content";
-import { bytes, duration, elements, fdate, sar } from "@/lib/fmt";
+import { bytes, duration, fdate, sar } from "@/lib/fmt";
 import { can } from "@/lib/perms";
+import { getSettings } from "@/lib/settings";
 
 type P = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; v?: string; r?: string }> };
 export async function generateMetadata({ params }: P): Promise<Metadata> {
@@ -43,7 +45,7 @@ export default async function Lesson({ params, searchParams }: P) {
   const [t, x] = await Promise.all([drafts ? loadTree(c, { drafts: true }) : publicTree(c), lessonExtras(i)]);
   const sec = t.sections.find((s) => s.id === i.sectionId)!, folder = sec.folders.find((f) => f.id === i.folderId);
   const flat = t.items.filter((k) => !k.soon || drafts), at = flat.findIndex((k) => k.id === i.id), prev = flat[at - 1], next = flat[at + 1];
-  const [prog, fav, myNotes, survey, sent, videoOfCode, jar] = await Promise.all([
+  const [prog, fav, myNotes, survey, sent, videoOfCode, jar, faqs, { site }] = await Promise.all([
     student ? db.select().from(progress).where(and(eq(progress.userId, user!.id), eq(progress.itemId, id))) : [],
     student ? db.select().from(favorites).where(and(eq(favorites.userId, user!.id), eq(favorites.itemId, id))) : [],
     student && i.type === "video" ? db.select({ id: notes.id, sec: notes.sec, text: notes.text }).from(notes).where(and(eq(notes.userId, user!.id), eq(notes.itemId, id))).orderBy(asc(notes.sec)) : [],
@@ -51,6 +53,8 @@ export default async function Lesson({ params, searchParams }: P) {
     student && i.type === "survey" ? db.select().from(surveyResponses).where(and(eq(surveyResponses.courseId, c.id), eq(surveyResponses.userId, user!.id))) : [],
     i.type === "code" ? db.select({ id: items.id, title: items.title }).from(items).where(and(eq(items.solutionItemId, id), eq(items.status, "published"))).limit(1) : [],
     cookies(),
+    db.select({ id: lessonQuestions.id, sec: lessonQuestions.sec, body: lessonQuestions.body, answer: lessonQuestions.answer }).from(lessonQuestions).where(and(eq(lessonQuestions.itemId, id), eq(lessonQuestions.status, "published"))).orderBy(asc(lessonQuestions.sec), asc(lessonQuestions.createdAt)),
+    getSettings(),
   ]);
   const hideIdx = jar.get("idx")?.value === "off";
   const done = !!prog[0]?.completedAt, from = Number(sp.t);
@@ -68,7 +72,7 @@ export default async function Lesson({ params, searchParams }: P) {
   const index = (
     <><div className="imap-h"><div className="row"><b style={{ flex: 1 }}><Bd>{c.name}</Bd>: كل المحتوى</b>{v.student && <span className="xs mut">{p}%</span>}</div>{v.student && <div style={{ marginTop: 8 }}><Bar p={p} /></div>}<HereButton><Bd>{sec.title.split("|")[0].trim()}</Bd>{folder && <> › {folder.name}</>}</HereButton></div>
       {t.sections.filter((s) => s.items.length).map((s) => { const cur = s.id === sec.id, y = percent(s.items, v.done); return (
-        <details key={s.id} className={`isec ${cur ? "cur" : ""}`} open={cur}><summary className="isech"><span style={{ flex: 1 }}><b><Bd>{s.title}</Bd></b><span className="xs mut" style={{ display: "block" }}>{elements(s.items.length)}</span></span>{v.student && s.kind === "chapter" && <span className="xs mut">{y}%</span>}{v.student && y === 100 && <Ic n="check" c="donec" />}<span className="chev"><Ic n="chev" /></span></summary><div className="isecb"><SectionBody s={s} v={v} cur={id} /></div></details>); })}</>
+        <details key={s.id} className={`isec ${cur ? "cur" : ""}`} open={cur}><summary className="isech"><span style={{ flex: 1 }}><b><Bd>{s.title}</Bd></b></span>{v.student && s.kind === "chapter" && <span className="xs mut">{y}%</span>}{v.student && y === 100 && <Ic n="check" c="donec" />}<span className="chev"><Ic n="chev" /></span></summary><div className="isecb"><SectionBody s={s} v={v} cur={id} /></div></details>); })}</>
   );
   const head = (
     <div><div className="row"><span className="chip">{x.exam?.minutes ? "اختبار تجريبي" : TYPE_LABEL[i.type]}</span><BadgeChip b={i.badge} />{!!x.asset?.durationSec && <span className="chip"><Ic n="clock" /> {duration(x.asset.durationSec)}</span>}{(i.isFree || i.sectionKindIsStart) && !v.own && <span className="chip ok">مجاني</span>}{i.status === "draft" && <span className="chip warn">مسودة</span>}<span className="sp" /><IndexDrawer>{index}</IndexDrawer></div>
@@ -91,6 +95,8 @@ export default async function Lesson({ params, searchParams }: P) {
         {x.stamps.length > 0 && <div><h3>الفواصل الزمنية</h3><Stamps list={x.stamps} files={x.code.map((f) => f.exercise)} /></div>}
         {i.type === "video" && x.code.length > 0 && <div><h3><Ic n="code" /> ملفات الحل</h3><CodeView files={x.code} download={(await getItem(i.solutionItemId!))?.allowDownload ?? false} /></div>}
         {i.type === "video" && (i.body || i.code) && <div className="card">{i.body && <div className="prose"><Bd>{i.body}</Bd></div>}{i.code && <CodeBlock code={i.code} />}</div>}
+        <LessonFaq list={faqs} />
+        {student && i.type !== "survey" && <AskBox key={`a${id}`} itemId={id} course={c.name} section={sec.title} lesson={i.title} video={i.type === "video"} whatsapp={site.askWhatsapp || site.whatsapp} />}
         {student && i.type === "video" && <NotesBox key={id} itemId={id} initial={myNotes} />}
         {videoOfCode[0] && <Link className="file" href={`/lesson/${videoOfCode[0].id}`} style={{ color: "var(--ink)" }}><span className="tic t-video"><Ic n="video" /></span><span style={{ flex: 1 }}>شاهد فيديو الحل<span className="xs mut" style={{ display: "block" }}><Bd>{videoOfCode[0].title}</Bd></span></span><Ic n="next" /></Link>}
         {i.type === "pdf" && i.mediaId && <FileButton itemId={id} mediaId={i.mediaId} label={x.asset?.name ?? i.title} sub={x.asset ? bytes(x.asset.size) : "PDF"} open shown />}

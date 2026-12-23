@@ -3,12 +3,13 @@
  * المادة تنفتح فقط بعد ما نتأكد من الدفع من خادم البوابة مباشرة، مو من رجوع المتصفح.
  */
 import { and, eq, sql } from "drizzle-orm";
-import { coupons, courses, db, enrollments, orders, paymentEvents, refunds, terms, users } from "@/db";
+import { coupons, courses, db, enrollments, groups, orders, paymentEvents, refunds, terms, users } from "@/db";
 import { bad } from "./api";
 import { audit } from "./audit";
 import { hmac, safeEqual } from "./crypto";
 import { env, need, siteUrl } from "./env";
 import { fdate, sar } from "./fmt";
+import { activate, enroll, groupPaid } from "./groups";
 import { notify, sendEmail } from "./messaging";
 
 export type Order = typeof orders.$inferSelect;
@@ -65,17 +66,26 @@ export async function settle(orderId: string, paymentRef: string | null, method:
       .where(and(eq(orders.id, orderId), sql`${orders.status} in ('pending','failed')`)).returning();
     if (!o) return null;
     const [term] = await tx.select().from(terms).where(eq(terms.id, o.termId));
-    await tx.insert(enrollments).values({ userId: o.userId, courseId: o.courseId, source: "order", orderId: o.id, expiresOn: term.endsOn })
-      .onConflictDoUpdate({
-        target: [enrollments.userId, enrollments.courseId],
-        set: { source: "order", orderId: o.id, expiresOn: sql`case when ${enrollments.revokedAt} is null then greatest(${enrollments.expiresOn}, excluded.expires_on) else excluded.expires_on end`, revokedAt: null, remindedAt: null },
-      });
+    // طلب ضمن مجموعة: تنفتح المادة إذا المجموعة متفعلة، أو إذا هذا الدفع كمّلها
+    let wait: { paid: number; min: number; code: string } | null = null, others: string[] = [];
+    if (o.groupId) {
+      const [g] = await tx.select().from(groups).where(eq(groups.id, o.groupId)).for("update"), paid = await groupPaid(tx, g.id);
+      if (g.activatedAt) await enroll(tx, o, term.endsOn);
+      else if (paid >= g.min) others = (await activate(tx, g.id)).filter((x) => x !== o.userId);
+      else wait = { paid, min: g.min, code: g.code };
+    } else await enroll(tx, o, term.endsOn);
     const [c] = await tx.select().from(courses).where(eq(courses.id, o.courseId));
     const [u] = await tx.select().from(users).where(eq(users.id, o.userId));
-    return { o, c, u, term };
+    return { o, c, u, term, wait, others };
   });
   if (!done) return;
-  const { o, c, u, term } = done;
+  const { o, c, u, term, wait, others } = done;
+  if (wait) {
+    await notify([o.userId], "reply", `وصلنا دفعك في مجموعة ${c.name}. دفع ${wait.paid} من ${wait.min}، وتنفتح لكم المادة أول ما تكتمل`, `/group/${wait.code}`).catch(console.error);
+    if (u.email) await sendEmail(u.email, `وصلنا دفعك — مجموعة ${c.name}`, `وصلنا دفعك ${sar(o.total)}.\nتنفتح لكم المادة أول ما تكتمل المجموعة. دفع ${wait.paid} من ${wait.min}.`, { label: "افتح المجموعة", path: `/group/${wait.code}` }).catch(console.error);
+    return;
+  }
+  if (others.length) await notify(others, "reply", `اكتملت مجموعتكم وانفتحت لكم ${c.name} حتى ${fdate(term.endsOn)}`, `/courses/${c.slug}`).catch(console.error);
   await notify([o.userId], "reply", `تم تفعيل اشتراكك في ${c.name} حتى ${fdate(term.endsOn)}`, `/courses/${c.slug}`).catch(console.error);
   if (u.email) await sendEmail(u.email, `فاتورتك من ديتيلز — ${c.name}`, `وصلنا دفعك ${sar(o.total)} وانفتحت لك ${c.name} حتى ${fdate(term.endsOn)}.\nرقم الفاتورة: ${o.number}`, { label: "عرض الفاتورة", path: `/invoice/${o.id}` }).catch(console.error);
 }

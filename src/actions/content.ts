@@ -5,7 +5,7 @@ import { bad, missing } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { clock, elements, parseClock } from "@/lib/fmt";
 import { cleanCode } from "@/lib/java";
-import { BADGE_KEYS, EXAM_FOLDERS, EXAM_KINDS } from "@/lib/labels";
+import { BADGE_KEYS, blanksOf, EXAM_FOLDERS, EXAM_KINDS } from "@/lib/labels";
 import { deleteAsset, finishUpload, refreshAsset, startUpload } from "@/lib/media";
 import { regrade } from "@/lib/quiz";
 import { getSettings, saveSetting } from "@/lib/settings";
@@ -450,12 +450,18 @@ export const quizSettings = action(quiz, z.object({ itemId: id, minutes: z.numbe
   return { ok: true };
 });
 export const questionSave = action(quiz, z.object({
-  id: id.optional(), itemId: id, type: z.enum(["mcq", "output", "error"]), prompt: z.string().trim().min(1, "اكتب نص السؤال").max(3000), code: z.string().max(20_000).default(""),
+  id: id.optional(), itemId: id, type: z.enum(["mcq", "output", "error", "complete"]), prompt: z.string().trim().min(1, "اكتب نص السؤال").max(3000), code: z.string().max(20_000).default(""),
   options: z.array(z.string().trim().max(1000)).max(8).default([]), correctIndex: z.number().int().min(0).max(7).default(0), errorLine: z.number().int().min(0).max(9999).default(0),
   accepted: z.array(z.string().max(5000)).max(30).default([]), caseSensitive: z.boolean().default(true), explanation: z.string().trim().max(5000).default(""), lessonItemId: id.nullable().default(null),
 }), async ({ id, ...v }, user) => {
   v.code = cleanCode(v.code).replace(/\s+$/, "");
-  v.accepted = v.accepted.map(cleanCode).filter((a) => a.trim());
+  if (v.type === "complete") {
+    const n = blanksOf(v.code);
+    if (!n) throw bad("حدد فراغ واحد على الأقل داخل الكود");
+    if (n > 15) throw bad("الحد الأعلى 15 فراغ في السؤال");
+    v.accepted = v.accepted.slice(0, n).map((a) => cleanCode(a).split("\n").map((x) => x.trim()).filter(Boolean).join("\n"));
+    if (v.accepted.length < n || v.accepted.some((a) => !a)) throw bad("اكتب إجابة كل فراغ");
+  } else v.accepted = v.accepted.map(cleanCode).filter((a) => a.trim());
   if (v.type === "mcq") {
     if (v.options.filter(Boolean).length < 2 || v.options.some((o) => !o)) throw bad("اكتب خيارين على الأقل بدون خيارات فاضية");
     if (v.correctIndex >= v.options.length) throw bad("حدد الخيار الصحيح");

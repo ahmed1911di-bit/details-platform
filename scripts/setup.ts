@@ -5,7 +5,7 @@
 import { eq } from "drizzle-orm";
 import { closeDb, courses, db, folders, items, sections, settings, surveyQuestions, users } from "../src/db";
 import { DEFAULTS } from "../src/lib/settings";
-import { applyStructure } from "./structure";
+import { applyStructure, applyTweaks } from "./structure";
 
 const COURSES = [
   { slug: "java-1", name: "Java 1", nameAr: "مقدمة في برمجة الحاسب", code: "CS1140", description: "أساسيات البرمجة بلغة Java: المتغيرات، والشروط، والحلقات، والدوال، والمصفوفات.", chapters: ["Introduction to Java", "Variables and Operators", "Selection Statements", "Loops", "Methods", "Arrays", "Processing Arrays"] },
@@ -53,6 +53,7 @@ for (const [position, { chapters, ...c }] of COURSES.entries()) {
 await db.insert(settings).values([{ key: "faq", value: FAQ }, { key: "legal", value: LEGAL }]).onConflictDoNothing();
 
 await applyStructure();
+await applyTweaks();
 
 const phone = process.env.ADMIN_PHONE?.trim() || null, email = process.env.ADMIN_EMAIL?.trim().toLowerCase() || null;
 if (phone && !/^05\d{8}$/.test(phone)) throw new Error("ADMIN_PHONE لازم يكون بصيغة 05XXXXXXXX");

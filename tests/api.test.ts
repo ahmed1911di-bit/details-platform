@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { zipSync, strToU8 } from "fflate";
-import { closeDb, courses, db, enrollments, items, notifications, orders, otpCodes, passwords, pendingReviews, progress, questions, rateLimits, users, mediaAssets, sections, attempts, replayEvents, javaFiles, studyPlans, itemFiles, folders, examDates } from "../src/db";
+import { closeDb, courses, db, enrollments, items, notifications, orders, otpCodes, passwords, pendingReviews, progress, questions, rateLimits, users, mediaAssets, sections, attempts, replayEvents, javaFiles, studyPlans, itemFiles, folders, examDates, groups, lessonQuestions } from "../src/db";
 import { hmac } from "../src/lib/crypto";
 import { hashPassword } from "../src/lib/password";
 import { addDays, today } from "../src/lib/fmt";
@@ -78,11 +78,8 @@ test("زائر: لوحة التحكم مقفلة، والمدفوع مرفوض،
   assert.ok(!html.includes("نسبة الإنجاز") && !html.includes("Chapter 7 (Part 2)") && html.includes("JFrame Basics"));
   assert.ok(await visitor.gone(`/lesson/${draft.id}`));
 });
-test("الأرقام في الرئيسية تطابق صفحة المادة", async () => {
-  const pick = (h: string) => /(\d+ أقسام|\d+ قسمًا)<\/span><span>· (?:<!-- -->)?([^<]+)/.exec(h);
-  const home = await visitor.text("/"), page = await visitor.text("/courses/java-2");
-  const at = home.indexOf('href="/courses/java-2"', home.indexOf('id="courses"')), a = pick(home.slice(home.lastIndexOf("CS1241", at), at)), b = pick(page);
-  assert.ok(a && b, "لقينا الأرقام"); assert.equal(a![1] + a![2], b![1] + b![2]);
+test("ما نعرض مدة المادة ولا عدد المقاطع في الرئيسية وصفحة المادة", async () => {
+  for (const u of ["/", "/courses/java-2", "/courses/java-1"]) assert.ok(!/\d+ (قسمًا|أقسام|عنصرًا|عناصر|مجلدات|قريبًا)/.test((await visitor.text(u)).replace(/<!-- -->/g, "")), u);
 });
 test("CSRF والتحويل لموقع خارجي", async () => {
   assert.equal((await visitor.call("logout", {}, {})).status, 403);
@@ -449,4 +446,79 @@ test("أسلوب القناة: خطة القسم للمشتركين، والعل
   if (old) await db.update(studyPlans).set({ body: old.body, itemIds: old.itemIds }).where(eq(studyPlans.id, old.id));
   for (const t of ["تجريبي فحص", "ورقة تجميعات"]) await db.delete(items).where(eq(items.title, t));
   await db.update(items).set({ badge: null, note: "" }).where(eq(items.id, paid.id));
+});
+
+test("المجموعة: كل واحد يدفع السعر المخفض، وتنفتح للكل لما يكتمل العدد أو يفعّلها المدير", async () => {
+  const buyG = async (c: Client, group: string) => {
+    const r = await c.call("checkout", { courseId: c2.id, group, expected: g.price });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const id = r.body.url.split("order=")[1], raw = JSON.stringify({ id: crypto.randomUUID(), orderId: id, amount: g.price, paid: true, method: "مدى" });
+    assert.equal((await hook(raw, hmac(raw, "mock-webhook"))).status, 200); return id as string;
+  };
+  const mk = async () => { const c = new Client(), p = rnd(); await c.login(p); return { c, p, id: (await db.select().from(users).where(eq(users.phone, p)))[0].id }; };
+  const has = async (id: string) => (await db.select().from(enrollments).where(and(eq(enrollments.userId, id), eq(enrollments.courseId, c2.id), isNull(enrollments.revokedAt)))).length;
+  const [a, b] = [await mk(), await mk()];
+  assert.equal((await visitor.call("groupCreate", { courseId: c2.id })).status, 401);
+  const { code } = (await a.c.call("groupCreate", { courseId: c2.id })).body;
+  assert.equal((await a.c.call("groupCreate", { courseId: c2.id })).body.code, code, "رابط واحد مفتوح");
+  let [g] = await db.select().from(groups).where(eq(groups.code, code));
+  assert.ok(g.price === c2.groupPrice && g.min === 5);
+  assert.equal((await a.c.call("checkout", { courseId: c2.id, group: "aaaaaaaa", expected: g.price })).status, 400);
+  assert.equal((await a.c.call("checkout", { courseId: c2.id, expected: g.price })).status, 409, "السعر المخفض بدون مجموعة مرفوض");
+  await buyG(a.c, code);
+  assert.equal(await has(a.id), 0, "دفع واحد ما يفتح المادة");
+  assert.equal((await a.c.call("video", { itemId: paid.id })).status, 403);
+  assert.equal((await a.c.call("checkout", { courseId: c2.id, expected: c2.price })).status, 400, "ما يدفع مرتين");
+  assert.ok((await a.c.text(`/group/${code}`)).replace(/<!-- -->/g, "").includes("دفع 1 من 5"));
+  assert.ok(!(await visitor.text(`/group/${code}`)).includes(a.p), "ما نكشف بيانات الأعضاء");
+  await buyG(b.c, code);
+  const late: typeof a[] = []; for (let i = 0; i < 3; i++) late.push(await mk());
+  await buyG(late[0].c, code); await buyG(late[1].c, code); assert.equal(await has(b.id), 0);
+  await buyG(late[2].c, code);
+  for (const x of [a, b, ...late]) assert.equal(await has(x.id), 1, "اكتملت وانفتحت للكل");
+  assert.equal((await a.c.call("video", { itemId: paid.id })).status, 200);
+  // متأخر يدخل بعد التفعيل: تنفتح له على طول، وبعد القفل ما يدخل أحد
+  const l6 = await mk(); await buyG(l6.c, code); assert.equal(await has(l6.id), 1);
+  assert.equal((await admin.call("groupOpen", { id: g.id, open: false })).status, 200);
+  const l7 = await mk(); assert.equal((await l7.c.call("checkout", { courseId: c2.id, group: code, expected: g.price })).status, 400);
+  // مجموعة ثانية: استرداد يرجّع العدد، والمدير يفعّلها ناقصة
+  const [m, n] = [await mk(), await mk()], code2 = (await m.c.call("groupCreate", { courseId: c2.id })).body.code; [g] = await db.select().from(groups).where(eq(groups.code, code2));
+  assert.equal((await admin.call("groupActivate", { id: g.id })).status, 400, "ما دفع أحد");
+  await buyG(m.c, code2); const o = await buyG(n.c, code2);
+  assert.equal((await admin.call("refund", { orderId: o, reason: "اختبار" })).status, 200);
+  assert.equal((await m.c.call("groupActivate", { id: g.id })).status, 403);
+  assert.equal((await admin.call("groupActivate", { id: g.id })).body.count, 1);
+  assert.deepEqual([await has(m.id), await has(n.id)], [1, 0]);
+  assert.equal((await admin.call("groupActivate", { id: g.id })).status, 400);
+  const pg = await admin.text("/admin/groups"); assert.ok(pg.includes(m.p) && pg.includes("متفعلة"));
+});
+test("سؤال الدرس: يوصل بدون اسم، وما يظهر إلا بعد النشر", async () => {
+  const c = new Client(), p = rnd(), q = "سؤال-فريد-" + crypto.randomUUID().slice(0, 8); await c.login(p); await c.call("profile", { name: "اسم السائل السري" });
+  assert.equal((await visitor.call("ask", { itemId: free.id, sec: 5, body: q })).status, 401);
+  assert.equal((await c.call("ask", { itemId: paid.id, sec: 5, body: q })).status, 403, "الدرس المقفل");
+  assert.equal((await c.call("ask", { itemId: free.id, sec: 65, body: q })).status, 200);
+  const [r] = await db.select().from(lessonQuestions).where(eq(lessonQuestions.body, q));
+  const adm = await admin.text("/admin/questions"); assert.ok(adm.includes(q) && !adm.includes("السائل السري") && !adm.includes(p));
+  assert.ok(!(await c.text(`/lesson/${free.id}`)).includes(q));
+  assert.equal((await c.call("askSave", { id: r.id, body: q, answer: "x", status: "published" })).status, 403);
+  assert.equal((await admin.call("askSave", { id: r.id, body: q, answer: "", status: "published" })).status, 400);
+  assert.equal((await admin.call("askSave", { id: r.id, body: q + " معدّل", answer: "جواب-فريد", status: "published" })).status, 200);
+  const h = await visitor.text(`/lesson/${free.id}`); assert.ok(h.includes(q + " معدّل") && h.includes("جواب-فريد") && !h.includes("السائل السري"));
+  assert.equal((await admin.call("askDelete", { id: r.id })).status, 200);
+});
+test("أكمل الكود: فراغات بإجابات متعددة، وبدون تسريب", async () => {
+  const Q = "أكمل-فحص-" + crypto.randomUUID().slice(0, 8);
+  const add = (x: object) => admin.call("questionSave", { itemId: quiz.id, type: "complete", prompt: Q, ...x });
+  assert.equal((await add({ code: "int x = 1;", accepted: ["1"] })).status, 400);
+  assert.equal((await add({ code: "class Dog ____ Animal { ____ }", accepted: ["extends"] })).status, 400);
+  assert.equal((await add({ code: "class Dog ____ Animal {\n  i ____;\n}", accepted: ["extends", "+= 1\n= i + 1"], explanation: "" })).status, 200);
+  const [q] = await db.select().from(questions).where(eq(questions.prompt, Q));
+  const c = new Client(), p = rnd(); await c.login(p); const [u] = await db.select().from(users).where(eq(users.phone, p)); await admin.call("grant", { userId: u.id, courseId: c2.id, until: addDays(today(), 3) });
+  const a = (await c.call("quizStart", { itemId: quiz.id })).body, h = await c.text(`/lesson/${quiz.id}`);
+  assert.ok(h.includes(Q) && !h.includes("= i + 1"), "الإجابة ما تطلع للمتصفح");
+  const at = (await db.select().from(attempts).where(and(eq(attempts.userId, u.id), isNull(attempts.submittedAt))))[0]; void a;
+  assert.equal((await c.call("quizSubmit", { attemptId: at.id, answers: { [q.id]: { blanks: ["extends", "=i+1"] } }, force: true })).status, 200);
+  const [d] = await db.select().from(attempts).where(eq(attempts.id, at.id)); assert.equal(d.score, 1);
+  assert.ok((await c.text(`/lesson/${quiz.id}?r=${at.id}`)).includes("صحيحة"));
+  await admin.call("questionDelete", { id: q.id });
 });

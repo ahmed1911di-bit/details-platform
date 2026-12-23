@@ -13,7 +13,7 @@ export const sectionKind = pgEnum("section_kind", ["start", "chapter", "tutorial
 export const itemType = pgEnum("item_type", ["video", "pdf", "text", "code", "quiz", "exam", "survey", "html"]);
 export const itemStatus = pgEnum("item_status", ["draft", "published", "scheduled", "soon"]);
 export const orderStatus = pgEnum("order_status", ["pending", "paid", "failed", "refunded"]);
-export const questionType = pgEnum("question_type", ["mcq", "output", "error"]);
+export const questionType = pgEnum("question_type", ["mcq", "output", "error", "complete"]);
 
 /* ---------- المستخدمون والأجهزة ---------- */
 export const users = pgTable("users", {
@@ -241,7 +241,7 @@ export const questions = pgTable("questions", {
   deletedAt: at("deleted_at"),
 }, (t) => [index("questions_item").on(t.itemId, t.position)]);
 
-export type AnswerValue = number | string | { line: number; fix: string } | null;
+export type AnswerValue = number | string | { line: number; fix: string } | { blanks: string[] } | null;
 
 export const attempts = pgTable("attempts", {
   id: id(),
@@ -300,6 +300,21 @@ export const coupons = pgTable("coupons", {
   createdAt: created(),
 });
 
+/** اشتراك مجموعة: كل واحد يدفع السعر المخفض لنفسه، والمادة تنفتح للكل لما يكتمل عدد اللي دفعوا أو يفعّلها المدير */
+export const groups = pgTable("groups", {
+  id: id(),
+  code: text("code").notNull().unique(),
+  courseId: uuid("course_id").notNull().references(() => courses.id),
+  termId: uuid("term_id").notNull().references(() => terms.id),
+  ownerId: uuid("owner_id").notNull().references(() => users.id),
+  price: integer("price").notNull(),
+  min: integer("min").notNull(),
+  activatedAt: at("activated_at"),
+  /** بعد هذا الوقت ما ينضم أحد جديد */
+  closedAt: at("closed_at"),
+  createdAt: created(),
+}, (t) => [index("groups_owner").on(t.ownerId)]);
+
 export const orders = pgTable("orders", {
   id: id(),
   number: serial("number").notNull().unique(),
@@ -307,6 +322,7 @@ export const orders = pgTable("orders", {
   courseId: uuid("course_id").notNull().references(() => courses.id),
   termId: uuid("term_id").notNull().references(() => terms.id),
   couponId: uuid("coupon_id").references(() => coupons.id),
+  groupId: uuid("group_id").references(() => groups.id),
   price: integer("price").notNull(),
   discount: integer("discount").notNull().default(0),
   total: integer("total").notNull(),
@@ -317,7 +333,7 @@ export const orders = pgTable("orders", {
   method: text("method").notNull().default(""),
   createdAt: created(),
   paidAt: at("paid_at"),
-}, (t) => [index("orders_user").on(t.userId), index("orders_status").on(t.status, t.paidAt)]);
+}, (t) => [index("orders_user").on(t.userId), index("orders_status").on(t.status, t.paidAt), index("orders_group").on(t.groupId)]);
 
 export const paymentEvents = pgTable("payment_events", {
   id: serial("id").primaryKey(),
@@ -424,6 +440,18 @@ export const announcements = pgTable("announcements", {
   membersOnly: boolean("members_only").notNull().default(false),
   createdAt: created(),
 });
+
+/** أسئلة الطلاب على الدروس: ما يظهر منها للطلاب إلا اللي ينشره المدرس، وبدون اسم السائل */
+export const lessonQuestions = pgTable("lesson_questions", {
+  id: id(),
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  sec: integer("sec"),
+  body: text("body").notNull(),
+  answer: text("answer").notNull().default(""),
+  status: text("status").$type<"new" | "published" | "archived">().notNull().default("new"),
+  createdAt: created(),
+}, (t) => [index("lesson_questions_item").on(t.itemId, t.status), index("lesson_questions_status").on(t.status, t.createdAt)]);
 
 export const studyPlans = pgTable("study_plans", {
   id: id(),

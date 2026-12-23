@@ -8,10 +8,12 @@ export const ADMIN_PAGES = [
   { key: "announcements", label: "الإعلانات", icon: "mega" },
   { key: "plans", label: "خطط المذاكرة", icon: "list" },
   { key: "answers", label: "إجابات للمراجعة", icon: "check" },
+  { key: "questions", label: "أسئلة الطلاب", icon: "note" },
   { key: "surveys", label: "الاستبيانات", icon: "survey" },
   { key: "replays", label: "أكثر المقاطع إعادة", icon: "repeat" },
   { key: "students", label: "الطلاب", icon: "users" },
   { key: "terms", label: "الفصول الدراسية", icon: "cal" },
+  { key: "groups", label: "المجموعات", icon: "users", adminOnly: true },
   { key: "coupons", label: "الكوبونات", icon: "tag", adminOnly: true },
   { key: "sales", label: "المبيعات والتقارير", icon: "chart", adminOnly: true },
   { key: "refunds", label: "الاستردادات", icon: "undo", adminOnly: true },
@@ -21,7 +23,7 @@ export const ADMIN_PAGES = [
 ] as const;
 export type Perm = (typeof ADMIN_PAGES)[number]["key"];
 export const ASSIGNABLE = ADMIN_PAGES.filter((p) => !("adminOnly" in p) && p.key !== "home");
-export const DEFAULT_PERMS: Perm[] = ["content", "media", "bulk", "quizzes", "announcements", "plans", "answers", "surveys", "replays", "students"];
+export const DEFAULT_PERMS: Perm[] = ["content", "media", "bulk", "quizzes", "announcements", "plans", "answers", "questions", "surveys", "replays", "students"];
 
 export function can(u: { role: string; perms: string[] } | null, perm: Perm) {
   if (!u) return false;

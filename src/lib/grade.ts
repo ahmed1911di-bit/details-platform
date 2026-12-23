@@ -1,7 +1,7 @@
 import type { AnswerValue } from "@/db/schema";
 
 export type GradeQ = {
-  type: "mcq" | "output" | "error";
+  type: "mcq" | "output" | "error" | "complete";
   correctIndex: number; errorLine: number; accepted: string[]; caseSensitive: boolean;
 };
 
@@ -30,14 +30,22 @@ export const isBlank = (type: GradeQ["type"], a: AnswerValue | undefined) => {
   if (a === null || a === undefined) return true;
   if (type === "mcq") return typeof a !== "number";
   if (type === "output") return !String(a).trim();
-  return typeof a !== "object" || (!a.line && !a.fix?.trim());
+  if (type === "complete") return typeof a !== "object" || !("blanks" in a) || !a.blanks.length || a.blanks.some((x) => !x?.trim());
+  return typeof a !== "object" || !("line" in a) || (!a.line && !a.fix?.trim());
 };
+
+/** كل فراغ لحاله. accepted[k] فيها إجابات الفراغ k المقبولة، سطر لكل إجابة */
+export function gradeBlanks(q: GradeQ, a: AnswerValue | undefined): boolean[] {
+  const mine = typeof a === "object" && a && "blanks" in a ? a.blanks : [];
+  return q.accepted.map((x, k) => { const v = normCode(mine[k] ?? "", q.caseSensitive); return !!v && x.split("\n").some((y) => y.trim() && normCode(y, q.caseSensitive) === v); });
+}
 
 export function gradeAnswer(q: GradeQ, a: AnswerValue | undefined): boolean {
   if (isBlank(q.type, a)) return false;
   if (q.type === "mcq") return a === q.correctIndex;
   if (q.type === "output") return typeof a === "string" && q.accepted.some((x) => normOutput(x, q.caseSensitive) === normOutput(a, q.caseSensitive));
-  return typeof a === "object" && a !== null && Number(a.line) === q.errorLine && q.accepted.some((x) => normCode(x, q.caseSensitive) === normCode(a.fix, q.caseSensitive));
+  if (q.type === "complete") return gradeBlanks(q, a).every(Boolean);
+  return typeof a === "object" && a !== null && "line" in a && Number(a.line) === q.errorLine && q.accepted.some((x) => normCode(x, q.caseSensitive) === normCode(a.fix, q.caseSensitive));
 }
 
 function distance(a: string, b: string) {
@@ -53,10 +61,10 @@ function distance(a: string, b: string) {
 
 /** الإجابة الغلط «القريبة» من المقبولة تروح للمدرّس يراجعها */
 export function isClose(q: GradeQ, a: AnswerValue | undefined): boolean {
-  if (q.type === "mcq" || isBlank(q.type, a)) return false;
+  if (q.type === "mcq" || q.type === "complete" || isBlank(q.type, a)) return false;
   let mine: string;
   if (q.type === "error") {
-    if (typeof a !== "object" || a === null || Number(a.line) !== q.errorLine) return false;
+    if (typeof a !== "object" || a === null || !("line" in a) || Number(a.line) !== q.errorLine) return false;
     mine = normCode(a.fix, false);
   } else mine = normOutput(String(a), false).replace(/\s/g, "");
   if (!mine || mine.length > 2000) return false;

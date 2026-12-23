@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, eq } from "drizzle-orm";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { WaitPayment } from "@/components/checkout";
 import { Bd, Ic, NeedLogin } from "@/components/ui";
 import { Invoice } from "@/components/invoice";
 import { courses, db, orders, terms } from "@/db";
 import { currentUser } from "@/lib/auth";
+import { pendingGroups } from "@/lib/groups";
 import { reconcile } from "@/lib/pay";
 import { fdate } from "@/lib/fmt";
 export const metadata: Metadata = { title: "نتيجة الدفع", robots: { index: false } };
@@ -19,6 +20,9 @@ export default async function Result({ searchParams }: { searchParams: Promise<{
   await reconcile(order).catch(console.error);
   const [x] = await db.select({ o: orders, c: courses, t: terms }).from(orders).innerJoin(courses, eq(courses.id, orders.courseId)).innerJoin(terms, eq(terms.id, orders.termId)).where(mine);
   const { o, c, t } = x;
+  // دفع في مجموعة ما تفعلت: صفحة المجموعة تبيّن له العدد ورابط الدعوة
+  const wait = o.status === "paid" && o.groupId ? (await pendingGroups(user.id)).find((g) => g.courseId === c.id) : undefined;
+  if (wait) redirect(`/group/${wait.code}`);
   return (
     <section className="band"><div className="wrap stackg" style={{ maxWidth: 640 }}>
       {o.status === "paid" ? <><div className="card" style={{ textAlign: "center", padding: 30 }}><span className="tic" style={{ width: 64, height: 64, margin: "0 auto 12px", background: "var(--okb)", color: "var(--ok)" }}><Ic n="check" /></span><h1 style={{ fontSize: 30 }}>تم الدفع بنجاح</h1><p className="mut">انفتحت لك <Bd>{c.name}</Bd> كاملة حتى {fdate(t.endsOn)}.</p><Link className="btn pri big" href={`/courses/${c.slug}`}>ابدأ المادة الآن</Link></div><Invoice o={o} c={c} name={user.name} /></>

@@ -340,7 +340,7 @@ details.sec[open]>.sech .chev,details.fold[open]>.foldh .chev,details.isec[open]
 .bar>div>b{position:absolute;top:0;bottom:0;left:0;background:rgba(255,255,255,.3);border-radius:4px}
 .bar:has(:focus-visible){outline:2px solid #8b6cff;border-radius:6px}
 @media(max-width:520px){.ctl .row{gap:2px}.ctl button{min-width:40px}.ctl .q{display:none}}
-.pdfv{background:var(--card2);border-radius:14px;padding:12px;display:grid;gap:12px;justify-items:safe center;align-content:start;max-height:82vh;overflow:auto;direction:ltr;position:relative}
+.pdfv{background:var(--card2);border-radius:14px;padding:12px;display:grid;gap:12px;justify-items:safe center;align-content:start;max-height:82vh;overflow:auto;scrollbar-gutter:stable;direction:ltr;position:relative}
 .pdfv canvas{background:#fff;border-radius:6px;box-shadow:0 6px 20px rgba(0,0,0,.15)}
 .pdfd{position:fixed;inset:0;width:100%;height:100dvh;background:var(--bg);color:var(--ink)}.pdfd[open]{display:flex;flex-direction:column;animation:fade .18s ease}
 .pdfd header,.pdfd footer{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--card)}

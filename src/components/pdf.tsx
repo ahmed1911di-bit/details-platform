@@ -89,7 +89,7 @@ async function downloadFile(itemId: string, mediaId: string) {
   try {
     const { url, marked } = await call("file", { itemId, mediaId, download: true });
     window.location.href = url;
-    toast(marked ? "بدأ التحميل. النسخة باسمك وعليها رقمك" : "بدأ التحميل");
+    toast(marked ? "بدأ التحميل. النسخة باسمك" : "بدأ التحميل");
   } catch (e) { toast((e as Error).message, true); }
 }
 

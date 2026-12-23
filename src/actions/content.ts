@@ -444,7 +444,7 @@ export const bulkImport = action(bulk, z.object({ rows: z.array(z.array(z.string
 
 /* ---------- بناء الاختبارات القصيرة ---------- */
 const quiz = { perm: "quizzes" } as const;
-export const quizSettings = action(quiz, z.object({ itemId: id, minutes: z.number().int().min(1, "أقل مدة دقيقة واحدة").max(240), passPercent: z.number().int().min(1).max(100) }), async ({ itemId, ...v }, user) => {
+export const quizSettings = action(quiz, z.object({ itemId: id, minutes: z.number().int().min(1, "أقل مدة دقيقة واحدة").max(240), passPercent: z.number().int().min(1).max(100), oneByOne: z.boolean().optional() }), async ({ itemId, ...v }, user) => {
   one(await db.update(quizzes).set(v).where(eq(quizzes.itemId, itemId)).returning());
   await audit(user, "عدّل إعدادات اختبار", (await theItem(itemId)).title);
   return { ok: true };

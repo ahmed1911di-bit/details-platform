@@ -27,10 +27,16 @@ export function IndexDrawer({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", k);
   }, [open]);
   return (
-    <><button className="btn mb" onClick={() => setOpen(true)}><Ic n="list" /> محتوى المادة</button>
+    <><button className="btn idxb" onClick={() => setOpen(true)}><Ic n="list" /> محتوى المادة</button>
       {open && <div className="drawer open"><div className="bk" onClick={() => setOpen(false)} /><div className="pn imap" style={{ padding: 0 }} ref={ref} role="dialog" aria-modal="true" aria-label="محتوى المادة" onClick={(e) => (e.target as Element).closest("a") && setOpen(false)}>
         <div className="row" style={{ padding: 10, position: "sticky", top: 0, background: "var(--card)", zIndex: 2, borderBottom: "1px solid var(--line)" }}><b style={{ flex: 1 }}>محتوى المادة</b><button className="btn icon" onClick={() => setOpen(false)} aria-label="إغلاق" autoFocus><Ic n="x" /></button></div>{children}</div></div>}</>
   );
+}
+/** زر يخفي عمود المحتوى ويرجّعه بدون ما يوقف الفيديو. الاختيار ينحفظ على الجهاز */
+export function IndexToggle({ off }: { off: boolean }) {
+  const [h, setH] = useState(off), ref = useRef<HTMLButtonElement>(null);
+  const go = () => { const v = !h; setH(v); ref.current?.closest(".wrap")?.querySelector(".lsn")?.setAttribute("data-idx", v ? "off" : "on"); document.cookie = `idx=${v ? "off" : "on"};path=/;max-age=31536000;samesite=lax`; };
+  return <button ref={ref} className="btn idxt" onClick={go} aria-expanded={!h}><Ic n="list" /> {h ? "إظهار المحتوى" : "إخفاء المحتوى"}</button>;
 }
 export function HereButton({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLButtonElement>(null);

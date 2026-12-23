@@ -79,3 +79,9 @@ test("كلمة المرور: تشفير ومقارنة ورفض السهلة", a
   for (const p of ["a123456", "12345678", "aaaaaaaa", "كلمةمرور"]) assert.ok(weakPassword(p), p);
   for (const p of ["Frost-77-java", "abcd1234", "كلمةمرور1"]) assert.equal(weakPassword(p), null);
 });
+test("ختم PDF: اسم عربي أو إنجليزي أو فاضي، والملف يبقى سليم", async () => {
+  const { PDFDocument } = await import("pdf-lib"), { stampPdf } = await import("../src/lib/stamp");
+  const d = await PDFDocument.create(); d.addPage(); d.addPage(); const buf = Buffer.from(await d.save());
+  for (const n of ["سعد محمد 😀", "Saad Ali", ""]) { const out = await stampPdf(buf, n, "0537000000"); assert.ok(out.length > buf.length + 100, n); assert.equal((await PDFDocument.load(out)).getPageCount(), 2); }
+  assert.deepEqual(Buffer.from(await stampPdf(Buffer.from("x"), "a", "b")), Buffer.from("x"));
+});

@@ -5,12 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import type { AnswerValue } from "@/db/schema";
 import { clock, questionsN } from "@/lib/fmt";
 import { isBlank } from "@/lib/grade";
+import { QTYPE } from "@/lib/labels";
 import { call, Modal, toast, useAct } from "./client";
 import { Numbered } from "./code";
 import { Bd, Ic } from "./ui";
 
 export type PubQ = { id: string; type: "mcq" | "output" | "error"; prompt: string; code: string; options: string[]; caseSensitive: boolean };
-export const QTYPE = { mcq: "اختيار من متعدد", output: "توقّع المخرج", error: "صحّح الخطأ" } as const;
 /** نص فيه `كود` بين علامتين */
 export const Rich = ({ children }: { children: string }) => <>{children.split(/`([^`]+)`/).map((p, i) => (i % 2 ? <code key={i} dir="ltr" style={{ unicodeBidi: "isolate" }}>{p}</code> : <Bd key={i}>{p}</Bd>))}</>;
 
@@ -22,13 +22,15 @@ export function QInput({ q, value, set, scope }: { q: PubQ; value: AnswerValue |
 }
 const Head = ({ q, n }: { q: PubQ; n?: number }) => <><div className="row" style={{ marginBottom: 6 }}><span className="chip">{QTYPE[q.type]}</span></div><div style={{ fontWeight: 700, whiteSpace: "pre-wrap" }}>{n !== undefined && `السؤال ${n}: `}<Rich>{q.prompt}</Rich></div>{q.code && <Numbered code={q.code} />}</>;
 
+/** نبقى في نفس الصفحة، ونرفع بداية الاختبار لأعلى الشاشة إذا كانت مخفية */
+const toQuiz = () => setTimeout(() => { const e = document.getElementById("quiz"); if (e && e.getBoundingClientRect().top < 0) e.scrollIntoView({ block: "start" }); }, 60);
 export function StartQuiz({ itemId, again }: { itemId: string; again?: boolean }) {
   const { busy, run } = useAct(), r = useRouter();
-  return <button className={`btn pri big ${busy ? "busy" : ""}`} onClick={() => void run(async () => { await call("quizStart", { itemId }); r.replace(`/quiz/${itemId}`); window.scrollTo(0, 0); })}><Ic n={again ? "undo" : "play"} /> {again ? "إعادة الاختبار" : "ابدأ الاختبار"}</button>;
+  return <button className={`btn pri big ${busy ? "busy" : ""}`} onClick={() => void run(async () => { await call("quizStart", { itemId }); r.replace(`/lesson/${itemId}`, { scroll: false }); toQuiz(); })}><Ic n={again ? "undo" : "play"} /> {again ? "إعادة الاختبار" : "ابدأ الاختبار"}</button>;
 }
 
-export function RunQuiz({ itemId, attemptId, title, qs, draft, leftMs }: { itemId: string; attemptId: string; title: string; qs: PubQ[]; draft: Record<string, AnswerValue>; leftMs: number }) {
-  const r = useRouter(), [a, setA] = useState(draft), [left, setLeft] = useState(Math.ceil(leftMs / 1000)), [blank, setBlank] = useState(0), [busy, setBusy] = useState(false);
+export function RunQuiz({ itemId, attemptId, qs, draft, leftMs, oneByOne }: { oneByOne: boolean; itemId: string; attemptId: string; qs: PubQ[]; draft: Record<string, AnswerValue>; leftMs: number }) {
+  const r = useRouter(), [a, setA] = useState(draft), [left, setLeft] = useState(Math.ceil(leftMs / 1000)), [blank, setBlank] = useState(0), [busy, setBusy] = useState(false), [at, setAt] = useState(() => Math.max(0, qs.findIndex((q) => isBlank(q.type, draft[q.id]))));
   const ref = useRef(a), dirty = useRef<Set<string>>(new Set()), end = useRef(0), over = useRef(false);
   ref.current = a;
   const set = (id: string, v: AnswerValue) => { dirty.current.add(id); setA((x) => ({ ...x, [id]: v })); };
@@ -44,7 +46,7 @@ export function RunQuiz({ itemId, attemptId, title, qs, draft, leftMs }: { itemI
       const x = await call("quizSubmit", { attemptId, answers: ref.current, force });
       if ("blank" in x && x.blank) return setBlank(x.blank);
       over.current = true;
-      r.replace(`/quiz/${itemId}?r=${attemptId}`); r.refresh(); window.scrollTo(0, 0);
+      r.replace(`/lesson/${itemId}?r=${attemptId}`, { scroll: false }); r.refresh(); toQuiz();
     } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
   };
   const sub = useRef(submit); sub.current = submit;
@@ -58,11 +60,13 @@ export function RunQuiz({ itemId, attemptId, title, qs, draft, leftMs }: { itemI
   }, []);
   const n = qs.filter((q) => !isBlank(q.type, a[q.id])).length;
   return (
-    <><div className="qbar"><b className="hide-m"><Bd>{title}</Bd></b><span className="sp hide-m" /><span className="sm">{n} من {qs.length} مجاوب</span><span className="sp" /><span className={`qclock ${left <= 60 ? "low" : ""}`} role="timer" aria-label="الوقت المتبقي"><Ic n="timer" /><bdi className="mono" dir="ltr">{clock(left)}</bdi></span></div>
+    <><div className="qbar"><span className="sm">{n} من {qs.length} مجاوب</span><span className="sp" /><span className={`qclock ${left <= 60 ? "low" : ""}`} role="timer" aria-label="الوقت المتبقي"><Ic n="timer" /><bdi className="mono" dir="ltr">{clock(left)}</bdi></span></div>
       <span className="sr" aria-live="assertive">{left <= 60 && left > 55 ? "باقي دقيقة واحدة" : ""}</span>
-      {qs.map((q, i) => <div className="card q" key={q.id}><Head q={q} n={i + 1} /><QInput q={q} value={a[q.id]} set={(v) => set(q.id, v)} scope="r" /></div>)}
-      <button className={`btn pri big ${busy ? "busy" : ""}`} style={{ width: "100%" }} onClick={() => void submit(false)}>تسليم الإجابات</button><p className="sm mut" style={{ textAlign: "center", marginTop: 8 }}>إجاباتك تنحفظ تلقائيًا. إذا خلص الوقت تتسلّم حتى لو طلعت من الصفحة.</p>
-      {blank > 0 && <Modal title="باقي أسئلة بدون إجابة" onClose={() => setBlank(0)}><p>{questionsN(blank)} بدون إجابة. تبي تسلّم الحين؟</p><div className="row"><button className="btn pri" onClick={() => { setBlank(0); void submit(true); }}>سلّم الحين</button><button className="btn" onClick={() => setBlank(0)}>أكمل الحل</button></div></Modal>}</>
+      {oneByOne && <nav className="qnav" aria-label="الأسئلة">{qs.map((q, i) => { const ok = !isBlank(q.type, a[q.id]); return <button key={q.id} type="button" className={`${i === at ? "on" : ""} ${ok ? "ok" : ""}`} aria-current={i === at ? "step" : undefined} aria-label={`السؤال ${i + 1}${ok ? "، مجاوب" : ""}`} onClick={() => setAt(i)}>{i + 1}</button>; })}</nav>}
+      {qs.map((q, i) => (!oneByOne || i === at) && <div className="card q" key={q.id}><Head q={q} n={i + 1} /><QInput q={q} value={a[q.id]} set={(v) => set(q.id, v)} scope="r" /></div>)}
+      {oneByOne && <div className="row" style={{ marginBottom: 14 }}><button type="button" className="btn" disabled={!at} onClick={() => setAt(at - 1)}><Ic n="prev" /> السابق</button><span className="sp" /><span className="sm mut">{at + 1} من {qs.length}</span><span className="sp" /><button type="button" className="btn soft" disabled={at >= qs.length - 1} onClick={() => setAt(at + 1)}>التالي <Ic n="next" /></button></div>}
+      {(!oneByOne || at === qs.length - 1 || n === qs.length) && <button className={`btn pri big ${busy ? "busy" : ""}`} style={{ width: "100%" }} onClick={() => void submit(false)}>تسليم الإجابات</button>}<p className="sm mut" style={{ textAlign: "center", marginTop: 8 }}>إجاباتك تنحفظ تلقائيًا. إذا خلص الوقت تتسلّم حتى لو طلعت من الصفحة.</p>
+      {blank > 0 && <Modal title="باقي أسئلة بدون إجابة" onClose={() => setBlank(0)}><p>{questionsN(blank)} بدون إجابة. تبي تسلّم الحين؟</p><div className="row"><button className="btn pri" onClick={() => { setBlank(0); void submit(true); }}>سلّم الحين</button><button className="btn" onClick={() => { setBlank(0); setAt(Math.max(0, qs.findIndex((q) => isBlank(q.type, a[q.id])))); }}>أكمل الحل</button></div></Modal>}</>
   );
 }
 

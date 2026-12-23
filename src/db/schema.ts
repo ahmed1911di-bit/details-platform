@@ -220,6 +220,8 @@ export const quizzes = pgTable("quizzes", {
   itemId: uuid("item_id").primaryKey().references(() => items.id, { onDelete: "cascade" }),
   minutes: integer("minutes").notNull().default(10),
   passPercent: integer("pass_percent").notNull().default(60),
+  /** true = سؤال سؤال، false = كل الأسئلة تحت بعض */
+  oneByOne: boolean("one_by_one").notNull().default(false),
 });
 
 export const questions = pgTable("questions", {

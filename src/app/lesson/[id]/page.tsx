@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, asc, eq, isNull } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { CodeBlock, CodeView } from "@/components/code";
 import { SectionBody } from "@/components/course";
-import { HereButton, IndexDrawer, LessonActions, NotesBox, SurveyForm } from "@/components/lesson";
+import { HereButton, IndexDrawer, IndexToggle, LessonActions, NotesBox, SurveyForm } from "@/components/lesson";
+import { QuizPanel } from "@/components/quiz-panel";
 import { HtmlView } from "@/components/html";
 import { FileButton, PdfView } from "@/components/pdf";
 import { Player, Stamps } from "@/components/player";
@@ -12,11 +14,11 @@ import { MockExam } from "@/components/mock";
 import { BadgeChip, Bar, Bd, Ic, Lock, TYPE_LABEL } from "@/components/ui";
 import { db, favorites, items, notes, progress, surveyQuestions, surveyResponses } from "@/db";
 import { currentUser } from "@/lib/auth";
-import { accessTo, courseById, getItem, lessonExtras, percent, publicTree, loadTree, quizAttempts, viewer } from "@/lib/content";
-import { bytes, duration, elements, fdate, questionsN, sar } from "@/lib/fmt";
+import { accessTo, courseById, getItem, lessonExtras, percent, publicTree, loadTree, viewer } from "@/lib/content";
+import { bytes, duration, elements, fdate, sar } from "@/lib/fmt";
 import { can } from "@/lib/perms";
 
-type P = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; v?: string }> };
+type P = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; v?: string; r?: string }> };
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const i = await getItem((await params).id);
   if (!i || i.status === "draft") return { robots: { index: false } };
@@ -41,15 +43,16 @@ export default async function Lesson({ params, searchParams }: P) {
   const [t, x] = await Promise.all([drafts ? loadTree(c, { drafts: true }) : publicTree(c), lessonExtras(i)]);
   const sec = t.sections.find((s) => s.id === i.sectionId)!, folder = sec.folders.find((f) => f.id === i.folderId);
   const flat = t.items.filter((k) => !k.soon || drafts), at = flat.findIndex((k) => k.id === i.id), prev = flat[at - 1], next = flat[at + 1];
-  const [prog, fav, myNotes, tries, survey, sent, videoOfCode] = await Promise.all([
+  const [prog, fav, myNotes, survey, sent, videoOfCode, jar] = await Promise.all([
     student ? db.select().from(progress).where(and(eq(progress.userId, user!.id), eq(progress.itemId, id))) : [],
     student ? db.select().from(favorites).where(and(eq(favorites.userId, user!.id), eq(favorites.itemId, id))) : [],
     student && i.type === "video" ? db.select({ id: notes.id, sec: notes.sec, text: notes.text }).from(notes).where(and(eq(notes.userId, user!.id), eq(notes.itemId, id))).orderBy(asc(notes.sec)) : [],
-    student && i.type === "quiz" ? quizAttempts(user!.id, id) : [],
     i.type === "survey" ? db.select().from(surveyQuestions).where(and(eq(surveyQuestions.courseId, c.id), isNull(surveyQuestions.deletedAt))).orderBy(asc(surveyQuestions.position)) : [],
     student && i.type === "survey" ? db.select().from(surveyResponses).where(and(eq(surveyResponses.courseId, c.id), eq(surveyResponses.userId, user!.id))) : [],
     i.type === "code" ? db.select({ id: items.id, title: items.title }).from(items).where(and(eq(items.solutionItemId, id), eq(items.status, "published"))).limit(1) : [],
+    cookies(),
   ]);
+  const hideIdx = jar.get("idx")?.value === "off";
   const done = !!prog[0]?.completedAt, from = Number(sp.t);
   const start = Number.isInteger(from) && from >= 0 && sp.t ? from : prog[0]?.positionSec ?? 0;
   const vid = x.vids.find((k) => k.id === sp.v) ?? x.vids[0];
@@ -59,7 +62,7 @@ export default async function Lesson({ params, searchParams }: P) {
         : i.type === "html" ? (i.mediaId ? <HtmlView key={i.mediaId} itemId={id} mediaId={i.mediaId} title={i.title} download={i.allowDownload} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
         : i.type === "code" ? <CodeView files={x.code} download={i.allowDownload} />
           : i.type === "text" ? <div className="card"><div className="prose"><Bd>{i.body}</Bd></div>{i.code && <CodeBlock code={i.code} />}</div>
-            : i.type === "quiz" ? <div className="card" style={{ textAlign: "center", padding: 32 }}><p className="mut">{questionsN(x.questionCount)} · {x.quiz?.minutes} دقيقة · النجاح من {x.quiz?.passPercent}%</p>{tries[0] && <p>آخر محاولة: <b>{tries[0].score} من {tries[0].total}</b> <span className={`chip ${tries[0].passed ? "ok" : "bad"}`}>{tries[0].passed ? "ناجح" : "لم تجتز"}</span></p>}<Link className="btn pri big" href={`/quiz/${id}`}>افتح الاختبار</Link></div>
+            : i.type === "quiz" ? <QuizPanel id={id} user={user} r={sp.r} />
               : i.type === "survey" ? (sent[0] ? <div className="card" style={{ textAlign: "center", padding: 30 }}><Ic n="check" c="donec" /><h2>شكرًا لك!</h2><p className="mut">وصلتنا إجاباتك، وبتساعدنا نحسّن المادة.</p></div> : student && v.own ? <SurveyForm itemId={id} qs={survey} /> : <div className="card"><p className="mut">يظهر للمشتركين في المادة.</p><ol>{survey.map((q) => <li key={q.id}><Bd>{q.prompt}</Bd></li>)}</ol></div>) : null;
   const p = percent(t.items, v.done);
   const index = (
@@ -75,8 +78,8 @@ export default async function Lesson({ params, searchParams }: P) {
   const solution = <>{mock && media}{x.vids.length > 0 && <div><h3>فيديوهات الحل</h3><div className="stamps">{x.vids.map((k) => <Link key={k.id} scroll={false} className={`btn ${k.id === vid?.id ? "soft" : ""}`} href={`/lesson/${id}?v=${k.id}`}><Bd>{k.title}</Bd>{k.durationSec > 0 && ` · ${duration(k.durationSec)}`}</Link>)}</div></div>}{x.exam?.answersMediaId && <FileButton itemId={id} mediaId={x.exam.answersMediaId} label="نموذج الإجابة" sub="PDF" open />}</>;
   return (
     <section className="band" style={{ paddingTop: 20 }}><div className="wrap">
-      <nav className="crumbs" aria-label="مسار التنقل"><Link href={`/courses/${c.slug}`}><Bd>{c.name}</Bd></Link><span>›</span><span><Bd>{sec.title}</Bd></span>{folder && <><span>›</span><span>{folder.name}</span></>}</nav>
-      <div className="lsn"><div className="stackg">
+      <div className="ltop"><nav className="crumbs" aria-label="مسار التنقل"><Link href={`/courses/${c.slug}`}><Bd>{c.name}</Bd></Link><span>›</span><span><Bd>{sec.title}</Bd></span>{folder && <><span>›</span><span>{folder.name}</span></>}</nav><IndexToggle off={hideIdx} /></div>
+      <div className="lsn" data-idx={hideIdx ? "off" : "on"}><div className="stackg">
         {isVid ? <>{media}{head}</> : <>{head}{!mock && media}</>}
         <div className="lact">
           {student ? <LessonActions key={id} itemId={id} done={done || !!sent[0]} fav={!!fav[0]} canDone={i.type !== "quiz" && i.type !== "survey"} course={c.name} /> : !user && <Link className="btn pri" href={`/login?next=/lesson/${id}`}>سجّل دخولك لتتابع تقدّمك</Link>}

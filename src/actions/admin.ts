@@ -86,7 +86,7 @@ async function accept(questionId: string, text: string, user: { id: string; name
   const fixed = await regrade(questionId);
   await audit(user, "اعتمد إجابة كصحيحة", text.slice(0, 120));
   const t = await quizTitle(q.itemId);
-  await notify([...new Set(fixed.map((f) => f.userId))], "reply", `اعتمد المدرّس إجابتك في «${t}» وتعدّلت درجتك`, `/quiz/${q.itemId}`);
+  await notify([...new Set(fixed.map((f) => f.userId))], "reply", `اعتمد المدرّس إجابتك في «${t}» وتعدّلت درجتك`, `/lesson/${q.itemId}`);
   return { fixed: fixed.length };
 }
 export const answerAccept = action(p("answers"), z.object({ id }), async ({ id }, user) => {

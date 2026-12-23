@@ -202,7 +202,7 @@ test("المشغّل: يحفظ المكان بين الأجهزة، والإعا
 test("الاختبار القصير: بدون تسريب إجابات، الدرجة والنجاح والمراجعة", async () => {
   assert.equal((await student.call("done", { itemId: quiz.id, done: true })).status, 400, "ما يكتمل يدويًا");
   await student.call("quizStart", { itemId: quiz.id });
-  const html = await student.text(`/quiz/${quiz.id}`);
+  const html = await student.text(`/lesson/${quiz.id}`);
   assert.ok(html.includes("تسليم الإجابات") && !html.includes("7banana") && !html.includes("correctIndex") && !html.includes("Wrapper Class"));
   const [me] = await db.select().from(users).where(eq(users.phone, phone)), qs = await db.select().from(questions).where(and(eq(questions.itemId, quiz.id), isNull(questions.deletedAt))).orderBy(questions.position);
   const [a] = await db.select().from(attempts).where(and(eq(attempts.userId, me.id), isNull(attempts.submittedAt)));
@@ -234,7 +234,7 @@ test("انتهاء الوقت: التسليم تلقائي والإجابات ا
   await db.update(attempts).set({ endsAt: new Date(Date.now() - 10_000) }).where(eq(attempts.id, a.id));
   const [q] = await db.select().from(questions).where(eq(questions.itemId, quiz.id)).orderBy(questions.position);
   assert.equal((await student.call("quizSave", { attemptId: a.id, answers: { [q.id]: q.correctIndex } })).body.saved, false);
-  await student.text(`/quiz/${quiz.id}`);
+  await student.text(`/lesson/${quiz.id}`);
   const [r] = await db.select().from(attempts).where(eq(attempts.id, a.id));
   assert.ok(r.submittedAt && r.auto && r.score === 0);
 });

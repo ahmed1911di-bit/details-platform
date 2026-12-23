@@ -11,7 +11,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { AwsClient } from "aws4fetch";
 import { eq } from "drizzle-orm";
-import { db, mediaAssets } from "@/db";
+import { db, mediaAssets, users } from "@/db";
 import { bad } from "./api";
 import { sign, verify } from "./crypto";
 import { env, need } from "./env";
@@ -224,7 +224,8 @@ export async function sendLocalFile(ticket: string) {
   const headers = { "content-type": "application/pdf", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-disposition": `${t.d ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(a.name)}` };
   if (t.w) {
     const buf = await readDoc(a).catch(() => null);
-    return buf ? new Response(await stampPdf(buf, t.w) as BodyInit, { headers }) : new Response("غير موجود", { status: 404 });
+    const [u] = await db.select({ name: users.name, phone: users.phone, email: users.email }).from(users).where(eq(users.id, t.w));
+    return buf ? new Response(await stampPdf(buf, u?.name ?? "", u?.phone ?? u?.email ?? "") as BodyInit, { headers }) : new Response("غير موجود", { status: 404 });
   }
   const file = dir("pdf", a.ref);
   const s = await stat(file).catch(() => null);

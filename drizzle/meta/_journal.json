@@ -43,6 +43,13 @@
       "when": 1798038629971,
       "tag": "0005_channel_style",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798040738994,
+      "tag": "0006_quiz_mode",
+      "breakpoints": true
     }
   ]
 }

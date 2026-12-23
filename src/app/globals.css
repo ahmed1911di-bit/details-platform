@@ -408,3 +408,10 @@ textarea:not(.mono):not(.qtext){font-variant-ligatures:normal!important;font-fea
 .goffer{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:10px 14px;border:1px dashed var(--line);border-radius:14px;width:fit-content}
 .mock p{margin:6px 0 12px}.mclock{text-align:center;font-size:clamp(44px,12vw,72px);font-weight:700;line-height:1.2}.mclock.hot{color:var(--bad)}
 .tabs a,.tabs button{flex:none}.sec{scroll-margin-top:76px}
+.ltop{display:flex;gap:12px;align-items:center;margin-bottom:12px}.ltop .crumbs{flex:1;min-width:0;margin:0}.idxt{flex:none}.idxb{display:none}
+.lsn[data-idx=off]{grid-template-columns:minmax(0,1fr)}.lsn[data-idx=off]>aside.idx{display:none}
+@media(min-width:961px){.lsn[data-idx=off]>.stackg{width:100%;max-width:max(720px,calc((100vh - 190px)*16/9));margin-inline:auto}}
+@media(max-width:960px){.idxt{display:none}.idxb{display:inline-flex}}
+.qhost{scroll-margin-top:84px}.qnav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.qnav button{min-width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.qnav button.ok{background:var(--pri2);color:var(--prit)}.qnav button.on{border:2px solid var(--pri)}

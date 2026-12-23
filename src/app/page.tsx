@@ -3,37 +3,60 @@ import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
 import { CourseCard } from "@/components/course";
 import { Player } from "@/components/player";
-import { Bd, Ic } from "@/components/ui";
+import { TryIt } from "@/components/try-it";
+import { Bd, TypeIcon, type ItemKind } from "@/components/ui";
 import { db, mediaAssets, testimonials } from "@/db";
-import { allCourses, publicTree, viewer } from "@/lib/content";
+import { currentUser } from "@/lib/auth";
+import { coursesFor, publicTree, viewer } from "@/lib/content";
+import { isProd } from "@/lib/env";
 import { getSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
-const STEPS = [["سجّل", "باسمك وجوالك وبريدك، ويوصلك رمز واحد يأكد رقمك."], ["ادفع", "بمدى أو Apple Pay أو البطاقة، عبر بوابة دفع سعودية."], ["ابدأ فورًا", "تنفتح المادة كاملة، وتكمل من جوالك أو جهازك من نفس الدقيقة."]];
+/** نفس ترتيب المجلدات داخل كل تشابتر */
+const PATH: [ItemKind, string, string][] = [
+  ["video", "شرح التشابتر", "مقسّم على أجزاء، وكل جزء يشرح فكرة وحدة على كود."],
+  ["code", "اللابات", "ورقة اللاب، وبعدها فيديو الحل. حاول بنفسك قبل ما تشوفه."],
+  ["pdf", "التدريبات", "أسئلة إضافية على الأفكار اللي ما تغطيها اللابات."],
+  ["exam", "الاختبارات السابقة", "أسئلة التشابتر من الاختبارات السابقة، ومعها الحل."],
+];
+const JOIN = [["سجّل", "باسمك وجوالك وبريدك."], ["ادفع", "بمدى أو Apple Pay أو البطاقة، لوحدك أو مع مجموعة بسعر أقل."], ["ابدأ", "تنفتح لك المادة، وتكمل من أي جهاز من نفس الدقيقة."]];
+/** نماذج واضحة أنها نماذج: تظهر في نسخة التجربة لين تنضاف أول آراء حقيقية */
+const SAMPLE = [1, 2, 3].map((n) => ({ id: `s${n}`, name: "اسم الطالب", text: "هنا يطلع رأي الطالب. هذا نص مؤقت عشان تشوف شكل البطاقة، ويختفي أول ما تضيف رأي حقيقي." }));
 
 export default async function Home() {
-  const [courses, { site, faq }, says] = await Promise.all([allCourses(), getSettings(), db.select().from(testimonials).orderBy(desc(testimonials.createdAt)).limit(6)]);
+  const user = await currentUser();
+  const [courses, { site, faq }, says] = await Promise.all([coursesFor(user), getSettings(), db.select().from(testimonials).orderBy(desc(testimonials.createdAt)).limit(9)]);
   const cards = await Promise.all(courses.map(async (c) => ({ c, t: await publicTree(c), v: await viewer(c.id) })));
   const [intro] = site.introMediaId ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, site.introMediaId)) : [];
-  const video = intro?.status === "ready" ? intro : null;
-  const free = cards.flatMap((x) => x.t.items).find((i) => i.live && i.isFree);
+  const video = intro?.status === "ready" ? intro : null, member = cards.some((x) => x.v.student);
+  const free = cards.flatMap((x) => x.t.items).find((i) => i.live && i.isFree && i.type === "video") ?? cards.flatMap((x) => x.t.items).find((i) => i.live && i.isFree);
+  const sample = !says.length && !isProd(), list = sample ? SAMPLE : says;
   return (
     <>
-      <section className="band"><div className="wrap hero">
-        <div><span className="chip pri" style={{ marginBottom: 14, whiteSpace: "normal" }}>لطلاب علوم الحاسب في جامعة الإمام</span>
-          <h1>شروحات Java الجامعية، مرتبة في مكان واحد</h1>
-          <p className="lead">اشترك في المادة وتنفتح لك دروسها ولاباتها وحلول اختباراتها السابقة حتى نهاية الفصل. تابع تقدّمك، وارجع لآخر دقيقة وقفت عندها.</p>
-          <div className="row"><a className="btn pri big" href="#courses">تصفّح المواد</a>{free && <Link className="btn big" href={`/lesson/${free.id}`}>شاهد المحتوى المجاني</Link>}</div></div>
-        {video ? <div className="hvid"><Player source={{ introId: video.id }} title="مقطع تعريفي" duration={video.durationSec} /></div> : <div className="hpic" aria-hidden="true">
-          {[[6, 4, 14], [22, 0, 10], [48, 2, 12], [70, 6, 9], [88, 1, 8], [2, 30, 8], [92, 40, 10]].map(([t, l, s]) => <i key={`${t}${l}`} className="pix" style={{ top: `${t}%`, left: `${l}%`, width: s, height: s }} />)}
-          <div className="phone"><div className="mini"><div className="scr" style={{ height: 132 }}>&lt;T extends Comparable&lt;T&gt;&gt;<br />T max(T a, T b) {"{"}<br />&nbsp;&nbsp;return a.compareTo(b) &gt;= 0<br />&nbsp;&nbsp;&nbsp;&nbsp;? a : b;<br />{"}"}</div></div>
-            {["فيديوهات الشرح بالأجزاء", "اللابات مع ملفات الحل", "اختبارات قصيرة بمؤقت", "بنك الاختبارات السابقة"].map((x) => <div key={x} className="row sm"><Ic n="check" c="donec" /> {x}</div>)}</div></div>}
+      <section className="band hero2"><div className="wrap">
+        <div><h1>تفهم Java خطوة بخطوة، من أول محاضرة إلى الفاينل</h1>
+          <p className="lead">شروحات لطلاب كلية الحاسب في جامعة الإمام. كل تشابتر معه شرحه ولاباته وتدريباته وأسئلة اختباراته السابقة.</p>
+          <div className="row">{member ? <Link className="btn pri big" href="/my">أكمل مذاكرتك</Link> : <a className="btn pri big" href="#courses">اختر مادتك</a>}{free && !member && <Link className="btn big" href={`/lesson/${free.id}`}>شاهد درس مجاني</Link>}</div></div>
+        {video ? <div className="hvid"><Player source={{ introId: video.id }} title="مقطع تعريفي" duration={video.durationSec} /></div> : <TryIt />}
       </div></section>
-      <section className="band" id="courses" style={{ paddingTop: 0 }}><div className="wrap"><h2>المواد</h2><div className="grid g3">{cards.map((x) => <CourseCard key={x.c.id} {...x} />)}</div></div></section>
-      <section className="band" style={{ background: "var(--card)", borderBlock: "1px solid var(--line)" }}><div className="wrap"><h2>كيف يعمل الموقع</h2><div className="grid g3 steps">{STEPS.map(([t, d], i) => <div className="step" key={t}><b className="n">{i + 1}</b><div><h3>{t}</h3><p className="mut">{d}</p></div></div>)}</div></div></section>
-      {site.aboutShort && <section className="band"><div className="wrap"><div><h2>تعرّف على مدرّسك</h2><p className="mut"><Bd>{site.aboutShort}</Bd></p><Link className="btn" href="/about">اقرأ أكثر</Link></div></div></section>}
-      {says.length > 0 && <section className="band" style={{ paddingTop: 0 }}><div className="wrap"><h2>آراء الطلاب</h2><div className="grid g3">{says.map((s) => <figure className="card quote" key={s.id} style={{ margin: 0 }}><blockquote style={{ margin: 0 }}><Bd>{s.text}</Bd></blockquote><figcaption className="who"><span className="av" aria-hidden="true">{s.name[0]}</span><span className="sm mut">{s.name}</span></figcaption></figure>)}</div></div></section>}
-      {faq.length > 0 && <section className="band"><div className="wrap" style={{ maxWidth: 820 }}><h2>أسئلة شائعة</h2>{faq.map((f) => <details className="faq" key={f.q}><summary><span><Bd>{f.q}</Bd></span></summary><p><Bd>{f.a}</Bd></p></details>)}</div></section>}
+
+      {list.length > 0 && <section className="says"><div className="wrap"><div className="row"><h2>آراء الطلاب</h2>{sample && <span className="chip warn">نموذج</span>}</div>
+        <div className="sayl" tabIndex={0} role="region" aria-label="آراء الطلاب">{list.map((s) => <figure key={s.id} className={sample ? "smp" : ""}><blockquote><Bd>{s.text}</Bd></blockquote><figcaption><Bd>{s.name}</Bd></figcaption></figure>)}</div></div></section>}
+
+      <section className="band" id="courses"><div className="wrap"><h2>{member ? "مادتك" : "المواد"}</h2><div className="grid g3">{cards.map((x) => <CourseCard key={x.c.id} {...x} />)}</div></div></section>
+
+      <section className="band path"><div className="wrap"><h2>كل تشابتر تمشي فيه بهالترتيب</h2>
+        <ol>{PATH.map(([t, h, d]) => <li key={h}><TypeIcon t={t} /><div><h3>{h}</h3><p>{d}</p></div></li>)}</ol>
+        <p className="also">وبعد كل تشابتر اختبار قصير يتصحح على طول، وقبل كل اختبار خطة مذاكرة. وإذا وقفت عند نقطة، سؤالك يوصل المدرّس مع الدقيقة.</p></div></section>
+
+      {video && <section className="band"><div className="wrap tryw"><div><h2>جرّب سؤال من أسئلتنا</h2><p className="mut">هذا نوع «أكمل الكود». في الموقع تكتب الجواب بنفسك ويتصحح على طول.</p></div><TryIt /></div></section>}
+
+      {site.aboutShort && <section className="band"><div className="wrap meet"><h2>{site.teacher ? `مدرّسك ${site.teacher}` : "تعرّف على مدرّسك"}</h2><p><Bd>{site.aboutShort}</Bd></p><Link className="btn" href="/about">اقرأ أكثر</Link></div></section>}
+
+      <section className="band"><div className="wrap joinf">
+        {!member && <div><h2>كيف تشترك</h2><ol className="join">{JOIN.map(([t, d]) => <li key={t}><b>{t}</b> <Bd>{d}</Bd></li>)}</ol></div>}
+        {faq.length > 0 && <div><h2>أسئلة شائعة</h2>{faq.map((f) => <details className="faq" key={f.q}><summary><span><Bd>{f.q}</Bd></span></summary><p><Bd>{f.a}</Bd></p></details>)}</div>}
+      </div></section>
     </>
   );
 }

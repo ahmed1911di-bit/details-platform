@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { answers, attempts, db, items, mistakes, pendingReviews, progress, questions, quizzes, type AnswerValue, type Tx } from "@/db";
-import { gradeAnswer, isClose, passed } from "./grade";
+import { gradeAnswer, isBlank, isClose } from "./grade";
 
 export type Question = typeof questions.$inferSelect;
 export const liveQuestions = (itemId: string) => db.select().from(questions).where(and(eq(questions.itemId, itemId), isNull(questions.deletedAt))).orderBy(asc(questions.position));
@@ -21,7 +21,6 @@ export async function finishAttempt(attemptId: string, auto: boolean) {
     const [a] = await tx.update(attempts).set({ submittedAt: sql`least(now(), ${attempts.endsAt})`, auto }).where(and(eq(attempts.id, attemptId), isNull(attempts.submittedAt))).returning();
     if (!a) return null;
     const qs = a.questionIds.length ? await tx.select().from(questions).where(inArray(questions.id, a.questionIds)) : [];
-    const [qz] = await tx.select().from(quizzes).where(eq(quizzes.itemId, a.itemId));
     let score = 0;
     for (const q of qs) {
       const value = (a.draft[q.id] ?? null) as AnswerValue;
@@ -34,10 +33,10 @@ export async function finishAttempt(attemptId: string, auto: boolean) {
         if (isClose(q, value)) await tx.insert(pendingReviews).values({ questionId: q.id, userId: a.userId, attemptId: a.id, value });
       }
     }
-    const win = passed(score, qs.length, qz?.passPercent ?? 60);
-    await tx.update(attempts).set({ score, total: qs.length, passed: win }).where(eq(attempts.id, a.id));
-    if (win) await complete(tx, a.userId, a.itemId);
-    return { ...a, score, total: qs.length, passed: win };
+    await tx.update(attempts).set({ score, total: qs.length }).where(eq(attempts.id, a.id));
+    // يكتمل بالحل مهما كانت الدرجة، إلا إذا تسلّم فاضي
+    if (qs.some((q) => !isBlank(q.type, a.draft[q.id]))) await complete(tx, a.userId, a.itemId);
+    return { ...a, score, total: qs.length };
   });
 }
 export const addMistake = (tx: Tx, userId: string, questionId: string) =>
@@ -60,12 +59,7 @@ export async function regrade(questionId: string) {
       if (!p.attemptId) continue;
       const [was] = await tx.update(answers).set({ correct: true }).where(and(eq(answers.attemptId, p.attemptId), eq(answers.questionId, questionId), eq(answers.correct, false))).returning();
       if (!was) continue;
-      const [a] = await tx.update(attempts).set({ score: sql`${attempts.score} + 1` }).where(eq(attempts.id, p.attemptId)).returning();
-      const [qz] = await tx.select().from(quizzes).where(eq(quizzes.itemId, a.itemId));
-      if (!a.passed && passed(a.score, a.total, qz?.passPercent ?? 60)) {
-        await tx.update(attempts).set({ passed: true }).where(eq(attempts.id, a.id));
-        await complete(tx, a.userId, a.itemId);
-      }
+      await tx.update(attempts).set({ score: sql`${attempts.score} + 1` }).where(eq(attempts.id, p.attemptId));
     }
     return fixed;
   });

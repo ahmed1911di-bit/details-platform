@@ -74,4 +74,3 @@ export function isClose(q: GradeQ, a: AnswerValue | undefined): boolean {
   });
 }
 
-export const passed = (score: number, total: number, percent: number) => total > 0 && score * 100 >= percent * total;

@@ -11,3 +11,6 @@ export const QTYPE = { mcq: "اختيار من متعدد", output: "توقّع 
 /** مكان الفراغ داخل كود سؤال «أكمل الكود» */
 export const BLANK = "____";
 export const blanksOf = (code: string) => code.split(BLANK).length - 1;
+
+/** لون الدرجة. ألوان بس، بدون ناجح أو راسب */
+export const gradeTone = (score: number, total: number) => { const p = total ? (score / total) * 100 : 0; return p >= 90 ? "g1" : p >= 75 ? "g2" : p >= 60 ? "g3" : "g4"; };

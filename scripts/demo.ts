@@ -57,7 +57,7 @@ const p2 = await add({ sectionId: c1, folderId: await fold(c1, 0), type: "video"
 await add({ sectionId: c1, folderId: await fold(c1, 0), type: "text", title: "Chapter 1 | شرح نصي: Constructors", body: data.text.intro, code: data.text.code });
 const g = await add({ sectionId: c6, folderId: await fold(c6, 0), type: "video", title: "Chapter 6 (Part 2) | Bounded Types", mediaId: v3, tags: ["Generics"] });
 const qz = await add({ sectionId: c6, folderId: await fold(c6, 0), type: "quiz", title: "اختبار قصير | Chapter 6 Generics", tags: ["Quiz", "Generics"] });
-await db.insert(quizzes).values({ itemId: qz, minutes: 10, passPercent: 60 });
+await db.insert(quizzes).values({ itemId: qz, minutes: 10 });
 await db.insert(questions).values(data.quiz.map((q: object, position: number) => ({ ...q, itemId: qz, position, lessonItemId: g })));
 await add({ sectionId: c6, folderId: await fold(c6, 1), type: "pdf", title: "Lab 6 | أسئلة اللاب", mediaId: q6, tags: ["Lab"] });
 const code = await add({ sectionId: c6, folderId: await fold(c6, 1), type: "code", title: "Lab 6 | ملفات حل Java", tags: ["Lab"] });

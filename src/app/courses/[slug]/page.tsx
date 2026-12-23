@@ -9,7 +9,7 @@ import { PlanText } from "@/components/plan";
 import { Player } from "@/components/player";
 import { Bar, Bd, CourseTabs, Ic, Ring } from "@/components/ui";
 import { announcements, db, mediaAssets, progress } from "@/db";
-import { allCourses, courseBySlug, currentPlan, itemsByIds, nextExam, percent, publicTree, sectionPlans, viewer } from "@/lib/content";
+import { courseBySlug, coursesFor, currentPlan, itemsByIds, nextExam, percent, publicTree, sectionPlans, viewer } from "@/lib/content";
 import { fdate, sar } from "@/lib/fmt";
 import { pendingGroups } from "@/lib/groups";
 
@@ -26,7 +26,7 @@ export default async function CoursePage({ params, searchParams }: P) {
   const v = await viewer(c.id), waiting = v.user && !v.own && !v.staff ? (await pendingGroups(v.user.id)).find((g) => g.courseId === c.id) : undefined;
   if (c.hidden && !v.own) notFound();
   const [t, tabs, exam, plan, pins, intro, plans] = await Promise.all([
-    publicTree(c), allCourses(), nextExam(c.id), currentPlan(c.id),
+    publicTree(c), coursesFor(v.user), nextExam(c.id), currentPlan(c.id),
     db.select().from(announcements).where(and(eq(announcements.courseId, c.id), eq(announcements.pinned, true))).orderBy(desc(announcements.createdAt)).limit(1),
     c.introMediaId ? db.select().from(mediaAssets).where(eq(mediaAssets.id, c.introMediaId)) : [],
     sectionPlans(c.id),
@@ -42,7 +42,7 @@ export default async function CoursePage({ params, searchParams }: P) {
   return (
     <>
       <section className="band" style={{ paddingBottom: 20 }}><div className="wrap">
-        <div style={{ marginBottom: 18 }}><CourseTabs list={tabs} cur={c.slug} base="/courses" /></div>
+        {tabs.some((x) => x.slug !== c.slug) && <div style={{ marginBottom: 18 }}><CourseTabs list={tabs} cur={c.slug} base="/courses" /></div>}
         <div className={hasIntro ? "chead" : ""}><div>
           <div className="row" style={{ marginBottom: 6 }}><bdi className="chip mono">{c.code}</bdi>{v.student && <span className="chip ok">مشترك</span>}{c.hidden && <span className="chip warn">غير ظاهرة للطلاب</span>}</div>
           <h1><Bd>{c.name}</Bd> <span className="mut" style={{ fontWeight: 500 }}>— {c.nameAr}</span></h1><p className="mut" style={{ maxWidth: "60ch" }}><Bd>{c.description}</Bd></p>

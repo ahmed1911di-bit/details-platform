@@ -20,9 +20,9 @@ export function SectionList({ t, v, q, plans = [] }: { t: Tree; v: View; q: stri
       const sub = [s.kind === "start" ? "مجاني للجميع" : free && !v.own ? "فيه دروس مجانية" : ""].filter(Boolean).join(" · ");
       const plan = k ? undefined : plans.find((x) => x.sectionId === s.id), head = !k && GROUP[s.kind] && secs[n - 1]?.kind !== s.kind ? GROUP[s.kind] : "";
       return (<Fragment key={s.id}>{head && <h2 className="sgroup">{head}</h2>}
-        <details id={`s-${s.id}`} className="sec" open={!!k || n < 2}>
+        <details id={`s-${s.id}`} className="sec" open={!!k}>
           <summary className="sech"><span style={{ flex: 1 }}><b><Bd>{s.title}</Bd></b>{sub && <span className="xs mut" style={{ display: "block" }}>{sub}</span>}</span>{v.student && (s.kind === "chapter" || s.kind === "exams") && s.items.length > 0 && <span className="xs mut">{p}%</span>}{v.student && p === 100 && <Ic n="check" c="donec" />}<span className="chev"><Ic n="chev" /></span></summary>
-          <div className="secb">{plan && <PlanBox plan={plan} own={v.own} done={v.done} items={plan.itemIds.filter((i) => title.has(i)).map((id) => ({ id, title: title.get(id)! }))} />}<SectionBody s={s} v={v} openFirst forceOpen={!!k} /></div>
+          <div className="secb">{plan && <PlanBox plan={plan} own={v.own} done={v.done} items={plan.itemIds.filter((i) => title.has(i)).map((id) => ({ id, title: title.get(id)! }))} />}<SectionBody s={s} v={v} forceOpen={!!k} /></div>
         </details></Fragment>
       );
     })}</div>

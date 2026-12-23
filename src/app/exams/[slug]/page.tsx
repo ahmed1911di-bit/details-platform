@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { canOpen } from "@/components/course";
 import { Filters } from "@/components/course-client";
 import { BadgeChip, Bd, CourseTabs, Empty, Ic, TypeIcon } from "@/components/ui";
-import { allCourses, courseBySlug, examCards, publicTree, viewer } from "@/lib/content";
+import { courseBySlug, coursesFor, examCards, publicTree, viewer } from "@/lib/content";
 import { EXAM_KINDS } from "@/lib/labels";
 import { duration, fdateS, results } from "@/lib/fmt";
 
@@ -19,7 +19,7 @@ export default async function Exams({ params, searchParams }: P) {
   if (!c) notFound();
   const v = await viewer(c.id);
   if (c.hidden && !v.own) notFound();
-  const [f, t, cards, tabs] = await Promise.all([searchParams, publicTree(c), examCards(c.id), allCourses()]);
+  const [f, t, cards, tabs] = await Promise.all([searchParams, publicTree(c), examCards(c.id), coursesFor(v.user)]);
   const all = t.items.filter((i) => i.type === "exam").map((i) => ({ i, e: cards.find((x) => x.itemId === i.id)! })).filter((x) => x.e);
   const uniq = (l: string[]) => [...new Set(l.filter(Boolean))].map((x) => [x, x] as [string, string]);
   const list = all.filter(({ e }) => (!f.kind || e.kind === f.kind) && (!f.term || e.term === f.term) && (!f.doctor || e.doctor === f.doctor) && (!f.ch || e.chapters.includes(+f.ch)));

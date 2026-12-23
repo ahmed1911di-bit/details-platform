@@ -24,6 +24,12 @@ export type Tree = { course: Course; sections: Section[]; items: Item[] };
 const everyCourse = cache(() => db.select().from(courses).orderBy(asc(courses.position)));
 /** المواد الظاهرة للجميع */
 export const allCourses = cache(async () => (await everyCourse()).filter((c) => !c.hidden));
+/** المشترك في مادة يشوف مادته بس. الزائر، والطالب بدون اشتراك، والإدارة يشوفون كل المواد */
+export const coursesFor = async (user: Pick<User, "id" | "role"> | null) => {
+  if (user?.role !== "student") return allCourses();
+  const mine = new Set((await activeEnrollments(user.id)).map((e) => e.courseId));
+  return mine.size ? (await everyCourse()).filter((c) => mine.has(c.id)) : allCourses();
+};
 /** كل المواد مع نسخ الفصل القادم والنسخ السابقة (للوحة التحكم ولمشتركيها) */
 export const coursesWithHidden = everyCourse;
 export const courseBySlug = async (slug: string) => (await everyCourse()).find((c) => c.slug === slug) ?? null;

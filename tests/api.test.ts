@@ -210,16 +210,16 @@ test("الاختبار القصير: بدون تسريب إجابات، الدر
   assert.equal((await student.call("quizSubmit", { attemptId: a.id, answers: ans })).body.blank, 1);
   assert.equal((await student.call("quizSubmit", { attemptId: a.id, answers: ans, force: true })).status, 200);
   let [r] = await db.select().from(attempts).where(eq(attempts.id, a.id));
-  assert.deepEqual([r.score, r.total, r.passed], [2, 5, false]);
+  assert.deepEqual([r.score, r.total], [2, 5]);
   const done = async () => (await db.select().from(progress).where(and(eq(progress.userId, me.id), eq(progress.itemId, quiz.id))))[0]?.completedAt;
-  assert.ok(!(await done()), "الراسب ما ينحسب مكتمل");
+  assert.ok(await done(), "يكتمل بالحل مهما كانت الدرجة");
+  { const h = (await student.text(`/lesson/${quiz.id}?r=${a.id}`)).replace(/<!--.*?-->/g, ""); assert.ok(h.includes("درجتك 2 من 5") && !/ناجح|نسبة النجاح|لم تجتز/.test(h)); }
   const [p] = await db.select().from(pendingReviews).where(and(eq(pendingReviews.userId, me.id), eq(pendingReviews.status, "pending")));
   assert.equal(p.value, "7 banana");
   { const r = await admin.login("0500000001"); if (r.body.confirm) await admin.call("confirmDevice", { ticket: r.body.confirm.ticket }); }
   assert.equal((await admin.call("answerAccept", { id: p.id })).status, 200);
   [r] = await db.select().from(attempts).where(eq(attempts.id, a.id));
-  assert.deepEqual([r.score, r.passed], [3, true]);
-  assert.ok(await done(), "ينحسب مكتمل بعد النجاح");
+  assert.equal(r.score, 3);
   assert.ok((await db.select().from(notifications).where(eq(notifications.userId, me.id))).some((n) => n.text.includes("اعتمد المدرّس")));
   assert.equal((await student.call("mistakeCheck", { questionId: qs[1].id, value: qs[1].correctIndex })).body.correct, true);
   await db.update(questions).set({ accepted: qs[2].accepted }).where(eq(questions.id, qs[2].id));
@@ -521,4 +521,18 @@ test("أكمل الكود: فراغات بإجابات متعددة، وبدون
   const [d] = await db.select().from(attempts).where(eq(attempts.id, at.id)); assert.equal(d.score, 1);
   assert.ok((await c.text(`/lesson/${quiz.id}?r=${at.id}`)).includes("صحيحة"));
   await admin.call("questionDelete", { id: q.id });
+});
+
+test("رقم التجربة: رمزه يطلع على الشاشة للطالب فقط، ومو للأرقام الحقيقية ولا للإدارة", async () => {
+  const c = new Client(), p = "0500000" + String(100 + Math.floor(Math.random() * 900)), acct = { name: "طالب تجربة", email: `t${crypto.randomUUID().slice(0, 8)}@example.com`, password: PASS };
+  await db.delete(users).where(eq(users.phone, p)); await db.delete(rateLimits);
+  const s = await c.call("registerSend", { ...acct, phone: p }); assert.match(s.body.demo, /^\d{4}$/);
+  assert.equal((await c.call("register", { ...acct, phone: p, code: s.body.demo })).status, 200);
+  assert.equal((await new Client().call("registerSend", { ...acct, email: "x" + acct.email, phone: rnd() })).body.demo, undefined);
+  assert.equal((await new Client().call("forgotSend", { id: "0500000001" })).body.demo, undefined, "حساب المدير");
+  // المشترك ما يشوف المواد الثانية
+  const [u] = await db.select().from(users).where(eq(users.phone, p)); assert.ok((await c.text("/")).includes("/courses/java-1"));
+  await admin.call("grant", { userId: u.id, courseId: c2.id, until: addDays(today(), 3) });
+  for (const x of ["/", "/my", "/courses/java-2", "/exams/java-2", "/announcements", "/about"]) { const h = await c.text(x); assert.ok(!h.includes("/courses/java-1") && !h.includes("/exams/java-3"), x); }
+  const h = await c.text("/courses/java-2"); assert.ok(!/<details[^>]*class="(sec|fold)"[^>]* open/.test(h), "ما ينفتح شيء تلقائيًا");
 });

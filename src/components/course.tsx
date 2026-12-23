@@ -26,13 +26,13 @@ export function ItemRow({ i, v, cur }: { i: Item; v: View; cur?: boolean }) {
 }
 
 /** محتوى قسم: العناصر بدون مجلد ثم المجلدات القابلة للفتح */
-export function SectionBody({ s, v, cur, openFirst, forceOpen }: { s: Section; v: View; cur?: string; openFirst?: boolean; forceOpen?: boolean }) {
+export function SectionBody({ s, v, cur, forceOpen }: { s: Section; v: View; cur?: string; forceOpen?: boolean }) {
   return (
     <>{s.loose.map((i) => <ItemRow key={i.id} i={i} v={v} cur={i.id === cur} />)}
-      {s.folders.filter((f) => f.items.length || !forceOpen).map((f, k) => {
+      {s.folders.filter((f) => f.items.length || !forceOpen).map((f) => {
         const p = percent(f.items, v.done);
         return (
-          <details key={f.id} className="fold" open={forceOpen || f.items.some((i) => i.id === cur) || (openFirst && k === 0)}>
+          <details key={f.id} className="fold" open={forceOpen || f.items.some((i) => i.id === cur)}>
             <summary className="foldh"><Ic n="folder" /><b>{f.name}</b><span className="sp" />{v.student && f.items.length > 0 && <span className="xs mut">{p}%</span>}{v.student && p === 100 && <Ic n="check" c="donec" />}<span className="chev"><Ic n="chev" /></span></summary>
             <div className="foldb">{f.items.map((i) => <ItemRow key={i.id} i={i} v={v} cur={i.id === cur} />)}{!f.items.length && <div className="xs mut" style={{ padding: "10px 34px" }}>ما نزل شي في هذا المجلد للحين</div>}</div>
           </details>
@@ -58,7 +58,7 @@ export function CourseCard({ c, t, v }: { c: Course; t: Tree; v: View }) {
 /** عرض المجموعات: يوديه لصفحة إنشاء الرابط */
 export function GroupOffer({ c }: { c: Pick<Course, "slug" | "price" | "groupPrice" | "groupMin"> }) {
   if (!c.groupPrice || c.groupPrice >= c.price) return null;
-  return <div className="goffer sm"><Ic n="users" /><span><b>معك ربعك؟</b> {sar(c.groupPrice)} للشخص إذا كنتم {c.groupMin} أو أكثر</span><Link className="btn" href={`/group/new?c=${c.slug}`}>اشتراك مجموعة</Link></div>;
+  return <div className="goffer sm"><Ic n="users" /><span><b>معك زملاء؟</b> {sar(c.groupPrice)} للشخص إذا كنتم {c.groupMin} أو أكثر</span><Link className="btn" href={`/group/new?c=${c.slug}`}>اشتراك مجموعة</Link></div>;
 }
 
 /** دفع ضمن مجموعة وينتظر اكتمالها */

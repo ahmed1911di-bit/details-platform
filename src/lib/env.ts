@@ -5,6 +5,9 @@ export const appEnv = () => v("APP_ENV", process.env.NODE_ENV === "production" ?
 export const isProd = () => appEnv() === "production";
 export const siteUrl = () => v("SITE_URL", "http://localhost:3000").replace(/\/$/, "");
 
+/** أرقام التجربة 0500000XXX: ما توصلها رسائل، فرمزها يطلع على الشاشة. توقف تلقائيًا مع الرسائل الحقيقية أو في الإنتاج */
+export const isDemoPhone = (phone: string) => !isProd() && env.sms() === "console" && /^0500000\d{3}$/.test(phone);
+
 export function need(k: string): string {
   const x = v(k);
   if (!x) throw new Error(`متغير البيئة ${k} غير معرّف`);

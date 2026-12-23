@@ -4,6 +4,7 @@ import { db, otpCodes, passwords, rateLimits, users } from "@/db";
 import { ApiError, bad } from "@/lib/api";
 import { clientInfo, dropOtherSessions, endSession, knownDevice, deviceToEvict, revokeAllDevices, startSession } from "@/lib/auth";
 import { hmac, otpCode, safeEqual, sha, sign, verify } from "@/lib/crypto";
+import { isDemoPhone } from "@/lib/env";
 import { sendEmail, sendSms } from "@/lib/messaging";
 import { checkPassword, hashPassword, weakPassword } from "@/lib/password";
 import { hit, limit } from "@/lib/ratelimit";
@@ -46,6 +47,8 @@ async function sendCode(purpose: Purpose, via: Via, value: string, deliver = tru
   await db.update(otpCodes).set({ consumedAt: new Date() }).where(and(eq(otpCodes.target, value), isNull(otpCodes.consumedAt)));
   await db.insert(otpCodes).values({ target: value, codeHash: codeHash(purpose, value, code), expiresAt: new Date(Date.now() + OTP_MIN * 60e3) });
   if (!deliver) return;
+  // حسابات الإدارة ما يطلع رمزها على الشاشة أبدًا
+  if (via === "phone" && isDemoPhone(value) && ((await by(via, value))?.role ?? "student") === "student") return code;
   const msg = `${LABEL[purpose]}: ${code}\nصالح ${OTP_MIN} دقائق. لا تعطيه لأحد.`;
   try {
     await (via === "phone" ? sendSms(value, msg) : sendEmail(value, LABEL[purpose], msg));
@@ -104,8 +107,7 @@ async function canRegister(d: z.infer<typeof signup>) {
 export const registerSend = action("any", signup, async (d) => {
   await limit(`register-ip:${(await clientInfo()).ip}`, 40, 3600);
   await canRegister(d);
-  await sendCode("register", "phone", d.phone);
-  return { sent: true };
+  return { sent: true, demo: await sendCode("register", "phone", d.phone) };
 });
 export const register = action("any", signup.extend({ code: codeIn }), async ({ code, ...d }) => {
   await canRegister(d);
@@ -146,8 +148,8 @@ export const login = action("any", z.object({ id: identity, password: pass }), a
   if (await knownDevice(u.id)) return enter(u);
   const [[v, to], other] = channels(u);
   const [recent] = await db.select({ id: otpCodes.id }).from(otpCodes).where(and(eq(otpCodes.target, to), isNull(otpCodes.consumedAt), gt(otpCodes.createdAt, new Date(Date.now() - GAP * 1000))));
-  if (!recent || !(await lockLeft(`otp-gap:login:${to}`))) await sendCode("login", v, to);
-  return { code: { via: v, to: mask(v, to), other: other?.[0] ?? null, ticket: sign({ u: u.id, k: sha(hash).slice(0, 16) }, "login-code", 900) } };
+  const demo = !recent || !(await lockLeft(`otp-gap:login:${to}`)) ? await sendCode("login", v, to) : undefined;
+  return { demo, code: { via: v, to: mask(v, to), other: other?.[0] ?? null, ticket: sign({ u: u.id, k: sha(hash).slice(0, 16) }, "login-code", 900) } };
 });
 
 async function fromTicket(ticket: string, via: Via) {
@@ -160,8 +162,8 @@ async function fromTicket(ticket: string, via: Via) {
 const step2 = z.object({ ticket: z.string().max(500), via: z.enum(["phone", "email"]) });
 export const loginSend = action("any", step2, async ({ ticket, via }) => {
   const { to } = await fromTicket(ticket, via);
-  await sendCode("login", via, to);
-  return { to: mask(via, to) };
+  const demo = await sendCode("login", via, to);
+  return { to: mask(via, to), demo };
 });
 export const loginCode = action("any", step2.extend({ code: codeIn }), async ({ ticket, via, code }) => {
   const { u, to } = await fromTicket(ticket, via);
@@ -182,8 +184,7 @@ export const confirmDevice = action("any", z.object({ ticket: z.string() }), asy
 /* ---------- كلمة المرور ---------- */
 /** نسيت كلمة المرور، أو أول دخول لحساب ما عنده كلمة مرور */
 export const forgotSend = action("any", z.object({ id: identity }), async ({ id: { via, value } }) => {
-  await sendCode("reset", via, value, !!(await by(via, value)));
-  return { sent: true };
+  return { sent: true, demo: await sendCode("reset", via, value, !!(await by(via, value))) };
 });
 /** الخطوة 2: الرمز لوحده. إذا صح نعطي تذكرة لتعيين كلمة المرور */
 export const forgotCheck = action("any", z.object({ id: identity, code: codeIn }), async ({ id: { via, value }, code }) => {

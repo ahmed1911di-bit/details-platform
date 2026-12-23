@@ -1,7 +1,7 @@
 import { decodeHtml, embedHtml, isHtml, needsFrame } from "../src/lib/html";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gradeAnswer, isClose, normCode, normOutput, passed } from "../src/lib/grade";
+import { gradeAnswer, isClose, normCode, normOutput } from "../src/lib/grade";
 import { highlight } from "../src/lib/java";
 import { clock, count, parseClock, results, sar } from "../src/lib/fmt";
 import { readXlsx, writeCsv, writeXlsx } from "../src/lib/xlsx";
@@ -32,7 +32,6 @@ test("الإجابة القريبة فقط تروح للمراجعة", () => {
   assert.ok(!isClose(q, "compile error here"));
   assert.ok(!isClose({ ...base, type: "mcq" }, 2));
 });
-test("نسبة النجاح", () => { assert.ok(passed(3, 5, 60)); assert.ok(!passed(2, 5, 60)); assert.ok(!passed(0, 0, 60)); assert.ok(passed(2, 3, 66)); });
 test("تلوين Java آمن ويحافظ على النص", () => {
   const src = 'if (a < b && "<script>".length() > 0) { // تعليق <b>\n  return 0x1F; }';
   const h = highlight(src), text = h.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");

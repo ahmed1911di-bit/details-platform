@@ -219,6 +219,7 @@ export const examVideos = pgTable("exam_videos", {
 export const quizzes = pgTable("quizzes", {
   itemId: uuid("item_id").primaryKey().references(() => items.id, { onDelete: "cascade" }),
   minutes: integer("minutes").notNull().default(10),
+  /** غير مستخدم: ما عاد فيه نجاح ورسوب */
   passPercent: integer("pass_percent").notNull().default(60),
   /** true = سؤال سؤال، false = كل الأسئلة تحت بعض */
   oneByOne: boolean("one_by_one").notNull().default(false),
@@ -255,6 +256,7 @@ export const attempts = pgTable("attempts", {
   auto: boolean("auto").notNull().default(false),
   score: integer("score").notNull().default(0),
   total: integer("total").notNull().default(0),
+  /** غير مستخدم */
   passed: boolean("passed").notNull().default(false),
 }, (t) => [
   index("attempts_user_item").on(t.userId, t.itemId),

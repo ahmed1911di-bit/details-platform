@@ -17,7 +17,7 @@ export default async function My() {
   if (isStaff(user)) redirect("/admin");
   const [enr, all, done, term, every, waits] = await Promise.all([activeEnrollments(user.id), allCourses(), completed(user.id), currentTerm(), coursesWithHidden(), pendingGroups(user.id)]);
   const mine = await Promise.all(every.filter((c) => enr.some((e) => e.courseId === c.id)).map(async (c) => ({ c, e: enr.find((e) => e.courseId === c.id)!, t: await publicTree(c), exam: await nextExam(c.id) })));
-  const others = all.filter((c) => !mine.some((m) => m.c.id === c.id) && !waits.some((g) => g.courseId === c.id)), ids = mine.map((m) => m.c.id);
+  const others = mine.length ? [] : all.filter((c) => !mine.some((m) => m.c.id === c.id) && !waits.some((g) => g.courseId === c.id)), ids = mine.map((m) => m.c.id);
   const [[last], favs, ann, [mk], [nt]] = await Promise.all([
     db.select({ id: items.id, title: items.title, courseId: items.courseId, type: items.type, pos: progress.positionSec }).from(progress).innerJoin(items, eq(items.id, progress.itemId)).where(and(eq(progress.userId, user.id), eq(items.status, "published"), ids.length ? or(inArray(items.courseId, ids), eq(items.isFree, true)) : undefined)).orderBy(desc(progress.openedAt)).limit(1),
     db.select({ id: favorites.itemId }).from(favorites).where(eq(favorites.userId, user.id)).orderBy(desc(favorites.createdAt)),

@@ -85,7 +85,7 @@ export const opened = action("student", z.object({ itemId: id }), async ({ itemI
 
 export const done = action("student", z.object({ itemId: id, done: z.boolean() }), async ({ itemId, done }, user) => {
   const i = await openItem(user, itemId);
-  if (i.type === "quiz") throw bad("الاختبار يكتمل لما تنجح فيه");
+  if (i.type === "quiz") throw bad("الاختبار يكتمل لما تسلّم إجاباتك");
   if (i.type === "survey") throw bad("الاستبيان يكتمل لما ترسله");
   const completedAt = done ? new Date() : null;
   await db.insert(progress).values({ userId: user.id, itemId, completedAt }).onConflictDoUpdate({ target: [progress.userId, progress.itemId], set: { completedAt } });

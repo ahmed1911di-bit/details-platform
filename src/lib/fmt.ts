@@ -53,3 +53,5 @@ export const results = (n: number) => (n === 0 ? "ما فيه نتائج" : coun
 export const elements = (n: number) => (n === 0 ? "بدون عناصر" : n === 1 ? "عنصر واحد" : count(n, "عنصر", "عنصران", "عناصر", "عنصرًا"));
 export const days = (n: number) => (n === 1 ? "يوم واحد" : count(n, "يوم", "يومين", "أيام", "يومًا"));
 export const questionsN = (n: number) => (n === 1 ? "سؤال واحد" : count(n, "سؤال", "سؤالان", "أسئلة", "سؤالًا"));
+
+export const marks = (n: number) => count(n, "درجة واحدة", "درجتان", "درجات", "درجة");

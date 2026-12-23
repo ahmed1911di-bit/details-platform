@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, real, serial, text, timestamp, uniqueIndex, uuid,
+  bigserial, boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, real, serial, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import type { Badge } from "../lib/labels";
 
@@ -13,7 +13,7 @@ export const sectionKind = pgEnum("section_kind", ["start", "chapter", "tutorial
 export const itemType = pgEnum("item_type", ["video", "pdf", "text", "code", "quiz", "exam", "survey", "html"]);
 export const itemStatus = pgEnum("item_status", ["draft", "published", "scheduled", "soon"]);
 export const orderStatus = pgEnum("order_status", ["pending", "paid", "failed", "refunded"]);
-export const questionType = pgEnum("question_type", ["mcq", "output", "error", "complete"]);
+export const questionType = pgEnum("question_type", ["mcq", "output", "error", "complete", "code"]);
 
 /* ---------- المستخدمون والأجهزة ---------- */
 export const users = pgTable("users", {
@@ -237,12 +237,16 @@ export const questions = pgTable("questions", {
   accepted: jsonb("accepted").$type<string[]>().notNull().default([]),
   caseSensitive: boolean("case_sensitive").notNull().default(true),
   explanation: text("explanation").notNull().default(""),
+  points: integer("points").notNull().default(1),
+  /** سؤال الكود: الطالب يكتب، أو يرفع ملفات .java، أو الاثنين. المدرس يصححه بنفسه */
+  answerMode: text("answer_mode").$type<"text" | "file" | "both">().notNull().default("both"),
   lessonItemId: uuid("lesson_item_id").references(() => items.id, { onDelete: "set null" }),
   position: integer("position").notNull().default(0),
   deletedAt: at("deleted_at"),
 }, (t) => [index("questions_item").on(t.itemId, t.position)]);
 
-export type AnswerValue = number | string | { line: number; fix: string } | { blanks: string[] } | null;
+export type CodeAnswer = { src: string; files: { name: string; code: string }[] };
+export type AnswerValue = number | string | { line: number; fix: string } | { blanks: string[] } | CodeAnswer | null;
 
 export const attempts = pgTable("attempts", {
   id: id(),
@@ -256,6 +260,8 @@ export const attempts = pgTable("attempts", {
   auto: boolean("auto").notNull().default(false),
   score: integer("score").notNull().default(0),
   total: integer("total").notNull().default(0),
+  /** كم سؤال ينتظر تصحيح المدرس */
+  pending: integer("pending").notNull().default(0),
   /** غير مستخدم */
   passed: boolean("passed").notNull().default(false),
 }, (t) => [
@@ -268,6 +274,10 @@ export const answers = pgTable("answers", {
   questionId: uuid("question_id").notNull().references(() => questions.id, { onDelete: "cascade" }),
   value: jsonb("value").$type<AnswerValue>(),
   correct: boolean("correct").notNull(),
+  points: integer("points").notNull().default(0),
+  /** ينتظر تصحيح المدرس */
+  pending: boolean("pending").notNull().default(false),
+  feedback: text("feedback").notNull().default(""),
 }, (t) => [primaryKey({ columns: [t.attemptId, t.questionId] })]);
 
 export const pendingReviews = pgTable("pending_reviews", {
@@ -279,6 +289,7 @@ export const pendingReviews = pgTable("pending_reviews", {
   status: text("status").$type<"pending" | "accepted" | "rejected">().notNull().default("pending"),
   createdAt: created(),
   reviewedAt: at("reviewed_at"),
+  seenAt: at("seen_at"),
 }, (t) => [index("pending_status").on(t.status)]);
 
 export const mistakes = pgTable("mistakes", {
@@ -452,6 +463,7 @@ export const lessonQuestions = pgTable("lesson_questions", {
   body: text("body").notNull(),
   answer: text("answer").notNull().default(""),
   status: text("status").$type<"new" | "published" | "archived">().notNull().default("new"),
+  seenAt: at("seen_at"),
   createdAt: created(),
 }, (t) => [index("lesson_questions_item").on(t.itemId, t.status), index("lesson_questions_status").on(t.status, t.createdAt)]);
 
@@ -476,7 +488,7 @@ export const examDates = pgTable("exam_dates", {
 
 export const testimonials = pgTable("testimonials", {
   id: id(),
-  name: text("name").notNull(),
+  name: text("name").notNull().default(""),
   text: text("text").notNull(),
   createdAt: created(),
 });
@@ -513,3 +525,21 @@ export const settings = pgTable("settings", {
   key: text("key").primaryKey(),
   value: jsonb("value").notNull(),
 });
+
+/* ---------- التراجع: كل عملية في لوحة التحكم نحفظ معها الصفوف قبل التغيير وبعده (مشغّلات في 0008) ---------- */
+export const undoOps = pgTable("undo_ops", {
+  id: uuid("id").primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  createdAt: created(),
+  undoneAt: at("undone_at"),
+}, (t) => [index("undo_ops_user").on(t.userId, t.createdAt)]);
+export const undoRows = pgTable("undo_rows", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  op: uuid("op").notNull(),
+  tbl: text("tbl").notNull(),
+  kind: text("kind").notNull(),
+  old: jsonb("old"),
+  new: jsonb("new"),
+  createdAt: created(),
+}, (t) => [index("undo_rows_op").on(t.op)]);

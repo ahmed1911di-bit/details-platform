@@ -15,7 +15,7 @@ import { db, mediaAssets, users } from "@/db";
 import { bad } from "./api";
 import { sign, verify } from "./crypto";
 import { env, need } from "./env";
-import { stampPdf } from "./stamp";
+import { canStamp, stampPdf } from "./stamp";
 import { decodeHtml, embedHtml, HTML_SANDBOX, isHtml } from "./html";
 
 export type Asset = typeof mediaAssets.$inferSelect;
@@ -128,9 +128,10 @@ export async function finishUpload(a: Asset) {
     size = (await stat(file)).size;
   }
   if (a.kind !== "video") {
-    const ok = size <= maxOf(a.kind) && (a.kind === "pdf" ? head.subarray(0, 5).toString("latin1") === "%PDF-" : isHtml(decodeHtml(await readDoc(a))));
-    if (!ok) {
-      const error = a.kind === "pdf" ? "الملف مو PDF صحيح" : "الملف مو صفحة HTML صحيحة";
+    const right = size <= maxOf(a.kind) && (a.kind === "pdf" ? head.subarray(0, 5).toString("latin1") === "%PDF-" : isHtml(decodeHtml(await readDoc(a))));
+    const locked = right && a.kind === "pdf" && !(await canStamp(await readDoc(a)));
+    if (!right || locked) {
+      const error = locked ? "الملف مقفل بكلمة مرور، وما نقدر نكتب عليه اسم الطالب. احفظه بدون كلمة مرور وارفعه مرة ثانية." : a.kind === "pdf" ? "الملف مو PDF صحيح" : "الملف مو صفحة HTML صحيحة";
       await set({ status: "failed", error });
       if (a.provider === "s3") await s3().fetch(s3Url(a.ref), { method: "DELETE" }); else await rm(localPath(a), { force: true });
       throw bad(error);
@@ -199,7 +200,7 @@ export function playbackUrl(a: Asset) {
   return `/api/stream/${sign({ m: a.id }, "stream", PLAY_TTL)}/playlist.m3u8`;
 }
 export async function fileUrl(a: Asset, download: boolean, mark: string | null = null) {
-  if (a.kind === "html") return `/api/html/${sign({ m: a.id, d: download }, "html", FILE_TTL)}`;
+  if (a.kind === "html") return `/api/html/${sign({ m: a.id, d: download, ...(mark && { w: mark }) }, "html", FILE_TTL)}`;
   const cd = `${download ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(a.name)}`;
   if (a.provider === "s3" && !mark) return presign("GET", a.ref, FILE_TTL, { "response-content-disposition": cd, "response-content-type": "application/pdf" });
   return `/api/file/${sign({ m: a.id, d: download, ...(mark && { w: mark }) }, "file", FILE_TTL)}`;
@@ -224,22 +225,35 @@ export async function sendLocalFile(ticket: string) {
   const headers = { "content-type": "application/pdf", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-disposition": `${t.d ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(a.name)}` };
   if (t.w) {
     const buf = await readDoc(a).catch(() => null);
-    const [u] = await db.select({ name: users.name, phone: users.phone, email: users.email }).from(users).where(eq(users.id, t.w));
-    return buf ? new Response(await stampPdf(buf, u?.name ?? "", u?.phone ?? u?.email ?? "") as BodyInit, { headers }) : new Response("غير موجود", { status: 404 });
+    if (!buf) return new Response("غير موجود", { status: 404 });
+    const o = await owner(t.w), out = await stampPdf(buf, o.name, o.contact);
+    // ملف قديم ما ينفتح للكتابة: ينعرض في الصفحة، وما ينحفظ بدون اسم
+    if (!out && t.d) return new Response("تعذّر تجهيز نسختك من الملف. كلّم المدرّس.", { status: 409 });
+    return new Response((out ?? new Uint8Array(buf)) as BodyInit, { headers });
   }
   const file = dir("pdf", a.ref);
   const s = await stat(file).catch(() => null);
   if (!s) return new Response("غير موجود", { status: 404 });
   return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, { headers: { ...headers, "content-length": String(s.size) } });
 }
+async function owner(id: string) {
+  const [u] = id === "guest" ? [] : await db.select({ name: users.name, phone: users.phone, email: users.email }).from(users).where(eq(users.id, id));
+  return u ? { name: u.name ?? "", contact: u.phone ?? u.email ?? "" } : { name: "ديتيلز", contact: "" };
+}
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+/** نسخة HTML المحمّلة: نفس السطر أسفل الصفحة */
+async function markHtml(src: string, id: string) {
+  const o = await owner(id), tag = `<div dir="rtl" style="all:initial;display:block;direction:rtl;text-align:center;padding:12px;font:12px sans-serif;color:#73737f">${[o.name, o.contact].filter(Boolean).map((x) => `<bdi>${esc(x)}</bdi>`).join(" - ")}</div>`, at = src.toLowerCase().lastIndexOf("</body>");
+  return at < 0 ? src + tag : src.slice(0, at) + tag + src.slice(at);
+}
 /** يعرض ملف HTML معزولًا: يشتغل فيه الجافاسكربت، لكن ما يوصل لحساب الطالب ولا لبيانات الموقع */
 export async function sendHtml(ticket: string) {
-  const t = verify<{ m: string; d: boolean }>(ticket, "html");
+  const t = verify<{ m: string; d: boolean; w?: string }>(ticket, "html");
   const [a] = t ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, t.m)) : [];
   if (!t || !a || a.kind !== "html" || a.status !== "ready") return new Response("انتهت صلاحية الرابط", { status: 403 });
   const buf = await readDoc(a).catch(() => null);
   if (!buf) return new Response("غير موجود", { status: 404 });
-  return new Response(t.d ? new Uint8Array(buf) : embedHtml(decodeHtml(buf)), {
+  return new Response(t.d ? "\uFEFF" + await markHtml(decodeHtml(buf).replace(/^\uFEFF/, ""), t.w ?? "guest") : embedHtml(decodeHtml(buf)), {
     headers: {
       "content-type": t.d ? "application/octet-stream" : "text/html; charset=utf-8", "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer",
       "content-security-policy": `sandbox ${HTML_SANDBOX}; frame-ancestors 'self'`, "content-disposition": `${t.d ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(a.name)}`,

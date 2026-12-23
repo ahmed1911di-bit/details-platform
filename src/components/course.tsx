@@ -2,19 +2,22 @@ import Link from "next/link";
 import type { Course, Item, Section, Tree } from "@/lib/content";
 import { percent } from "@/lib/content";
 import { count, days, daysUntil, duration, elements, fdate, fdateS, sar } from "@/lib/fmt";
+import { shortTitle, splitTitle } from "@/lib/labels";
 import { BadgeChip, Bar, Bd, Ic, shortName, TYPE_LABEL, TypeIcon } from "./ui";
 
 export type View = { own: boolean; student: boolean; staff: boolean; done: Set<string> };
 export const canOpen = (i: Item, v: View) => (v.staff && v.own) || (i.live && (i.isFree || v.own));
 
-export function ItemRow({ i, v, cur }: { i: Item; v: View; cur?: boolean }) {
-  const open = canOpen(i, v), meta: string[] = [TYPE_LABEL[i.type]];
+/** full: برا صفحة المادة، نكتب التشابتر جنب العنوان */
+export function ItemRow({ i, v, cur, full }: { i: Item; v: View; cur?: boolean; full?: boolean }) {
+  const st = splitTitle(i.title);
+  const open = canOpen(i, v), meta: string[] = [...(full && st.chapter ? [st.chapter] : []), TYPE_LABEL[i.type]];
   if (i.durationSec) meta.push(duration(i.durationSec));
   if (i.type === "exam" && i.videoCount) meta.push(count(i.videoCount, "فيديو حل واحد", "فيديوهان للحل", "فيديوهات حل", "فيديو حل"));
   if (i.type === "code" && i.javaCount) meta.push(count(i.javaCount, "ملف واحد", "ملفان", "ملفات", "ملفًا"));
   if (i.minutes) meta.push(`تجريبي · ${i.minutes} دقيقة`);
   const inner = (
-    <><TypeIcon t={i.type} /><span className="ti"><b><Bd>{i.title}</Bd></b><span className="xs mut">{meta.map((m, k) => <span key={k}>{k > 0 && " · "}<bdi>{m}</bdi></span>)}</span>{i.note && <span className="inote"><Bd>{i.note}</Bd></span>}</span>
+    <><TypeIcon t={i.type} /><span className="ti"><b><Bd>{full ? st.title : shortTitle(i.title)}</Bd></b><span className="xs mut">{meta.map((m, k) => <span key={k}>{k > 0 && " · "}<bdi>{m}</bdi></span>)}</span>{i.note && <span className="inote"><Bd>{i.note}</Bd></span>}</span>
       <span className="st"><BadgeChip b={i.badge} />
         {cur && <span className="chip pri">أنت هنا</span>}
         {i.isFree && !i.soon && !v.own && <span className="chip ok">مجاني</span>}

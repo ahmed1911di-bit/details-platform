@@ -81,8 +81,8 @@ test("كلمة المرور: تشفير ومقارنة ورفض السهلة", a
 test("ختم PDF: اسم عربي أو إنجليزي أو فاضي، والملف يبقى سليم", async () => {
   const { PDFDocument } = await import("pdf-lib"), { stampPdf } = await import("../src/lib/stamp");
   const d = await PDFDocument.create(); d.addPage(); d.addPage(); const buf = Buffer.from(await d.save());
-  for (const n of ["سعد محمد 😀", "Saad Ali", ""]) { const out = await stampPdf(buf, n, "0537000000"); assert.ok(out.length > buf.length + 100, n); assert.equal((await PDFDocument.load(out)).getPageCount(), 2); }
-  assert.deepEqual(Buffer.from(await stampPdf(Buffer.from("x"), "a", "b")), Buffer.from("x"));
+  for (const n of ["سعد محمد 😀", "Saad Ali", ""]) { const out = await stampPdf(buf, n, "0537000000"); assert.ok(out!.length > buf.length + 100, n); assert.equal((await PDFDocument.load(out!)).getPageCount(), 2); }
+  assert.equal(await stampPdf(Buffer.from("x"), "a", "b"), null);
 });
 test("أكمل الكود: كل فراغ لازم يصح", async () => {
   const { gradeAnswer, gradeBlanks, isBlank } = await import("../src/lib/grade");
@@ -90,4 +90,19 @@ test("أكمل الكود: كل فراغ لازم يصح", async () => {
   assert.ok(gradeAnswer(q, { blanks: [" super ", "new Dog()"] })); assert.ok(gradeAnswer(q, { blanks: ["super", "new Dog(name)"] }));
   assert.deepEqual(gradeBlanks(q, { blanks: ["Super", "new Dog()"] }), [false, true]); assert.ok(!gradeAnswer(q, { blanks: ["super"] }));
   assert.ok(isBlank("complete", { blanks: ["super", ""] }) && isBlank("complete", { line: 1, fix: "x" }) && !isBlank("complete", { blanks: ["a", "b"] }));
+});
+
+test("الاسم ينكتب على الملف المقفل والصفحة الملفوفة", async () => {
+  const { stampPdf } = await import("../src/lib/stamp"), { PDFDocument, degrees } = await import("pdf-lib"), { execFileSync } = await import("node:child_process"), { writeFileSync, readFileSync } = await import("node:fs");
+  const d = await PDFDocument.create(); for (const r of [0, 90, 180, 270]) d.addPage([400, 600]).setRotation(degrees(r));
+  writeFileSync("/tmp/s1.pdf", await d.save()); execFileSync("qpdf", ["--encrypt", "", "owner", "256", "--modify=none", "--", "/tmp/s1.pdf", "/tmp/s2.pdf"]);
+  const out = await stampPdf(readFileSync("/tmp/s2.pdf"), "Saad Ali", "0537000000"); writeFileSync("/tmp/s3.pdf", out!);
+  assert.equal((await PDFDocument.load(out!)).getPageCount(), 4);
+  execFileSync("qpdf", ["--encrypt", "secret", "owner", "256", "--", "/tmp/s1.pdf", "/tmp/s4.pdf"]);
+  assert.equal(await stampPdf(readFileSync("/tmp/s4.pdf"), "a", "b"), null);
+});
+test("عنوان الدرس المختصر", async () => {
+  const { shortTitle, splitTitle } = await import("../src/lib/labels");
+  assert.equal(shortTitle("Chapter 3 ( Part 12 ) | UML Class Diagrams"), "12- UML Class Diagrams"); assert.equal(shortTitle("Chapter 10 | MCQs"), "MCQs"); assert.equal(shortTitle("04 - Overtime | الشرح"), "04 - Overtime | الشرح");
+  assert.deepEqual(splitTitle("Chapter 1 (Part 2) | Constructors"), { title: "Constructors", chapter: "Chapter 1" });
 });

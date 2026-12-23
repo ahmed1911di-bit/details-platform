@@ -48,6 +48,7 @@ export function useAct() {
       return r;
     } catch (e) {
       toast((e as Error).message, true);
+      window.dispatchEvent(new Event("act-fail"));
     } finally { setBusy(false); }
   }, [router]);
   return { busy, run };

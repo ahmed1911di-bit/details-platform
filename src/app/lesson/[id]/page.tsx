@@ -17,6 +17,7 @@ import { db, favorites, items, lessonQuestions, notes, progress, surveyQuestions
 import { currentUser } from "@/lib/auth";
 import { accessTo, courseById, getItem, lessonExtras, percent, publicTree, loadTree, viewer } from "@/lib/content";
 import { bytes, duration, fdate, sar } from "@/lib/fmt";
+import { shortTitle } from "@/lib/labels";
 import { can } from "@/lib/perms";
 import { getSettings } from "@/lib/settings";
 
@@ -56,15 +57,16 @@ export default async function Lesson({ params, searchParams }: P) {
     db.select({ id: lessonQuestions.id, sec: lessonQuestions.sec, body: lessonQuestions.body, answer: lessonQuestions.answer }).from(lessonQuestions).where(and(eq(lessonQuestions.itemId, id), eq(lessonQuestions.status, "published"))).orderBy(asc(lessonQuestions.sec), asc(lessonQuestions.createdAt)),
     getSettings(),
   ]);
+  const by = user ? [user.name, user.phone ?? user.email].filter(Boolean).join(" - ") : "ديتيلز";
   const hideIdx = jar.get("idx")?.value === "off";
   const done = !!prog[0]?.completedAt, from = Number(sp.t);
   const start = Number.isInteger(from) && from >= 0 && sp.t ? from : prog[0]?.positionSec ?? 0;
   const vid = x.vids.find((k) => k.id === sp.v) ?? x.vids[0];
-  const media = i.type === "video" ? (x.asset ? <Player key={i.id + start} source={{ itemId: id }} title={i.title} stamps={x.stamps} start={start} track={student ? id : undefined} duration={x.asset.durationSec} /> : <div className="card empty">ما انرفع الفيديو للحين.</div>)
+  const media = i.type === "video" ? (x.asset ? <Player key={i.id + start} source={{ itemId: id }} title={shortTitle(i.title)} stamps={x.stamps} start={start} track={student ? id : undefined} duration={x.asset.durationSec} /> : <div className="card empty">ما انرفع الفيديو للحين.</div>)
     : i.type === "exam" && vid ? <Player key={vid.id} source={{ itemId: id, mediaId: vid.mediaId }} title={`${i.title} — ${vid.title}`} duration={vid.durationSec} />
       : i.type === "pdf" ? (i.mediaId ? <PdfView itemId={id} mediaId={i.mediaId} title={i.title} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
         : i.type === "html" ? (i.mediaId ? <HtmlView key={i.mediaId} itemId={id} mediaId={i.mediaId} title={i.title} download={i.allowDownload} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
-        : i.type === "code" ? <CodeView files={x.code} download={i.allowDownload} />
+        : i.type === "code" ? <CodeView files={x.code} by={by} download={i.allowDownload} />
           : i.type === "text" ? <div className="card"><div className="prose"><Bd>{i.body}</Bd></div>{i.code && <CodeBlock code={i.code} />}</div>
             : i.type === "quiz" ? <QuizPanel id={id} user={user} r={sp.r} />
               : i.type === "survey" ? (sent[0] ? <div className="card" style={{ textAlign: "center", padding: 30 }}><Ic n="check" c="donec" /><h2>شكرًا لك!</h2><p className="mut">وصلتنا إجاباتك، وبتساعدنا نحسّن المادة.</p></div> : student && v.own ? <SurveyForm itemId={id} qs={survey} /> : <div className="card"><p className="mut">يظهر للمشتركين في المادة.</p><ol>{survey.map((q) => <li key={q.id}><Bd>{q.prompt}</Bd></li>)}</ol></div>) : null;
@@ -76,7 +78,7 @@ export default async function Lesson({ params, searchParams }: P) {
   );
   const head = (
     <div><div className="row"><span className="chip">{x.exam?.minutes ? "اختبار تجريبي" : TYPE_LABEL[i.type]}</span><BadgeChip b={i.badge} />{!!x.asset?.durationSec && <span className="chip"><Ic n="clock" /> {duration(x.asset.durationSec)}</span>}{(i.isFree || i.sectionKindIsStart) && !v.own && <span className="chip ok">مجاني</span>}{i.status === "draft" && <span className="chip warn">مسودة</span>}<span className="sp" /><IndexDrawer>{index}</IndexDrawer></div>
-      <h1 style={{ fontSize: "clamp(22px,3.4vw,30px)", margin: "10px 0 0" }}><Bd>{i.title}</Bd></h1>{i.note && <div className="alert info sm" style={{ marginTop: 10 }}><Ic n="note" /><span style={{ whiteSpace: "pre-wrap" }}><Bd>{i.note}</Bd></span></div>}</div>
+      <h1 style={{ fontSize: "clamp(22px,3.4vw,30px)", margin: "10px 0 0" }}><Bd>{shortTitle(i.title)}</Bd></h1>{i.note && <div className="alert info sm" style={{ marginTop: 10 }}><Ic n="note" /><span style={{ whiteSpace: "pre-wrap" }}><Bd>{i.note}</Bd></span></div>}</div>
   );
   const mock = i.type === "exam" ? x.exam?.minutes ?? null : null, isVid = i.type === "video" || (i.type === "exam" && !mock);
   const solution = <>{mock && media}{x.vids.length > 0 && <div><h3>فيديوهات الحل</h3><div className="stamps">{x.vids.map((k) => <Link key={k.id} scroll={false} className={`btn ${k.id === vid?.id ? "soft" : ""}`} href={`/lesson/${id}?v=${k.id}`}><Bd>{k.title}</Bd>{k.durationSec > 0 && ` · ${duration(k.durationSec)}`}</Link>)}</div></div>}{x.exam?.answersMediaId && <FileButton itemId={id} mediaId={x.exam.answersMediaId} label="نموذج الإجابة" sub="PDF" open />}</>;
@@ -93,7 +95,7 @@ export default async function Lesson({ params, searchParams }: P) {
         {i.type === "exam" && x.exam && !x.vids.length && !x.exam.questionsMediaId && !x.exam.answersMediaId && <div className="card empty">ما انرفعت ملفات الاختبار للحين.</div>}
         {i.type === "exam" && x.exam && (mock ? <MockExam id={id} minutes={mock}>{solution}</MockExam> : solution)}
         {x.stamps.length > 0 && <div><h3>الفواصل الزمنية</h3><Stamps list={x.stamps} files={x.code.map((f) => f.exercise)} /></div>}
-        {i.type === "video" && x.code.length > 0 && <div><h3><Ic n="code" /> ملفات الحل</h3><CodeView files={x.code} download={(await getItem(i.solutionItemId!))?.allowDownload ?? false} /></div>}
+        {i.type === "video" && x.code.length > 0 && <div><h3><Ic n="code" /> ملفات الحل</h3><CodeView files={x.code} by={by} download={(await getItem(i.solutionItemId!))?.allowDownload ?? false} /></div>}
         {i.type === "video" && (i.body || i.code) && <div className="card">{i.body && <div className="prose"><Bd>{i.body}</Bd></div>}{i.code && <CodeBlock code={i.code} />}</div>}
         <LessonFaq list={faqs} />
         {student && i.type !== "survey" && <AskBox key={`a${id}`} itemId={id} course={c.name} section={sec.title} lesson={i.title} video={i.type === "video"} whatsapp={site.askWhatsapp || site.whatsapp} />}

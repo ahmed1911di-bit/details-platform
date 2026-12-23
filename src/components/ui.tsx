@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { BADGES, type Badge } from "@/lib/labels";
+import { BADGES, type Badge, splitTitle } from "@/lib/labels";
 import { ICONS, type IconName } from "./icons";
 import { LOGO } from "./logo-svg";
 
@@ -37,3 +37,6 @@ export const shortName = (n: string) => n.replace(/^Java\s+(\d).*/, "J$1").slice
 export const Sections = ({ children }: { children: string }) => (
   <div className="doc">{children.split(/\n(?=## )/).map((b, i) => { const m = /^## ([^\n]*)\n?([\s\S]*)$/.exec(b); return <section key={i}>{m && <h2><Bd>{m[1]}</Bd></h2>}<p><Bd>{(m ? m[2] : b).trim()}</Bd></p></section>; })}</div>
 );
+
+/** عنوان درس برا مكانه (خطة، إكمال من حيث وقفت): العنوان ثم التشابتر بخط أخف */
+export const LessonName = ({ children }: { children: string }) => { const t = splitTitle(children); return <><Bd>{t.title}</Bd>{t.chapter && <small className="mut inch"><bdi>{t.chapter}</bdi></small>}</>; };

@@ -7,10 +7,19 @@ export type Badge = keyof typeof BADGES;
 export const BADGE_KEYS = Object.keys(BADGES) as [Badge, ...Badge[]];
 export const EXAM_KINDS = ["Quiz", "Lab Exam 1", "Midterm", "Lab Exam 2", "Makeup Lab", "Final"] as const;
 export const EXAM_FOLDERS = ["التجميعات", "اختبارات سابقة", "اختبارات تجريبية"];
-export const QTYPE = { mcq: "اختيار من متعدد", output: "توقّع المخرج", error: "صحّح الخطأ", complete: "أكمل الكود" } as const;
+export const QTYPE = { mcq: "اختيار من متعدد", output: "توقّع المخرج", error: "صحّح الخطأ", complete: "أكمل الكود", code: "اكتب الكود" } as const;
 /** مكان الفراغ داخل كود سؤال «أكمل الكود» */
 export const BLANK = "____";
 export const blanksOf = (code: string) => code.split(BLANK).length - 1;
 
 /** لون الدرجة. ألوان بس، بدون ناجح أو راسب */
 export const gradeTone = (score: number, total: number) => { const p = total ? (score / total) * 100 : 0; return p >= 90 ? "g1" : p >= 75 ? "g2" : p >= 60 ? "g3" : "g4"; };
+
+export const ANSWER_MODE = { both: "يكتب الكود أو يرفع ملف", text: "يكتب الكود فقط", file: "يرفع ملف فقط" } as const;
+/** «Chapter 3 ( Part 2 ) | Loops» تطلع داخل التشابتر «2- Loops». العنوان المحفوظ ما يتغير */
+const CH = /^\s*(chapter\s*\d+)\s*(?:\(\s*part\s*(\d+)\s*\)\s*)?\|\s*(\S.*)$/i;
+export const shortTitle = (t: string) => { const m = CH.exec(t); return !m ? t : m[2] ? `${m[2]}- ${m[3]}` : m[3]; };
+/** برا التشابتر: العنوان بدون رقم الجزء، والتشابتر لحاله */
+export const splitTitle = (t: string) => { const m = CH.exec(t); return m ? { title: m[3], chapter: m[1] } : { title: t, chapter: "" }; };
+
+export const HERO = { title: "جافا أسهل مما تتوقع", text: "شرح كل تشابتر بالفيديو، ومعه اللابات محلولة والاختبارات السابقة. كل اللي تحتاجه للكويز والميد والفاينل في مكان واحد." };

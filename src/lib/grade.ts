@@ -1,7 +1,7 @@
 import type { AnswerValue } from "@/db/schema";
 
 export type GradeQ = {
-  type: "mcq" | "output" | "error" | "complete";
+  type: "mcq" | "output" | "error" | "complete" | "code";
   correctIndex: number; errorLine: number; accepted: string[]; caseSensitive: boolean;
 };
 
@@ -30,6 +30,7 @@ export const isBlank = (type: GradeQ["type"], a: AnswerValue | undefined) => {
   if (a === null || a === undefined) return true;
   if (type === "mcq") return typeof a !== "number";
   if (type === "output") return !String(a).trim();
+  if (type === "code") return typeof a !== "object" || !("src" in a) || (!a.src.trim() && !a.files.length);
   if (type === "complete") return typeof a !== "object" || !("blanks" in a) || !a.blanks.length || a.blanks.some((x) => !x?.trim());
   return typeof a !== "object" || !("line" in a) || (!a.line && !a.fix?.trim());
 };
@@ -41,7 +42,7 @@ export function gradeBlanks(q: GradeQ, a: AnswerValue | undefined): boolean[] {
 }
 
 export function gradeAnswer(q: GradeQ, a: AnswerValue | undefined): boolean {
-  if (isBlank(q.type, a)) return false;
+  if (q.type === "code" || isBlank(q.type, a)) return false; // الكود يصححه المدرس
   if (q.type === "mcq") return a === q.correctIndex;
   if (q.type === "output") return typeof a === "string" && q.accepted.some((x) => normOutput(x, q.caseSensitive) === normOutput(a, q.caseSensitive));
   if (q.type === "complete") return gradeBlanks(q, a).every(Boolean);
@@ -61,7 +62,7 @@ function distance(a: string, b: string) {
 
 /** الإجابة الغلط «القريبة» من المقبولة تروح للمدرّس يراجعها */
 export function isClose(q: GradeQ, a: AnswerValue | undefined): boolean {
-  if (q.type === "mcq" || q.type === "complete" || isBlank(q.type, a)) return false;
+  if (q.type === "mcq" || q.type === "complete" || q.type === "code" || isBlank(q.type, a)) return false;
   let mine: string;
   if (q.type === "error") {
     if (typeof a !== "object" || a === null || !("line" in a) || Number(a.line) !== q.errorLine) return false;

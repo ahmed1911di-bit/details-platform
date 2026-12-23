@@ -10,9 +10,10 @@ import { revokeAllDevices } from "@/lib/auth";
 import { fdate, today } from "@/lib/fmt";
 import { audience, notify } from "@/lib/messaging";
 import { refundOrder } from "@/lib/pay";
-import { ASSIGNABLE, type Perm } from "@/lib/perms";
-import { quizTitle, regrade } from "@/lib/quiz";
+import { ASSIGNABLE, can, type Perm } from "@/lib/perms";
+import { gradeCode, quizTitle, regrade } from "@/lib/quiz";
 import { saveSetting } from "@/lib/settings";
+import { undoLast } from "@/lib/undo";
 import { email, phone } from "./auth";
 import { action } from "./define";
 
@@ -141,6 +142,25 @@ export const answerCase = action(p("answers"), z.object({ questionId: id, caseSe
   await audit(user, caseSensitive ? "فعّل حساسية الأحرف لسؤال" : "ألغى حساسية الأحرف لسؤال");
   return { fixed: (await regrade(questionId)).length };
 });
+
+/** تصحيح سؤال «اكتب الكود» */
+export const codeGrade = action(p("answers"), z.object({ id, points: z.number().int("الدرجة رقم صحيح").min(0).max(100), feedback: z.string().trim().max(5000).default("") }), async ({ id, points, feedback }, user) => {
+  const r = await gradeCode(id, points, feedback);
+  if (!r) throw missing("انتهى تصحيح هذه الإجابة من قبل");
+  const t = await quizTitle(r.q.itemId);
+  await audit(user, "صحّح سؤال كود", `${t} — ${r.got} من ${r.q.points}`);
+  await notify([r.a.userId], "reply", `صحّح المدرّس كودك في «${t}»: ${r.got} من ${r.q.points}`, `/lesson/${r.q.itemId}?r=${r.a.id}`);
+  return ok;
+});
+/** فتح الصفحة يكفي عشان يروح العدد. السؤال نفسه يبقى في قائمته لين تخلصه */
+export const seen = action(p("home"), z.object({ what: z.enum(["questions", "answers"]) }), async ({ what }, user) => {
+  if (!can(user, what)) return ok;
+  if (what === "questions") await db.update(lessonQuestions).set({ seenAt: new Date() }).where(isNull(lessonQuestions.seenAt));
+  else await db.update(pendingReviews).set({ seenAt: new Date() }).where(isNull(pendingReviews.seenAt));
+  return ok;
+});
+/** زر التراجع: يرجّع آخر عملية سواها نفس الشخص */
+export const undo = action(p("home"), z.object({ id }), ({ id }, user) => undoLast(user, id));
 
 /* ---------- الاستبيانات ---------- */
 export const surveyAdd = action(p("surveys"), z.object({ courseId: id, type: z.enum(["rating", "choice", "text"]), prompt: line("اكتب السؤال", 500), options: z.array(line("خيار فاضي")).max(12).default([]) }), async (v, user) => {
@@ -293,7 +313,7 @@ const http = z.union([z.literal(""), z.url("اكتب رابطًا كاملًا �
 const cfg = p("settings");
 const checkVideo = async (m: string | null) => { if (m && one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, m))).kind !== "video") throw bad("اختر ملف فيديو"); };
 export const siteSave = action(cfg, z.object({
-  teacher: opt(80), bio: opt(5000), aboutShort: opt(500), introMediaId: id.nullable(),
+  heroTitle: opt(80).default(""), heroText: opt(300).default(""), teacher: opt(80), bio: opt(5000), aboutShort: opt(500), introMediaId: id.nullable(),
   whatsapp: z.union([z.literal(""), phone]), askWhatsapp: z.union([z.literal(""), phone]).default(""), email: z.union([z.literal(""), email]), telegram: http, x: http,
 }), async (v, user) => {
   await checkVideo(v.introMediaId);
@@ -311,5 +331,5 @@ export const courseSave = action(cfg, z.object({ id, description: opt(600), pric
 });
 export const faqSave = action(cfg, z.object({ faq: z.array(z.object({ q: line("اكتب السؤال", 300), a: line("اكتب الجواب", 2000) })).max(30) }), async ({ faq }, user) => { await saveSetting("faq", faq); await audit(user, "عدّل الأسئلة الشائعة"); return ok; });
 export const legalSave = action(cfg, z.object({ terms: opt(30_000), privacy: opt(30_000), refund: opt(30_000), approved: z.boolean() }), async (v, user) => { await saveSetting("legal", v); await audit(user, v.approved ? "اعتمد النصوص القانونية" : "عدّل النصوص القانونية"); return ok; });
-export const testimonialAdd = action(cfg, z.object({ name: line("اكتب الاسم", 80), text: line("اكتب الرأي", 600) }), async (v, user) => { await db.insert(testimonials).values(v); await audit(user, "أضاف رأي طالب", v.name); return ok; });
-export const testimonialDelete = action(cfg, z.object({ id }), async ({ id }, user) => { const t = one(await db.delete(testimonials).where(eq(testimonials.id, id)).returning()); await audit(user, "حذف رأي طالب", t.name); return ok; });
+export const testimonialAdd = action(cfg, z.object({ text: line("اكتب الرأي", 600) }), async (v, user) => { await db.insert(testimonials).values(v); await audit(user, "أضاف رأي طالب", v.text.slice(0, 60)); return ok; });
+export const testimonialDelete = action(cfg, z.object({ id }), async ({ id }, user) => { const t = one(await db.delete(testimonials).where(eq(testimonials.id, id)).returning()); await audit(user, "حذف رأي طالب", t.text.slice(0, 60)); return ok; });

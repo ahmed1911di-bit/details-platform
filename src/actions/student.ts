@@ -13,7 +13,7 @@ import { clock, today } from "@/lib/fmt";
 import { gradeAnswer, isBlank, isClose } from "@/lib/grade";
 import { fileUrl, playbackUrl } from "@/lib/media";
 import { createCheckout, discountOf, findCoupon, reconcile, settle } from "@/lib/pay";
-import { addMistake, finishAttempt, liveQuestions, openAttempt } from "@/lib/quiz";
+import { addMistake, finishAttempt, liveQuestions, totalOf, openAttempt } from "@/lib/quiz";
 import { limit } from "@/lib/ratelimit";
 import { action } from "./define";
 
@@ -61,8 +61,8 @@ export const file = action("any", z.object({ itemId: id, mediaId: id, download: 
   const [a] = ok ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, mediaId)) : [];
   if (!a || a.kind === "video" || a.status !== "ready") throw missing("الملف غير متاح");
   if (download && a.kind === "html" && !i.allowDownload) throw new ApiError(403, "تحميل هذا الملف غير متاح");
-  // نسخة المشترك عليها اسمه وجواله في سطر صغير تحت. الملف المجاني يبقى نظيف
-  const mark = a.kind === "pdf" && user?.role === "student" && !i.isFree && !i.sectionKindIsStart ? user.id : null;
+  // كل نسخة عليها سطر صغير: اسم صاحبها وجواله، بدون أي استثناء. والزائر بدون حساب ينكتب بداله اسم المنصة
+  const mark = a.kind === "pdf" || download ? user?.id ?? "guest" : null;
   return { url: await fileUrl(a, download, mark), marked: !!mark };
 });
 
@@ -134,7 +134,7 @@ export const noteDelete = action("student", z.object({ id }), async ({ id }, use
 });
 
 /* ---------- الاختبار القصير ---------- */
-const answer = z.union([z.number().int().min(0).max(20), z.string().max(5000), z.object({ line: z.number().int().min(0).max(9999), fix: z.string().max(1000) }), z.object({ blanks: z.array(z.string().max(300)).max(20) }), z.null()]);
+const answer = z.union([z.number().int().min(0).max(20), z.string().max(5000), z.object({ line: z.number().int().min(0).max(9999), fix: z.string().max(1000) }), z.object({ blanks: z.array(z.string().max(300)).max(20) }), z.object({ src: z.string().max(40_000), files: z.array(z.object({ name: z.string().max(120), code: z.string().max(60_000) })).max(6) }), z.null()]);
 
 export const quizStart = action("student", z.object({ itemId: id }), async ({ itemId }, user) => {
   const i = await openItem(user, itemId);
@@ -143,7 +143,7 @@ export const quizStart = action("student", z.object({ itemId: id }), async ({ it
   const [qz] = await db.select().from(quizzes).where(eq(quizzes.itemId, itemId));
   const qs = await liveQuestions(itemId);
   if (!qz || !qs.length) throw bad("الاختبار ما فيه أسئلة للحين");
-  await db.insert(attempts).values({ userId: user.id, itemId, questionIds: qs.map((q) => q.id), total: qs.length, endsAt: new Date(Date.now() + qz.minutes * 60e3) }).onConflictDoNothing();
+  await db.insert(attempts).values({ userId: user.id, itemId, questionIds: qs.map((q) => q.id), total: totalOf(qs), endsAt: new Date(Date.now() + qz.minutes * 60e3) }).onConflictDoNothing();
   return { ok: true };
 });
 const myAttempt = async (user: User, attemptId: string) => {
@@ -179,7 +179,7 @@ export const quizSubmit = action("student", z.object({ attemptId: id, answers: z
 export const mistakeCheck = action("student", z.object({ questionId: id, value: answer }), async ({ questionId, value }, user) => {
   const [m] = await db.select().from(mistakes).where(and(eq(mistakes.userId, user.id), eq(mistakes.questionId, questionId), isNull(mistakes.resolvedAt)));
   const [q] = await db.select().from(questions).where(eq(questions.id, questionId));
-  if (!m || !q) throw missing();
+  if (!m || !q || q.type === "code") throw missing();
   if (isBlank(q.type, value)) throw bad("اكتب إجابتك أولًا");
   if (gradeAnswer(q, value)) {
     await db.update(mistakes).set({ resolvedAt: new Date() }).where(and(eq(mistakes.userId, user.id), eq(mistakes.questionId, questionId)));

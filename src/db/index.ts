@@ -1,4 +1,5 @@
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { AsyncLocalStorage } from "node:async_hooks";
 import postgres from "postgres";
 import * as schema from "./schema";
 
@@ -12,9 +13,14 @@ function connect() {
   return drizzle(g.__details_sql, { schema });
 }
 
+/** عملية وحدة قابلة للتراجع: كل استدعاءات db داخلها تمشي في نفس المعاملة */
+const scope = new AsyncLocalStorage<{ tx: Tx; label: string }>();
+export const inOneTx = <T>(run: (box: { label: string }) => Promise<T>) => (g.__details_db ??= connect()).transaction((tx) => { const box = { tx, label: "" }; return scope.run(box, () => run(box)); });
+export const nameOp = (label: string) => { const s = scope.getStore(); if (s) s.label = label; };
+
 export const db = new Proxy({} as PostgresJsDatabase<typeof schema>, {
   get(_, k) {
-    const real = (g.__details_db ??= connect());
+    const real = (scope.getStore()?.tx ?? (g.__details_db ??= connect())) as PostgresJsDatabase<typeof schema>;
     const v = Reflect.get(real, k, real);
     return typeof v === "function" ? v.bind(real) : v;
   },

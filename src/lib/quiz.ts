@@ -5,6 +5,8 @@ import { gradeAnswer, isBlank, isClose } from "./grade";
 export type Question = typeof questions.$inferSelect;
 export const liveQuestions = (itemId: string) => db.select().from(questions).where(and(eq(questions.itemId, itemId), isNull(questions.deletedAt))).orderBy(asc(questions.position));
 
+export const totalOf = (qs: Pick<Question, "points">[]) => qs.reduce((n, q) => n + q.points, 0);
+
 export async function openAttempt(userId: string, itemId: string) {
   const [a] = await db.select().from(attempts).where(and(eq(attempts.userId, userId), eq(attempts.itemId, itemId), isNull(attempts.submittedAt)));
   if (a && a.endsAt.getTime() <= Date.now()) { await finishAttempt(a.id, true); return null; }
@@ -21,22 +23,29 @@ export async function finishAttempt(attemptId: string, auto: boolean) {
     const [a] = await tx.update(attempts).set({ submittedAt: sql`least(now(), ${attempts.endsAt})`, auto }).where(and(eq(attempts.id, attemptId), isNull(attempts.submittedAt))).returning();
     if (!a) return null;
     const qs = a.questionIds.length ? await tx.select().from(questions).where(inArray(questions.id, a.questionIds)) : [];
-    let score = 0;
+    let score = 0, pending = 0;
     for (const q of qs) {
       const value = (a.draft[q.id] ?? null) as AnswerValue;
       const ok = gradeAnswer(q, value);
-      if (ok) score++;
-      await tx.insert(answers).values({ attemptId: a.id, questionId: q.id, value, correct: ok });
+      if (q.type === "code") {
+        // المدرس يصححه بنفسه، وما يدخل في «أخطائي»
+        const wait = !isBlank(q.type, value);
+        await tx.insert(answers).values({ attemptId: a.id, questionId: q.id, value, correct: false, pending: wait });
+        if (wait) { pending++; await tx.insert(pendingReviews).values({ questionId: q.id, userId: a.userId, attemptId: a.id, value }); }
+        continue;
+      }
+      if (ok) score += q.points;
+      await tx.insert(answers).values({ attemptId: a.id, questionId: q.id, value, correct: ok, points: ok ? q.points : 0 });
       if (ok) await tx.update(mistakes).set({ resolvedAt: new Date() }).where(and(eq(mistakes.userId, a.userId), eq(mistakes.questionId, q.id), isNull(mistakes.resolvedAt)));
       else {
         await addMistake(tx, a.userId, q.id);
         if (isClose(q, value)) await tx.insert(pendingReviews).values({ questionId: q.id, userId: a.userId, attemptId: a.id, value });
       }
     }
-    await tx.update(attempts).set({ score, total: qs.length }).where(eq(attempts.id, a.id));
+    await tx.update(attempts).set({ score, total: totalOf(qs), pending }).where(eq(attempts.id, a.id));
     // يكتمل بالحل مهما كانت الدرجة، إلا إذا تسلّم فاضي
     if (qs.some((q) => !isBlank(q.type, a.draft[q.id]))) await complete(tx, a.userId, a.itemId);
-    return { ...a, score, total: qs.length };
+    return { ...a, score, total: totalOf(qs), pending };
   });
 }
 export const addMistake = (tx: Tx, userId: string, questionId: string) =>
@@ -57,11 +66,24 @@ export async function regrade(questionId: string) {
       await tx.update(mistakes).set({ resolvedAt: new Date() }).where(and(eq(mistakes.userId, p.userId), eq(mistakes.questionId, questionId)));
       fixed.push({ userId: p.userId, itemId: q.itemId });
       if (!p.attemptId) continue;
-      const [was] = await tx.update(answers).set({ correct: true }).where(and(eq(answers.attemptId, p.attemptId), eq(answers.questionId, questionId), eq(answers.correct, false))).returning();
+      const [was] = await tx.update(answers).set({ correct: true, points: q.points }).where(and(eq(answers.attemptId, p.attemptId), eq(answers.questionId, questionId), eq(answers.correct, false))).returning();
       if (!was) continue;
-      await tx.update(attempts).set({ score: sql`${attempts.score} + 1` }).where(eq(attempts.id, p.attemptId));
+      await tx.update(attempts).set({ score: sql`${attempts.score} + ${q.points}` }).where(eq(attempts.id, p.attemptId));
     }
     return fixed;
+  });
+}
+/** تصحيح سؤال كود: الدرجة والملاحظة من المدرس */
+export async function gradeCode(reviewId: string, points: number, feedback: string) {
+  return db.transaction(async (tx) => {
+    const [p] = await tx.select().from(pendingReviews).where(and(eq(pendingReviews.id, reviewId), eq(pendingReviews.status, "pending"))).for("update");
+    const [q] = p ? await tx.select().from(questions).where(eq(questions.id, p.questionId)) : [];
+    if (!p?.attemptId || q?.type !== "code") return null;
+    const got = Math.min(points, q.points), full = got === q.points;
+    await tx.update(pendingReviews).set({ status: full ? "accepted" : "rejected", reviewedAt: new Date() }).where(eq(pendingReviews.id, p.id));
+    await tx.update(answers).set({ points: got, correct: full, pending: false, feedback }).where(and(eq(answers.attemptId, p.attemptId), eq(answers.questionId, q.id)));
+    const [a] = await tx.update(attempts).set({ score: sql`${attempts.score} + ${got}`, pending: sql`greatest(0, ${attempts.pending} - 1)` }).where(eq(attempts.id, p.attemptId)).returning();
+    return { a, q, got };
   });
 }
 export async function closeOverdue() {

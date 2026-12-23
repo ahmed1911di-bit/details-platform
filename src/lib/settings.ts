@@ -2,6 +2,7 @@ import { cache } from "react";
 import { db, settings } from "@/db";
 
 export type Site = {
+  /** كلام أول الصفحة الرئيسية. فاضي = النص الأساسي */ heroTitle: string; heroText: string;
   teacher: string; bio: string; aboutShort: string; introMediaId: string | null;
   whatsapp: string; /** رقم أسئلة الدروس: يوصل للطالب اللي الدرس مفتوح له فقط */ askWhatsapp: string; email: string; telegram: string; x: string;
 };
@@ -10,7 +11,7 @@ export type Faq = { q: string; a: string }[];
 export type SettingsMap = { site: Site; legal: Legal; faq: Faq; folderTemplate: string[] };
 
 export const DEFAULTS: SettingsMap = {
-  site: { teacher: "", bio: "", aboutShort: "", introMediaId: null, whatsapp: "", askWhatsapp: "", email: "", telegram: "", x: "" },
+  site: { heroTitle: "", heroText: "", teacher: "", bio: "", aboutShort: "", introMediaId: null, whatsapp: "", askWhatsapp: "", email: "", telegram: "", x: "" },
   legal: { terms: "", privacy: "", refund: "", approved: false },
   faq: [],
   folderTemplate: ["شرح التشابتر", "اللابات", "التتوريال"],

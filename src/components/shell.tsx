@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ago } from "@/lib/fmt";
-import { call, toast } from "./client";
+import { call } from "./client";
 import type { IconName } from "./icons";
 import { Bd, Ic, Logo } from "./ui";
 
@@ -19,13 +19,11 @@ export function NotifRow({ n, onOpen }: { n: Notif; onOpen?: () => void }) {
     </Link>
   );
 }
-export function ReadAll() {
-  const r = useRouter();
-  return <button className="btn s" onClick={async () => { await call("notifsRead"); toast("تم تعليم الكل كمقروء"); r.refresh(); }}>تعليم الكل كمقروء</button>;
-}
 
 export function Header({ me, unread, notifs, courses }: { me: Me; unread: number; notifs: Notif[]; courses: { slug: string; name: string }[] }) {
-  const path = usePathname(), [open, setOpen] = useState(false), [bell, setBell] = useState(false), [acc, setAcc] = useState(false), [off, setOff] = useState(false);
+  const path = usePathname(), [open, setOpen] = useState(false), [bell, setBell] = useState(false), [acc, setAcc] = useState(false), [off, setOff] = useState(false), [seen, setSeen] = useState(false);
+  useEffect(() => setSeen(false), [unread]);
+  const openBell = () => { setBell(!bell); setAcc(false); if (!bell && unread && !seen) { setSeen(true); void call("notifsRead").catch(() => setSeen(false)); } }, fresh = seen ? 0 : unread;
   const first = courses[1]?.slug ?? courses[0]?.slug ?? "java-1";
   useEffect(() => { setOpen(false); setBell(false); setAcc(false); }, [path]);
   useEffect(() => {
@@ -61,7 +59,7 @@ export function Header({ me, unread, notifs, courses }: { me: Me; unread: number
         <Link href="/" className="logo" aria-label="ديتيلز — الرئيسية"><Logo /></Link>
         <nav className="nav" aria-label="القائمة الرئيسية">{nav.map(([h, l, m]) => <Link key={m} href={h} className={on(m) ? "on" : ""} aria-current={on(m) ? "page" : undefined}>{l}</Link>)}</nav>
         <div className="hact">
-          {me && <button className="btn icon bell" onClick={() => { setBell(!bell); setAcc(false); }} aria-label={`الإشعارات${unread ? `، ${unread} جديدة` : ""}`} aria-expanded={bell}><Ic n="bell" />{unread > 0 && <em>{unread > 99 ? "99+" : unread}</em>}</button>}
+          {me && <button className="btn icon bell" onClick={openBell} aria-label={`الإشعارات${fresh ? `، ${fresh} جديدة` : ""}`} aria-expanded={bell}><Ic n="bell" />{fresh > 0 && <em>{fresh > 99 ? "99+" : fresh}</em>}</button>}
           <button className="btn icon" onClick={theme} aria-label="تبديل الوضع الفاتح والداكن"><Ic n="moon" /></button>
           {!me ? <Link className="btn pri" href="/login">دخول</Link> : <><Link className="btn hide-m" href={staff ? "/admin" : "/my"}><Ic n="layers" /> {staff ? "لوحة التحكم" : "لوحتي"}</Link>
             <button className="btn soft bell" onClick={() => { setAcc(!acc); setBell(false); }} aria-label="حسابي" aria-expanded={acc}><Ic n="user" /><span className="hide-m">حسابي</span></button></>}
@@ -71,7 +69,7 @@ export function Header({ me, unread, notifs, courses }: { me: Me; unread: number
           <div className="it" style={{ cursor: "default", alignItems: "center" }}><span className="ava">{(me.name || "؟").slice(0, 1)}</span><span className="ti"><b style={{ display: "block" }}><Bd>{me.name || "بدون اسم"}</Bd></b><bdi className="sm mut" dir="ltr">{me.contact}</bdi></span></div>
           {([["/account", "user", "بيانات حسابي"], staff ? ["/admin", "layers", "لوحة التحكم"] : ["/my", "layers", "لوحتي وموادي"]] as [string, IconName, string][]).map(([h, i, l]) => <Link className="it" key={h} href={h} onClick={() => setAcc(false)} style={{ alignItems: "center" }}><Ic n={i} />{l}</Link>)}
           <button className="it" style={{ alignItems: "center", color: "var(--bad)" }} onClick={async () => { await call("logout"); window.location.replace("/"); }}><Ic n="logout" />تسجيل خروج</button></div>}
-        {bell && <div className="pop"><div className="row" style={{ padding: "8px 14px", borderBottom: "1px solid var(--line)" }}><b>الإشعارات</b><span className="sp" /><ReadAll /></div>
+        {bell && <div className="pop"><div className="row" style={{ padding: "8px 14px", borderBottom: "1px solid var(--line)" }}><b>الإشعارات</b></div>
           {notifs.map((n) => <NotifRow key={n.id} n={n} onOpen={() => setBell(false)} />)}
           {!notifs.length && <div className="empty">ما عندك إشعارات للحين</div>}
           <Link className="btn" href="/notifications" style={{ margin: 10, display: "flex" }}>كل الإشعارات</Link></div>}

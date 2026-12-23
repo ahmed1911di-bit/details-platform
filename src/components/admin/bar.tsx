@@ -1,0 +1,59 @@
+"use client";
+import { usePathname, useRouter } from "next/navigation";
+import { Fragment, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { call, Confirm, toast } from "../client";
+import { Bd, Ic } from "../ui";
+
+/** شريط ثابت أسفل لوحة التحكم: حفظ التعديلات المكتوبة، والتراجع عن آخر عملية انحفظت */
+export function AdminBody({ op, children }: { op: { id: string; label: string } | null; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null), dirty = useRef(new Set<HTMLFormElement>()), sent = useRef<HTMLFormElement[]>([]), r = useRouter(), path = usePathname();
+  const [n, setN] = useState(0), [key, setKey] = useState(0), [leave, setLeave] = useState<string | null>(null), [busy, setBusy] = useState(false), [wait, go] = useTransition();
+  const live = () => { for (const f of dirty.current) if (!f.isConnected) dirty.current.delete(f); return dirty.current; };
+  const count = () => setN(live().size);
+  useEffect(() => { dirty.current.clear(); setN(0); }, [path]);
+  useEffect(() => {
+    const el = box.current!;
+    const formOf = (t: EventTarget | null) => { const f = (t as Element | null)?.closest?.("form"); return f && !f.closest("dialog") ? f : null; };
+    const change = (e: Event) => { const f = formOf(e.target); if (f) { dirty.current.add(f); count(); } };
+    const click = (e: Event) => { if ((e.target as Element).closest("[data-dirty]")) change(e); };
+    const submit = (e: Event) => { const f = formOf(e.target); if (f) { dirty.current.delete(f); sent.current = [...sent.current.slice(-4), f]; count(); } };
+    // العملية ما نجحت: التعديل باقي بدون حفظ
+    const fail = () => { const f = sent.current.pop(); if (f?.isConnected) dirty.current.add(f); count(); };
+    const out = (e: BeforeUnloadEvent) => { if (live().size) e.preventDefault(); };
+    const link = (e: MouseEvent) => {
+      const a = (e.target as Element).closest?.("a");
+      if (!a || !live().size || a.target || e.metaKey || e.ctrlKey || a.origin !== location.origin) return;
+      e.preventDefault(); e.stopPropagation(); setLeave(a.pathname + a.search);
+    };
+    el.addEventListener("input", change); el.addEventListener("change", change); el.addEventListener("click", click); el.addEventListener("submit", submit, true);
+    window.addEventListener("act-fail", fail); window.addEventListener("beforeunload", out); document.addEventListener("click", link, true);
+    return () => {
+      el.removeEventListener("input", change); el.removeEventListener("change", change); el.removeEventListener("click", click); el.removeEventListener("submit", submit, true);
+      window.removeEventListener("act-fail", fail); window.removeEventListener("beforeunload", out); document.removeEventListener("click", link, true);
+    };
+  }, []);
+  const save = () => {
+    const l = [...live()].filter((f) => !f.dataset.new);
+    if (!l.length) return toast("هذا نموذج إضافة. اضغط الزر اللي داخله عشان ينضاف.", true);
+    l.forEach((f) => f.requestSubmit());
+  };
+  const reset = () => { dirty.current.clear(); setN(0); setKey((k) => k + 1); };
+  const undo = async () => {
+    if (n) { reset(); return toast("رجعت البيانات مثل آخر حفظ"); }
+    if (!op) return;
+    setBusy(true);
+    try {
+      await call("undo", { id: op.id });
+      toast(`تراجعنا عن: ${op.label}`);
+      const up = /^(\/admin\/(content|quizzes))\/[0-9a-f-]{36}/.exec(path);
+      if (up && op.label.startsWith("أضاف عنصر")) return r.push(up[1]);
+      go(() => { r.refresh(); setKey((k) => k + 1); });
+    } catch (e) { toast((e as Error).message, true); r.refresh(); } finally { setBusy(false); }
+  };
+  return (
+    <><div ref={box} className="stackg" style={{ paddingBottom: 110 }}><Fragment key={key}>{children}</Fragment></div>
+      <div className="abar" role="region" aria-label="الحفظ والتراجع"><span className="sm" aria-live="polite">{n ? <b>عندك تعديلات ما انحفظت</b> : op ? <>انحفظ: <Bd>{op.label}</Bd></> : "كل شيء محفوظ"}</span>
+        <button type="button" className={`btn ${busy || wait ? "busy" : ""}`} disabled={!n && !op} onClick={() => void undo()}><Ic n="undo" /> تراجع</button><button type="button" className="btn pri" disabled={!n} onClick={save}>حفظ التغييرات</button></div>
+      {leave && <Confirm title="تعديلات ما انحفظت" text="إذا طلعت الحين تروح تعديلاتك على هذه الصفحة." yes="اطلع بدون حفظ" onClose={() => setLeave(null)} onYes={() => { dirty.current.clear(); setN(0); const to = leave; setLeave(null); r.push(to); }} />}</>
+  );
+}

@@ -330,7 +330,8 @@ test("الرفع الجماعي: معاينة بالمشاكل ثم استيرا
 test("رفع PDF: نتحقق من المحتوى مو الامتداد", async () => {
   const put = async (body: string) => { const s = await admin.call("uploadStart", { kind: "pdf", name: "ملف.pdf", size: body.length }); assert.equal((await visitor.fetch(s.body.url.split("?")[0], { method: "PUT", body, headers: { origin: URL_ } })).status, 403); assert.equal((await admin.fetch(s.body.url, { method: "PUT", body, headers: { origin: URL_ } })).status, 200); return { id: s.body.assetId, r: await admin.call("uploadFinish", { assetId: s.body.assetId }) }; };
   assert.equal((await put("<html><script>alert(1)</script>")).r.status, 400);
-  const ok = await put("%PDF-1.4 test"); assert.equal(ok.r.status, 200);
+  assert.match((await put("%PDF-1.4 test")).r.body.error, /ما نقدر نكتب/);
+  const ok = await put("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]>>endobj\ntrailer<</Root 1 0 R>>"); assert.equal(ok.r.status, 200);
   assert.equal((await admin.call("uploadStart", { kind: "pdf", name: "x.exe", size: 10 })).status, 400);
   assert.equal((await admin.call("mediaDelete", { id: ok.id })).status, 200);
   assert.equal((await admin.call("mediaDelete", { id: free.mediaId })).status, 400, "الملف المستخدم ما ينحذف");
@@ -426,8 +427,8 @@ test("أسلوب القناة: خطة القسم للمشتركين، والعل
   const lab = await item("Lab 6 | أسئلة اللاب"), mine = await c.call("file", { itemId: lab.id, mediaId: lab.mediaId, download: true });
   assert.equal(mine.body.marked, true);
   const bytes = new Uint8Array(await (await c.fetch(mine.body.url)).arrayBuffer()), orig = await admin.call("file", { itemId: lab.id, mediaId: lab.mediaId });
-  assert.ok(Buffer.from(bytes.slice(0, 5)).toString() === "%PDF-" && !orig.body.marked && bytes.length !== (await (await admin.fetch(orig.body.url)).arrayBuffer()).byteLength);
-  assert.equal((await c.call("file", { itemId: free.id, mediaId: att.mediaId })).body.marked, false);
+  assert.ok(Buffer.from(bytes.slice(0, 5)).toString() === "%PDF-" && orig.body.marked);
+  assert.equal((await c.call("file", { itemId: free.id, mediaId: att.mediaId })).body.marked, true, "المجاني كذلك");
   // اختبار تجريبي بمؤقت، والأقسام
   const m = await admin.call("itemAdd", { sectionId: mid.id, type: "exam", title: "تجريبي فحص" });
   assert.equal((await admin.call("examSave", { itemId: m.body.id, kind: "Midterm", minutes: 60, termLabel: "", doctor: "", chapters: [1], questionsMediaId: lab.mediaId, answersMediaId: lab.mediaId, videos: [] })).status, 200);
@@ -533,6 +534,61 @@ test("رقم التجربة: رمزه يطلع على الشاشة للطالب 
   // المشترك ما يشوف المواد الثانية
   const [u] = await db.select().from(users).where(eq(users.phone, p)); assert.ok((await c.text("/")).includes("/courses/java-1"));
   await admin.call("grant", { userId: u.id, courseId: c2.id, until: addDays(today(), 3) });
-  for (const x of ["/", "/my", "/courses/java-2", "/exams/java-2", "/announcements", "/about"]) { const h = await c.text(x); assert.ok(!h.includes("/courses/java-1") && !h.includes("/exams/java-3"), x); }
+  { const h = await c.text("/"); assert.ok(h.indexOf("/courses/java-1") > h.indexOf("مواد ثانية") && h.indexOf("مواد ثانية") > 0, "المواد الثانية تحت"); }
+  for (const x of ["/my", "/courses/java-2", "/exams/java-2", "/announcements", "/about"]) { const h = await c.text(x); assert.ok(!h.includes("/courses/java-1") && !h.includes("/exams/java-3"), x); }
   const h = await c.text("/courses/java-2"); assert.ok(!/<details[^>]*class="(sec|fold)"[^>]* open/.test(h), "ما ينفتح شيء تلقائيًا");
+});
+
+test("التراجع: كل عملية ترجع مثل ما كانت، وما يتراجع عن شيء تعدّل بعده", async () => {
+  const s = (await db.select().from(sections).where(and(eq(sections.courseId, c2.id), eq(sections.kind, "chapter"))))[0];
+  const last = async () => { const [o] = await db.execute<{ id: string; label: string }>(sql`select id, label from undo_ops where undone_at is null order by created_at desc limit 1`); return o; };
+  const undo = async () => { const o = await last(), r = await admin.call("undo", { id: o.id }); return { ...r, label: o.label }; };
+  await admin.call("sectionRename", { id: s.id, title: "اسم مؤقت" });
+  let r = await undo(); assert.equal(r.status, 200); assert.match(r.label, /اسم مؤقت/);
+  assert.equal((await db.select().from(sections).where(eq(sections.id, s.id)))[0].title, s.title);
+  // حذف عنصر عليه تقدّم طالب: يرجع هو وتقدّم الطالب
+  const add = (await admin.call("itemAdd", { sectionId: s.id, type: "text", title: "درس للتراجع" })).body.id as string, st = new Client(), ph = rnd(); await st.login(ph);
+  const [u] = await db.select().from(users).where(eq(users.phone, ph));
+  await db.insert(progress).values({ userId: u.id, itemId: add, completedAt: new Date() });
+  const before = (await db.select().from(items).where(eq(items.id, add)))[0];
+  assert.equal((await admin.call("itemDelete", { id: add })).status, 200);
+  r = await undo(); assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual((await db.select().from(items).where(eq(items.id, add)))[0], before);
+  assert.ok((await db.select().from(progress).where(eq(progress.itemId, add)))[0].completedAt);
+  // حذف مجلد يفصل عناصره، والتراجع يرجّعها له
+  const f = (await db.select().from(items).where(and(eq(items.courseId, c2.id), sql`folder_id is not null`)))[0];
+  await admin.call("folderDelete", { id: f.folderId }); assert.equal((await db.select().from(items).where(eq(items.id, f.id)))[0].folderId, null);
+  assert.equal((await undo()).status, 200); assert.equal((await db.select().from(items).where(eq(items.id, f.id)))[0].folderId, f.folderId);
+  // تعدّل بعدها من طريق ثاني
+  await admin.call("sectionRename", { id: s.id, title: "س" }); await db.update(sections).set({ title: "ص" }).where(eq(sections.id, s.id));
+  r = await undo(); assert.equal(r.status, 400); assert.match(r.body.error, /تعدّل بعدها/);
+  await db.update(sections).set({ title: "س" }).where(eq(sections.id, s.id)); assert.equal((await undo()).status, 200);
+  assert.equal((await st.call("undo", { id: s.id })).status, 403);
+  // عملية فشلت ما تترك أثر
+  const o = await last(); assert.equal((await admin.call("sectionDelete", { id: s.id })).status, 400); assert.equal((await last()).id, o.id);
+  await db.delete(items).where(eq(items.id, add));
+});
+test("سؤال كود: ينتظر المدرس، والدرجة توصل، والتراجع يرجّعه للانتظار", async () => {
+  const [quiz] = await db.select().from(items).where(and(eq(items.courseId, c2.id), eq(items.type, "quiz"), eq(items.status, "published")));
+  const Q = "اكتب-كود-" + crypto.randomUUID().slice(0, 8);
+  assert.equal((await admin.call("questionSave", { itemId: quiz.id, type: "code", prompt: Q, points: 5, accepted: ["class Cat extends Animal { }"] })).status, 200);
+  const [q] = await db.select().from(questions).where(eq(questions.prompt, Q)), st = new Client(), ph = rnd(); await st.login(ph);
+  const [u] = await db.select().from(users).where(eq(users.phone, ph)); await admin.call("grant", { userId: u.id, courseId: c2.id, until: addDays(today(), 3) });
+  await st.call("quizStart", { itemId: quiz.id });
+  let page = await st.text(`/lesson/${quiz.id}`); assert.ok(page.includes(Q) && !page.includes("class Cat extends Animal"), "الحل النموذجي ما يتسرب");
+  const [a] = await db.select().from(attempts).where(and(eq(attempts.userId, u.id), isNull(attempts.submittedAt)));
+  assert.equal((await st.call("quizSubmit", { attemptId: a.id, force: true, answers: { [q.id]: { src: "class Cat { }", files: [{ name: "Main.java", code: "class Main { }" }] } } })).status, 200);
+  const at = async () => (await db.select().from(attempts).where(eq(attempts.id, a.id)))[0];
+  let x = await at(); assert.deepEqual([x.score, x.pending], [0, 1]); assert.ok(x.total >= 6);
+  page = (await st.text(`/lesson/${quiz.id}?r=${a.id}`)).replace(/<!--.*?-->/g, ""); assert.ok(page.includes("ينتظر التصحيح") && !page.includes("class Cat extends Animal"));
+  const adm = await admin.text("/admin/answers"); assert.ok(adm.includes(Q) && adm.includes("Main.java"));
+  const [p] = await db.select().from(pendingReviews).where(eq(pendingReviews.questionId, q.id));
+  assert.equal((await admin.call("codeGrade", { id: p.id, points: 3, feedback: "ناقص extends" })).status, 200);
+  x = await at(); assert.deepEqual([x.score, x.pending], [3, 0]);
+  assert.equal((await admin.call("codeGrade", { id: p.id, points: 5 })).status, 404);
+  page = await st.text(`/lesson/${quiz.id}?r=${a.id}`); assert.ok(page.includes("ناقص extends") && page.includes("الحل النموذجي"));
+  assert.ok((await db.select().from(notifications).where(eq(notifications.userId, u.id))).some((n) => n.text.includes("3 من 5")));
+  const [o] = await db.execute<{ id: string }>(sql`select id from undo_ops where undone_at is null order by created_at desc limit 1`);
+  assert.equal((await admin.call("undo", { id: o.id })).status, 200); x = await at(); assert.deepEqual([x.score, x.pending], [0, 1]);
+  await db.delete(questions).where(eq(questions.id, q.id));
 });

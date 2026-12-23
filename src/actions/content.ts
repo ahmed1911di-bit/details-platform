@@ -450,7 +450,7 @@ export const quizSettings = action(quiz, z.object({ itemId: id, minutes: z.numbe
   return { ok: true };
 });
 export const questionSave = action(quiz, z.object({
-  id: id.optional(), itemId: id, type: z.enum(["mcq", "output", "error", "complete"]), prompt: z.string().trim().min(1, "اكتب نص السؤال").max(3000), code: z.string().max(20_000).default(""),
+  id: id.optional(), itemId: id, type: z.enum(["mcq", "output", "error", "complete", "code"]), points: z.number().int("الدرجة رقم صحيح").min(1, "أقل درجة 1").max(100).default(1), answerMode: z.enum(["text", "file", "both"]).default("both"), prompt: z.string().trim().min(1, "اكتب نص السؤال").max(3000), code: z.string().max(20_000).default(""),
   options: z.array(z.string().trim().max(1000)).max(8).default([]), correctIndex: z.number().int().min(0).max(7).default(0), errorLine: z.number().int().min(0).max(9999).default(0),
   accepted: z.array(z.string().max(5000)).max(30).default([]), caseSensitive: z.boolean().default(true), explanation: z.string().trim().max(5000).default(""), lessonItemId: id.nullable().default(null),
 }), async ({ id, ...v }, user) => {
@@ -465,7 +465,7 @@ export const questionSave = action(quiz, z.object({
   if (v.type === "mcq") {
     if (v.options.filter(Boolean).length < 2 || v.options.some((o) => !o)) throw bad("اكتب خيارين على الأقل بدون خيارات فاضية");
     if (v.correctIndex >= v.options.length) throw bad("حدد الخيار الصحيح");
-  } else {
+  } else if (v.type !== "code") {
     if (!v.code) throw bad("السؤال يحتاج كود");
     if (!v.accepted.length) throw bad("أضف إجابة مقبولة واحدة على الأقل");
     if (v.type === "error" && (v.errorLine < 1 || v.errorLine > v.code.split("\n").length)) throw bad("رقم سطر الخطأ خارج الكود");

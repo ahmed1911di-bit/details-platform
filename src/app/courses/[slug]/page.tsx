@@ -7,7 +7,7 @@ import { CourseSearch, Jump, OpenAll } from "@/components/course-client";
 import { SectionList } from "@/components/sections";
 import { PlanText } from "@/components/plan";
 import { Player } from "@/components/player";
-import { Bar, Bd, CourseTabs, Ic, Ring } from "@/components/ui";
+import { Bar, Bd, CourseTabs, Ic, LessonName, Ring } from "@/components/ui";
 import { announcements, db, mediaAssets, progress } from "@/db";
 import { courseBySlug, coursesFor, currentPlan, itemsByIds, nextExam, percent, publicTree, sectionPlans, viewer } from "@/lib/content";
 import { fdate, sar } from "@/lib/fmt";
@@ -46,7 +46,7 @@ export default async function CoursePage({ params, searchParams }: P) {
         <div className={hasIntro ? "chead" : ""}><div>
           <div className="row" style={{ marginBottom: 6 }}><bdi className="chip mono">{c.code}</bdi>{v.student && <span className="chip ok">مشترك</span>}{c.hidden && <span className="chip warn">غير ظاهرة للطلاب</span>}</div>
           <h1><Bd>{c.name}</Bd> <span className="mut" style={{ fontWeight: 500 }}>— {c.nameAr}</span></h1><p className="mut" style={{ maxWidth: "60ch" }}><Bd>{c.description}</Bd></p>
-          {waiting ? null : v.own ? <div className="row" style={{ marginTop: 14 }}>{v.student ? <span className="sm">صلاحيتك حتى <b>{fdate(v.expiry!)}</b></span> : <span className="chip pri">عرض الإدارة: كل المحتوى مفتوح</span>}{c.groupUrl && <a className="btn soft" href={c.groupUrl} target="_blank" rel="noopener"><Ic n="users" /> قروب المادة</a>}</div>
+          {waiting ? null : v.own ? <div className="row" style={{ marginTop: 14 }}>{v.student ? <span className="sm">صلاحية الاشتراك حتى <b>{fdate(v.expiry!)}</b></span> : <span className="chip pri">عرض الإدارة: كل المحتوى مفتوح</span>}{c.groupUrl && <a className="btn soft" href={c.groupUrl} target="_blank" rel="noopener"><Ic n="users" /> قروب المادة</a>}</div>
             : !v.staff && <div className="row" style={{ marginTop: 14 }}><span className="price">{sar(c.price)}</span><span className="sm mut">· صلاحية حتى نهاية الفصل الدراسي</span><Link className="btn pri hide-m" href={`/checkout/${c.slug}`}>اشترك الآن</Link></div>}
           {!v.own && !v.staff && (waiting ? <GroupWait g={waiting} /> : <GroupOffer c={c} />)}
         </div>{hasIntro && <Player source={{ introId: intro[0].id }} title={`تعريف بمادة ${c.name}`} duration={intro[0].durationSec} />}</div>
@@ -55,7 +55,7 @@ export default async function CoursePage({ params, searchParams }: P) {
         {exam && <Countdown e={exam} course={c.name} href="#plan" />}
         {plan ? <div className="plan" id="plan"><div className="row"><b style={{ fontSize: 17 }}><Ic n="pin" /> <Bd>{plan.title}</Bd></b><span className="sp" /><span className="chip">{fdate(plan.day)}</span></div>
           {plan.body && (v.own ? <PlanText text={plan.body} /> : <p className="sm mut" style={{ margin: "6px 0 0" }}>تفاصيل الخطة للمشتركين في المادة.</p>)}
-          <ol>{ordered.map((i) => <li key={i.id}><Link href={`/lesson/${i.id}`} style={{ display: "inline-flex", minHeight: 36, alignItems: "center" }}><span><Bd>{i.title}</Bd></span></Link> {v.done.has(i.id) && <Ic n="check" c="donec" />}</li>)}</ol></div>
+          <ol>{ordered.map((i) => <li key={i.id}><Link href={`/lesson/${i.id}`} style={{ display: "inline-flex", minHeight: 36, alignItems: "center" }}><span><LessonName>{i.title}</LessonName></span></Link> {v.done.has(i.id) && <Ic n="check" c="donec" />}</li>)}</ol></div>
           : pin && <div className="plan"><b><Ic n="pin" /> <Bd>{pin.title}</Bd></b>{!pin.membersOnly || v.own ? <p className="sm" style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}><Bd>{pin.body}</Bd></p> : <p className="sm mut" style={{ margin: "6px 0 0" }}>التفاصيل للمشتركين في المادة.</p>}</div>}
         {v.student ? <div className="card"><div className="row"><Ring p={p} /><div><b>نسبة الإنجاز</b><div className="sm mut">{p === 100 ? "خلصت المادة كاملة" : "كمّل من وين ما وقفت"}</div></div><span className="sp" />{last && <Link className="btn pri" href={`/lesson/${last.itemId}`}><Ic n="play" /> أكمل من حيث وقفت</Link>}</div>
           <div className="grid g4" style={{ marginTop: 14 }}>{t.sections.filter((x) => x.kind === "chapter").map((x) => { const y = percent(x.items, v.done); return <div key={x.id}><div className="row xs"><Bd>{`Chapter ${x.number}`}</Bd><span className="sp" /><b>{y}%</b></div><Bar p={y} /></div>; })}</div></div>

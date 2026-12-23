@@ -8,7 +8,7 @@ const Lines = ({ n }: { n: number }) => <pre className="lnum" aria-hidden="true"
 export type JFile = { id: string; name: string; exercise: string; code: string };
 
 /** عارض ملفات Java بألوان VS Code: تبويب لكل ملف، نسخ، تكبير، وتحميل إذا سمح المدرّس */
-export function CodeView({ files, download }: { files: JFile[]; download: boolean }) {
+export function CodeView({ files, download, by = "" }: { files: JFile[]; download: boolean; by?: string }) {
   const [tab, setTab] = useState(0), [size, setSize] = useState(14);
   useEffect(() => {
     const f = (e: Event) => { const k = files.findIndex((x) => x.exercise === (e as CustomEvent).detail); if (k >= 0) { setTab(k); toast(`فتحنا ${files[k].name}`); } };
@@ -19,7 +19,7 @@ export function CodeView({ files, download }: { files: JFile[]; download: boolea
   const html = useMemo(() => (f ? highlight(f.code) : ""), [f]);
   if (!f) return <div className="empty card">ما فيه ملفات منشورة للحين.</div>;
   const n = lineCount(f.code);
-  const save = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([f.code], { type: "text/x-java;charset=utf-8" })); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+  const save = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([by ? `// ${by}\n${f.code}` : f.code], { type: "text/x-java;charset=utf-8" })); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   return (
     <div className="cv" dir="ltr">
       <div className="cvbar"><div className="cvtabs" role="tablist" aria-label="ملفات الحل">{files.map((x, i) => <button key={x.id} role="tab" aria-selected={x === f} className={x === f ? "on" : ""} onClick={() => setTab(i)}><Ic n="code" />{x.name}</button>)}</div>

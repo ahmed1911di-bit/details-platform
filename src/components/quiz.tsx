@@ -3,26 +3,28 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { AnswerValue } from "@/db/schema";
-import { clock, questionsN } from "@/lib/fmt";
+import { clock, marks, questionsN } from "@/lib/fmt";
 import { isBlank } from "@/lib/grade";
 import { blanksOf, QTYPE } from "@/lib/labels";
 import { call, Modal, toast, useAct } from "./client";
 import { CodeBlanks } from "./blanks";
+import { CodeInput } from "./code-input";
 import { Numbered } from "./code";
 import { Bd, Ic } from "./ui";
 
-export type PubQ = { id: string; type: "mcq" | "output" | "error" | "complete"; prompt: string; code: string; options: string[]; caseSensitive: boolean };
+export type PubQ = { id: string; type: "mcq" | "output" | "error" | "complete" | "code"; prompt: string; code: string; options: string[]; caseSensitive: boolean; points: number; answerMode: "text" | "file" | "both" };
 /** نص فيه `كود` بين علامتين */
 export const Rich = ({ children }: { children: string }) => <>{children.split(/`([^`]+)`/).map((p, i) => (i % 2 ? <code key={i} dir="ltr" style={{ unicodeBidi: "isolate" }}>{p}</code> : <Bd key={i}>{p}</Bd>))}</>;
 
 export function QInput({ q, value, set, scope }: { q: PubQ; value: AnswerValue | undefined; set: (v: AnswerValue) => void; scope: string }) {
   if (q.type === "mcq") return <div role="radiogroup" aria-label="الخيارات">{q.options.map((o, k) => <label key={k} className="opt"><input type="radio" name={scope + q.id} checked={value === k} onChange={() => set(k)} /><span><Rich>{o}</Rich></span></label>)}</div>;
+  if (q.type === "code") return <CodeInput start={q.code} mode={q.answerMode} value={value} set={set} />;
   if (q.type === "output") return <label className="qlab"><span>اكتب المخرج مثل ما يطبعه البرنامج بالضبط{q.caseSensitive && " (الأحرف الكبيرة والصغيرة تفرق)"}</span><textarea className="qtext mono" dir="ltr" spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" rows={3} value={typeof value === "string" ? value : ""} onChange={(e) => set(e.target.value)} /></label>;
   if (q.type === "complete") { const n = blanksOf(q.code), l = Array.from({ length: n }, (_, k) => (typeof value === "object" && value && "blanks" in value ? value.blanks[k] ?? "" : "")); return <><p className="xs mut" style={{ margin: "8px 0 0" }}>اكتب الناقص داخل كل فراغ{q.caseSensitive && " (الأحرف الكبيرة والصغيرة تفرق)"}</p><CodeBlanks code={q.code} values={l} set={(k, x) => set({ blanks: l.map((y, j) => (j === k ? x : y)) })} /></>; }
   const v = typeof value === "object" && value && "line" in value ? value : { line: 0, fix: "" };
   return <div className="qerr"><label className="qlab">رقم السطر<input type="number" inputMode="numeric" min={1} dir="ltr" value={v.line || ""} onChange={(e) => set({ ...v, line: Math.max(0, Math.floor(+e.target.value) || 0) })} /></label><label className="qlab" style={{ flex: "1 1 220px" }}>السطر بعد التصحيح<textarea className="qtext mono" dir="ltr" spellCheck={false} autoCapitalize="off" autoCorrect="off" rows={2} value={v.fix} onChange={(e) => set({ ...v, fix: e.target.value })} /></label></div>;
 }
-const Head = ({ q, n }: { q: PubQ; n?: number }) => <><div className="row" style={{ marginBottom: 6 }}><span className="chip">{QTYPE[q.type]}</span></div><div style={{ fontWeight: 700, whiteSpace: "pre-wrap" }}>{n !== undefined && `السؤال ${n}: `}<Rich>{q.prompt}</Rich></div>{q.code && q.type !== "complete" && <Numbered code={q.code} />}</>;
+const Head = ({ q, n }: { q: PubQ; n?: number }) => <><div className="row" style={{ marginBottom: 6 }}><span className="chip">{QTYPE[q.type]}</span>{q.points > 1 && <span className="chip">{marks(q.points)}</span>}</div><div style={{ fontWeight: 700, whiteSpace: "pre-wrap" }}>{n !== undefined && `السؤال ${n}: `}<Rich>{q.prompt}</Rich></div>{q.code && q.type !== "complete" && !(q.type === "code" && q.answerMode !== "file") && <Numbered code={q.code} />}</>;
 
 /** نبقى في نفس الصفحة، ونرفع بداية الاختبار لأعلى الشاشة إذا كانت مخفية */
 const toQuiz = () => setTimeout(() => { const e = document.getElementById("quiz"); if (e && e.getBoundingClientRect().top < 0) e.scrollIntoView({ block: "start" }); }, 60);

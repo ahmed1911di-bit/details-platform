@@ -1,7 +1,8 @@
-/** محتوى تجريبي لبيئة التطوير فقط: فيديوهات قصيرة مولّدة وملف PDF ولاب واختبار. ممنوع في الإنتاج. */
+/** محتوى تجريبي لبيئة التطوير فقط: فيديوهات قصيرة من شرائح ثابتة وملف PDF ولاب واختبار. ممنوع في الإنتاج. */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { and, eq } from "drizzle-orm";
 import { announcements, closeDb, coupons, courses, db, examDates, examVideos, folders, itemFiles, items, javaFiles, mediaAssets, pastExams, questions, quizzes, sections, studyPlans, terms, timestamps } from "../src/db";
 import { env, isProd } from "../src/lib/env";
@@ -13,10 +14,13 @@ if ((await db.select().from(mediaAssets).limit(1)).length) { console.log("فيه
 
 const root = path.resolve(env.storageDir());
 mkdirSync(path.join(root, "incoming"), { recursive: true }); mkdirSync(path.join(root, "pdf"), { recursive: true });
-async function video(name: string, sec: number, hue: number) {
+/** فيديو من شرائح ثابتة: [اسم الشريحة، مدتها بالثواني] */
+async function video(name: string, slides: [string, number][]) {
   const [a] = await db.insert(mediaAssets).values({ kind: "video", name, provider: "local", ref: "-", status: "processing" }).returning();
-  const f = path.join(root, "incoming", a.id);
-  const r = spawnSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", `testsrc2=s=1280x720:r=24:d=${sec},hue=h=${hue}:s=0.5`, "-f", "lavfi", "-i", `sine=f=${220 + hue}:d=${sec}`, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-f", "mp4", f]);
+  const png = (s: string) => fileURLToPath(new URL(`./demo-slides/${s}.png`, import.meta.url));
+  const sec = slides.reduce((n, [, d]) => n + d, 0);
+  const r = spawnSync("ffmpeg", ["-y", "-v", "error", ...slides.flatMap(([s, d]) => ["-loop", "1", "-framerate", "10", "-t", String(d), "-i", png(s)]), "-f", "lavfi", "-t", String(sec), "-i", "anullsrc=r=44100:cl=stereo",
+    "-filter_complex", `${slides.map((_, i) => `[${i}:v]`).join("")}concat=n=${slides.length}:v=1[v]`, "-map", "[v]", "-map", `${slides.length}:a`, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-f", "mp4", path.join(root, "incoming", a.id)]);
   if (r.status) throw new Error(r.stderr.toString());
   await transcode(a);
   return a.id;
@@ -35,7 +39,10 @@ async function pdf(name: string, lines: string[]) {
   await db.insert(mediaAssets).values({ id, kind: "pdf", name, provider: "local", ref: `${id}.pdf`, status: "ready", size: buf.length });
   return id;
 }
-const [v1, v2, v3, v4] = [await video("Setup_Eclipse.mp4", 40, 0), await video("CH1_P1.mp4", 90, 60), await video("CH6_P2.mp4", 75, 140), await video("Lab6_Solution.mp4", 100, 200)];
+const [v1, v2, v3, v4] = [
+  await video("Setup_Eclipse.mp4", [["setup-1", 20], ["setup-2", 20]]), await video("CH1_P1.mp4", [["ch1-1", 30], ["ch1-2", 30], ["ch1-3", 30]]),
+  await video("CH6_P2.mp4", [["ch6-1", 25], ["ch6-2", 25], ["ch6-3", 25]]), await video("Lab6_Solution.mp4", [["lab6-1", 35], ["lab6-2", 35], ["lab6-3", 30]]),
+];
 const [q6, sheet, model] = [await pdf("Lab6_Questions.pdf", ["Lab 6 - Generics", "Ex1: Write a generic method printArray.", "Ex2: Write a bounded generic method max.", "Ex3: Write a generic class Pair<K, V>."]), await pdf("Quiz1_Questions.pdf", ["Quiz 1", "Q1: Define a class Rectangle."]), await pdf("Quiz1_Answers.pdf", ["Quiz 1 - Model Answer"])];
 const [c] = await db.select().from(courses).where(eq(courses.slug, "java-2"));
 const secs = await db.select().from(sections).where(eq(sections.courseId, c.id));

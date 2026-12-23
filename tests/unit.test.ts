@@ -71,3 +71,11 @@ test("HTML: الترميز والتحقق والتجهيز", () => {
   assert.ok(e.startsWith("<!DOCTYPE html><html><head><script>") && e.endsWith("<title>x</title></head><body>y</body></html>"));
   assert.ok(needsFrame("a{min-height:100vh}") && needsFrame("nav{position: fixed}") && !needsFrame("<p>عادي</p>") && !needsFrame('<img src="data:image/png;base64,AAA1vh/BB">'));
 });
+test("كلمة المرور: تشفير ومقارنة ورفض السهلة", async () => {
+  const { checkPassword, hashPassword, weakPassword } = await import("../src/lib/password");
+  const a = await hashPassword("Frost-77-java"), b = await hashPassword("Frost-77-java");
+  assert.notEqual(a, b); assert.ok(await checkPassword("Frost-77-java", a));
+  assert.ok(!(await checkPassword("frost-77-java", a))); assert.ok(!(await checkPassword("Frost-77-java", undefined)));
+  for (const p of ["1234567", "12345678", "aaaaaaaa", "Password1"]) assert.ok(weakPassword(p), p);
+  assert.ok(weakPassword("0500000001", ["0500000001"])); assert.ok(weakPassword("ahmedtest", ["ahmedtest@x.com"])); assert.equal(weakPassword("Frost-77-java"), null);
+});

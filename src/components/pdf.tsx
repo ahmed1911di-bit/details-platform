@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { call, toast } from "./client";
 import { Ic } from "./ui";
 
-const ZOOMS = [1, 1.25, 1.5, 2, 2.5, 3];
+const ZOOMS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3], FIT = ZOOMS.indexOf(1);
 const MAX_PIXELS = 12e6; // حد أمان لذاكرة الجوال لكل صفحة
 
 /** يعرض PDF داخل الموقع على أي جهاز (الجوال ما يعرضه داخل iframe) */
@@ -95,7 +95,7 @@ async function downloadFile(itemId: string, mediaId: string) {
 
 /** مستعرض PDF داخل الصفحة نفسها: الصفحات، ورقم الصفحة، والتكبير */
 export function PdfView({ itemId, mediaId, title }: { itemId: string; mediaId: string; title: string }) {
-  const [z, setZ] = useState(0), [at, setAt] = useState<[number, number] | null>(null);
+  const [z, setZ] = useState(FIT), [at, setAt] = useState<[number, number] | null>(null);
   return (
     <div className="pdfbox">
       <PdfPages itemId={itemId} mediaId={mediaId} title={title} zoom={ZOOMS[z]} onPage={(p, t) => setAt([p, t])} />

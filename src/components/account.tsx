@@ -1,20 +1,29 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
 import { call, Modal, Switch, toast, useAct } from "./client";
-import { OtpInput } from "./login";
+import { OtpInput, PassInput } from "./login";
 import { Ic } from "./ui";
 
 export function LogoutButton() {
   return <button className="btn danger" onClick={async () => { await call("logout"); window.location.replace("/"); }}><Ic n="logout" /> تسجيل خروج</button>;
 }
-export function AccountForms({ name, major, phone, email, prefs, student, children }: { name: string; major: string; phone: string | null; email: string | null; prefs: { content: boolean; ann: boolean; expiry: boolean }; student: boolean; children: ReactNode }) {
+export function AccountForms({ name, major, phone, email, prefs, student, hasPass, children }: { hasPass: boolean; name: string; major: string; phone: string | null; email: string | null; prefs: { content: boolean; ann: boolean; expiry: boolean }; student: boolean; children: ReactNode }) {
   const [n, setN] = useState(name), [m, setM] = useState(major), [p, setP] = useState(prefs), [link, setLink] = useState<"phone" | "email" | null>(null), { busy, run } = useAct();
   const set = (k: keyof typeof p, v: boolean) => { const x = { ...p, [k]: v }; setP(x); void run(() => call("prefs", x), "تم حفظ إعدادات الإشعارات").then((r) => r || setP(p)); };
   return (
     <><div className="card"><h2 style={{ fontSize: 18 }}>البيانات الشخصية</h2><form className="form" onSubmit={(e) => { e.preventDefault(); void run(() => call("profile", { name: n, major: m }), "تم حفظ التغييرات"); }}><div className="grid g2" style={{ gap: 12 }}><label>الاسم<input value={n} onChange={(e) => setN(e.target.value)} required minLength={2} maxLength={80} autoComplete="name" /></label>{student && <label>التخصص<input value={m} onChange={(e) => setM(e.target.value)} maxLength={80} /></label>}</div><div><button className={`btn pri ${busy ? "busy" : ""}`}>حفظ التغييرات</button></div></form>
-      {([["phone", "الجوال", phone], ["email", "البريد", email]] as const).map(([k, l, v]) => <div className="uline" key={k}><div style={{ flex: 1 }}><b className="sm">{l}</b><div className="sm mut">{v ? <bdi dir="ltr">{v}</bdi> : "غير مضاف"}</div></div><button className="btn" onClick={() => setLink(k)}>{v ? "تغيير" : "إضافة"}</button></div>)}</div>
+      {([["phone", "الجوال", phone], ["email", "البريد", email]] as const).map(([k, l, v]) => <div className="uline" key={k}><div style={{ flex: 1 }}><b className="sm">{l}</b><div className="sm mut">{v ? <bdi dir="ltr">{v}</bdi> : "غير مضاف"}</div></div><button className="btn" onClick={() => setLink(k)}>{v ? "تغيير" : "إضافة"}</button></div>)}
+        <PasswordRow has={hasPass} /></div>
       {student && <div className="card"><h2 style={{ fontSize: 18 }}>إعدادات الإشعارات</h2>{([["content", "محتوى جديد", "لما ينزل درس أو لاب في موادك"], ["ann", "الإعلانات", "إعلانات المادة وخطط المذاكرة"], ["expiry", "تذكير الصلاحية", "قبل انتهاء اشتراكك بأسبوع، داخل الموقع وبالبريد"]] as const).map(([k, l, d]) => <div className="uline" key={k}><div style={{ flex: 1 }}><b className="sm">{l}</b><div className="xs mut">{d}</div></div><Switch on={p[k]} set={(v) => set(k, v)} label={l} /></div>)}{children}</div>}
       {link && <LinkContact via={link} onClose={() => setLink(null)} />}</>
+  );
+}
+function PasswordRow({ has }: { has: boolean }) {
+  const [open, setOpen] = useState(false), [a, setA] = useState(""), [b, setB] = useState(""), { busy, run } = useAct();
+  const close = () => { setOpen(false); setA(""); setB(""); };
+  return (
+    <div className="uline"><div style={{ flex: 1 }}><b className="sm">كلمة المرور</b><div className="sm mut">{has ? "تغييرها يطلّع حسابك من الأجهزة الثانية" : "غير معيّنة"}</div></div><button className="btn" onClick={() => setOpen(true)}>{has ? "تغيير" : "تعيين"}</button>
+      {open && <Modal title="كلمة المرور" onClose={close}><form className="form" onSubmit={async (e) => { e.preventDefault(); if (await run(() => call("passwordSave", { current: a, password: b }), "تم حفظ كلمة المرور")) close(); }}>{has && <PassInput label="كلمة المرور الحالية" value={a} set={setA} />}<PassInput label="كلمة المرور الجديدة" value={b} set={setB} fresh /><button className={`btn pri ${busy ? "busy" : ""}`}>حفظ</button></form></Modal>}</div>
   );
 }
 function LinkContact({ via, onClose }: { via: "phone" | "email"; onClose: () => void }) {
@@ -22,7 +31,7 @@ function LinkContact({ via, onClose }: { via: "phone" | "email"; onClose: () => 
   const ok = async (c: string) => { if (await run(() => call("linkContact", { to: { via, value: v }, code: c }), via === "phone" ? "تم حفظ الجوال" : "تم حفظ البريد")) onClose(); else setCode(""); };
   return (
     <Modal title={via === "phone" ? "رقم الجوال" : "البريد الإلكتروني"} onClose={onClose}>{!sent
-      ? <form className="form" onSubmit={async (e) => { e.preventDefault(); if (await run(() => call("otpSend", { via, value: v }), undefined, false)) setSent(true); }}><label>{via === "phone" ? "الرقم الجديد" : "البريد الجديد"}<input dir="ltr" type={via === "phone" ? "tel" : "email"} placeholder={via === "phone" ? "05XXXXXXXX" : "name@example.com"} value={v} onChange={(e) => setV(e.target.value)} required autoFocus /></label><button className={`btn pri ${busy ? "busy" : ""}`}>إرسال رمز التحقق</button></form>
+      ? <form className="form" onSubmit={async (e) => { e.preventDefault(); if (await run(() => call("linkSend", { via, value: v }), undefined, false)) setSent(true); }}><label>{via === "phone" ? "الرقم الجديد" : "البريد الجديد"}<input dir="ltr" type={via === "phone" ? "tel" : "email"} placeholder={via === "phone" ? "05XXXXXXXX" : "name@example.com"} value={v} onChange={(e) => setV(e.target.value)} required autoFocus /></label><button className={`btn pri ${busy ? "busy" : ""}`}>إرسال رمز التحقق</button></form>
       : <form className="form" onSubmit={(e) => { e.preventDefault(); void ok(code); }}><p style={{ margin: 0 }}>أرسلنا رمزًا إلى <bdi dir="ltr">{v}</bdi>.</p><OtpInput value={code} set={setCode} onDone={ok} /><button className={`btn pri ${busy ? "busy" : ""}`}>تأكيد</button></form>}</Modal>
   );
 }

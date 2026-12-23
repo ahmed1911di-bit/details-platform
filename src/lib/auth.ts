@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { db, devices, loginEvents, sessions, staffPermissions, users } from "@/db";
@@ -8,7 +8,8 @@ import { can, type Perm } from "./perms";
 
 export const MAX_DEVICES = 2;
 const SID = "details_sid", DID = "details_did";
-const SESSION_DAYS = 60;
+/** الجلسة تتجدد مع كل استخدام: ما تنتهي إلا بعد 60 يومًا بدون دخول، أو بتسجيل الخروج */
+const SESSION_DAYS = 60, COOKIE_DAYS = 400;
 export type User = typeof users.$inferSelect & { perms: string[]; deviceId: string };
 
 const cookieOpts = (days: number) => ({
@@ -27,6 +28,7 @@ export const currentUser = cache(async (): Promise<User | null> => {
   if (!row.u.lastSeenAt || Date.now() - row.u.lastSeenAt.getTime() > 5 * 60e3) {
     await db.update(users).set({ lastSeenAt: new Date() }).where(eq(users.id, row.u.id));
     await db.update(devices).set({ lastSeenAt: new Date() }).where(eq(devices.id, row.deviceId));
+    await db.update(sessions).set({ expiresAt: new Date(Date.now() + SESSION_DAYS * 864e5) }).where(eq(sessions.tokenHash, sha(raw)));
   }
   return { ...row.u, perms, deviceId: row.deviceId };
 });
@@ -51,6 +53,13 @@ export function deviceName(ua: string) {
 
 const activeDevices = (userId: string) =>
   db.select().from(devices).where(and(eq(devices.userId, userId), isNull(devices.revokedAt))).orderBy(asc(devices.lastSeenAt));
+
+/** جهاز دخل منه المستخدم قبل وما انشال من حسابه: كلمة المرور تكفي بدون رمز */
+export async function knownDevice(userId: string) {
+  const key = (await cookies()).get(DID)?.value;
+  return !!key && (await activeDevices(userId)).some((d) => d.keyHash === sha(key));
+}
+export const dropOtherSessions = (userId: string, deviceId: string) => db.delete(sessions).where(and(eq(sessions.userId, userId), ne(sessions.deviceId, deviceId)));
 
 /** هل هذا الدخول بيطلّع جهازًا ثانيًا؟ */
 export async function deviceToEvict(userId: string) {
@@ -81,7 +90,7 @@ export async function startSession(userId: string) {
     await tx.insert(loginEvents).values({ userId, deviceId: dev.id, ip: info.ip, city: info.city });
     await detectSharing(userId, tx);
   });
-  jar.set(SID, raw, cookieOpts(SESSION_DAYS));
+  jar.set(SID, raw, cookieOpts(COOKIE_DAYS));
   jar.set(DID, key, cookieOpts(730));
 }
 

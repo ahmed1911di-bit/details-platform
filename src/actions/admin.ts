@@ -212,6 +212,8 @@ export const assistantAdd = action(p("assistants"), z.object({ name: line("اك�
   const key = ph.success ? { phone: ph.data } : { email: em.data! };
   const [ex] = await db.select().from(users).where(ph.success ? eq(users.phone, ph.data) : eq(users.email, em.data!));
   if (ex && ex.role !== "student") throw bad("هذا الحساب مضاف من قبل");
+  // بريد كتبه طالب بدون تأكيد ما يكفي لإعطائه صلاحيات
+  if (ex && !ph.success && !ex.emailVerifiedAt) throw bad("هذا البريد في حساب طالب وغير مؤكد. أضف المساعد برقم جواله.");
   await db.transaction(async (tx) => {
     const [u] = ex ? await tx.update(users).set({ name, role: "assistant" }).where(eq(users.id, ex.id)).returning() : await tx.insert(users).values({ ...key, name, role: "assistant" }).returning();
     if (perms.length) await tx.insert(staffPermissions).values(perms.map((perm) => ({ userId: u.id, perm }))).onConflictDoNothing();

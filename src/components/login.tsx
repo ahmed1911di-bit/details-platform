@@ -4,48 +4,96 @@ import { useEffect, useRef, useState } from "react";
 import { call, CallError, toast } from "./client";
 import { Ic } from "./ui";
 
+const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
 export function OtpInput({ value, set, onDone }: { value: string; set: (v: string) => void; onDone?: (v: string) => void }) {
   return <input className="mono" dir="ltr" inputMode="numeric" autoComplete="one-time-code" pattern="\d{4}" maxLength={4} value={value} autoFocus required aria-label="رمز التحقق من 4 أرقام"
     style={{ fontSize: 30, letterSpacing: "0.6em", textAlign: "center", height: 64, paddingInlineStart: "0.9em" }}
-    onChange={(e) => { const v = e.target.value.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\D/g, "").slice(0, 4); set(v); if (v.length === 4) onDone?.(v); }} />;
+    onChange={(e) => { const v = digits(e.target.value).replace(/\D/g, "").slice(0, 4); set(v); if (v.length === 4) onDone?.(v); }} />;
 }
-type Res = { ok?: boolean; role?: string; needsName?: boolean; confirm?: { device: string; ticket: string } };
+export function PassInput({ label, value, set, fresh }: { label: string; value: string; set: (v: string) => void; fresh?: boolean }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="pw"><label>{label}<input dir="ltr" type={show ? "text" : "password"} value={value} onChange={(e) => set(e.target.value)} autoComplete={fresh ? "new-password" : "current-password"} name={fresh ? "new-password" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={fresh ? 8 : 1} maxLength={200} /></label>
+      <button type="button" aria-pressed={show} aria-label={show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"} onClick={() => setShow(!show)}>{show ? "إخفاء" : "إظهار"}</button>
+      {fresh && <span className="xs mut">8 خانات أو أكثر</span>}</div>
+  );
+}
+type Via = "phone" | "email";
+type CodeStep = { via: Via; to: string; other: Via | null; ticket: string };
+type Res = { ok?: boolean; role?: string; needsName?: boolean; confirm?: { device: string; ticket: string }; code?: CodeStep };
+type Step = "in" | "up" | "upCode" | "newDevice" | "forgot" | "reset" | "device" | "name" | "locked";
 
-export function LoginForm({ next }: { next: string }) {
-  const [via, setVia] = useState<"phone" | "email">("phone"), [value, setValue] = useState(""), [step, setStep] = useState<"id" | "code" | "device" | "name" | "locked">("id");
-  const [code, setCode] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [wait, setWait] = useState(0), [dev, setDev] = useState<{ device: string; ticket: string } | null>(null), [name, setName] = useState("");
+export function LoginForm({ next, start }: { next: string; start: "in" | "up" }) {
+  const [step, setStep] = useState<Step>(start), [id, setId] = useState(""), [pass, setPass] = useState(""), [name, setName] = useState(""), [email, setEmail] = useState(""), [phone, setPhone] = useState("");
+  const [code, setCode] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [wait, setWait] = useState(0), [dev, setDev] = useState<{ device: string; ticket: string } | null>(null), [two, setTwo] = useState<CodeStep | null>(null);
   const role = useRef("student");
   useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
   // تحميل كامل: يمسح أي تحويل مخزّن من قبل الدخول، وإلا يدور المتصفح بين الدخول والشراء
   const leave = () => window.location.replace(next || (role.current === "student" ? "/my" : "/admin"));
+  const to = (s: Step) => { setStep(s); setErr(""); setCode(""); };
   const go = async (fn: () => Promise<void>) => {
     setBusy(true); setErr("");
-    try { await fn(); } catch (e) { const x = e as CallError; setErr(x.message); setCode(""); if (x.data?.locked) setStep("locked"); if (x.data?.expired) setStep("id"); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { const x = e as CallError; setCode(""); if (x.data?.locked) setStep("locked"); if (x.data?.restart) { setDev(null); setTwo(null); setStep("in"); } setErr(x.message); } finally { setBusy(false); }
   };
-  const send = () => go(async () => { await call("otpSend", { via, value }); setStep("code"); setCode(""); setWait(45); });
   const after = (x: Res) => {
-    if (x.confirm) { setDev(x.confirm); return setStep("device"); }
+    if (x.code) { setTwo(x.code); setWait(45); return to("newDevice"); }
+    if (x.confirm) { setDev(x.confirm); return to("device"); }
     role.current = x.role ?? "student";
-    if (x.needsName) return setStep("name");
+    if (x.needsName) { setName(""); return to("name"); }
     toast("أهلًا بك"); leave();
   };
-  const verify = (c = code) => go(async () => after(await call("otpVerify", { to: { via, value }, code: c }) as Res));
+  const signIn = () => go(async () => after(await call("login", { id: digits(id), password: pass }) as Res));
+  const acct = { name, email, phone, password: pass };
+  const upSend = () => go(async () => { await call("registerSend", acct); to("upCode"); setWait(45); });
+  const upDone = (c = code) => go(async () => after(await call("register", { ...acct, code: c }) as Res));
+  const newDone = (c = code) => two && go(async () => after(await call("loginCode", { ticket: two.ticket, via: two.via, code: c }) as Res));
+  const newSend = (via: Via) => two && go(async () => { const r = await call("loginSend", { ticket: two.ticket, via }) as { to: string }; setTwo({ ...two, via, to: r.to, other: via === two.via ? two.other : two.via }); setCode(""); setWait(45); });
+  const forgot = () => go(async () => { await call("forgotSend", { id: digits(id) }); setPass(""); to("reset"); setWait(45); });
+  const reset = () => go(async () => after(await call("forgotSave", { id: digits(id), code, password: pass }) as Res));
+
+  const Err = err ? <div className="alert bad sm" role="alert">{err}</div> : null;
+  const Btn = (t: string) => <button className={`btn pri big ${busy ? "busy" : ""}`}>{t}</button>;
+  const Again = (fn: () => void) => <button type="button" className="btn" disabled={wait > 0 || busy} onClick={fn}>{wait > 0 ? `إعادة الإرسال بعد ${wait} ث` : "إعادة إرسال الرمز"}</button>;
+  const Id = <label>رقم الجوال أو البريد<input dir="ltr" type="text" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="05XXXXXXXX" value={id} onChange={(e) => setId(e.target.value)} required maxLength={200} /></label>;
   return (
     <div className="card" style={{ padding: 26 }}>
-      {next.startsWith("/checkout") && step !== "name" && <div className="alert info sm" style={{ marginBottom: 14 }}>سجّل دخولك وبترجع لخطوة الدفع تلقائيًا.</div>}
-      {step === "id" && <><h1 style={{ fontSize: 28 }}>تسجيل / دخول</h1><p className="mut">ما تحتاج كلمة مرور. نرسل لك رمز تحقق.</p>
-        <div className="tabs" style={{ marginBottom: 14 }}>{(["phone", "email"] as const).map((k) => <button key={k} className={via === k ? "on" : ""} aria-pressed={via === k} onClick={() => { setVia(k); setValue(""); setErr(""); }}><Ic n={k === "phone" ? "phone" : "mail"} />&nbsp;{k === "phone" ? "الجوال" : "البريد"}</button>)}</div>
-        <form className="form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-          <label>{via === "phone" ? "رقم الجوال" : "البريد الإلكتروني"}<input key={via} dir="ltr" type={via === "phone" ? "tel" : "email"} inputMode={via === "phone" ? "tel" : "email"} autoComplete={via === "phone" ? "tel" : "email"} placeholder={via === "phone" ? "05XXXXXXXX" : "name@example.com"} value={value} onChange={(e) => setValue(e.target.value)} required autoFocus /></label>
-          {err && <div className="alert bad sm" role="alert">{err}</div>}<button className={`btn pri big ${busy ? "busy" : ""}`}>إرسال رمز التحقق</button></form>
-        <p className="sm mut" style={{ margin: "14px 0 0" }}>بالمتابعة توافق على <Link href="/legal/terms">الشروط والأحكام</Link> و<Link href="/legal/privacy">سياسة الخصوصية</Link>. مسموح بجهازين كحد أقصى لكل حساب.</p></>}
-      {step === "code" && <><h1 style={{ fontSize: 28 }}>أدخل رمز التحقق</h1><p className="mut">أرسلنا رمزًا من 4 أرقام إلى <bdi dir="ltr">{value}</bdi>. صالح 5 دقائق.</p>
-        <form className="form" onSubmit={(e) => { e.preventDefault(); void verify(); }}><OtpInput value={code} set={setCode} onDone={verify} />{err && <div className="alert bad sm" role="alert">{err}</div>}<button className={`btn pri big ${busy ? "busy" : ""}`}>تأكيد</button></form>
-        <div className="row" style={{ marginTop: 12 }}><button className="btn" disabled={wait > 0 || busy} onClick={() => void send()}>{wait > 0 ? `إعادة الإرسال بعد ${wait} ث` : "إعادة إرسال الرمز"}</button><button className="btn" onClick={() => { setStep("id"); setErr(""); }}>تغيير {via === "phone" ? "الرقم" : "البريد"}</button></div></>}
-      {step === "locked" && <><h1 style={{ fontSize: 28 }}>تجاوزت عدد المحاولات</h1><div className="alert bad" role="alert"><Ic n="lock" /> {err}</div><button className="btn" style={{ marginTop: 14 }} onClick={() => { setStep("id"); setErr(""); }}>رجوع</button></>}
-      {step === "device" && dev && <><h1 style={{ fontSize: 26 }}>عندك جهازان مسجلان</h1><div className="alert warn" style={{ display: "block" }}>الحد الأقصى جهازان. إذا كملت، بيطلع حسابك من أقدم جهاز: <b><bdi>{dev.device}</bdi></b>.</div>{err && <div className="alert bad sm" role="alert" style={{ marginTop: 10 }}>{err}</div>}
-        <div className="row" style={{ marginTop: 14 }}><button className={`btn pri ${busy ? "busy" : ""}`} onClick={() => go(async () => after(await call("confirmDevice", { ticket: dev.ticket }) as Res))}>كمّل وادخل من هذا الجهاز</button><button className="btn" onClick={() => { setDev(null); setStep("id"); }}>إلغاء</button></div></>}
-      {step === "name" && <><h1 style={{ fontSize: 28 }}>وش اسمك؟</h1><p className="mut">يظهر في لوحتك وفواتيرك.</p><form className="form" onSubmit={(e) => { e.preventDefault(); void go(async () => { await call("profile", { name, major: "" }); toast("أهلًا بك"); leave(); }); }}><label>الاسم<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required minLength={2} maxLength={80} autoFocus /></label>{err && <div className="alert bad sm" role="alert">{err}</div>}<button className={`btn pri big ${busy ? "busy" : ""}`}>متابعة</button></form></>}
+      {next.startsWith("/checkout") && step !== "name" && <div className="alert info sm" style={{ marginBottom: 14 }}>ادخل حسابك وبترجع لخطوة الدفع تلقائيًا.</div>}
+      {(step === "in" || step === "up") && <div className="tabs" style={{ marginBottom: 16 }}>{([["in", "دخول"], ["up", "حساب جديد"]] as const).map(([k, l]) => <button key={k} type="button" className={step === k ? "on" : ""} aria-pressed={step === k} onClick={() => to(k)}>{l}</button>)}</div>}
+
+      {step === "in" && <><h1 style={{ fontSize: 28 }}>تسجيل الدخول</h1>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); void signIn(); }}>{Id}<PassInput label="كلمة المرور" value={pass} set={setPass} />{Err}{Btn("دخول")}</form>
+        <div className="row" style={{ marginTop: 12 }}><button type="button" className="btn" onClick={() => to("forgot")}>نسيت كلمة المرور</button></div>
+        <p className="sm mut" style={{ margin: "14px 0 0" }}>تبقى مسجلًا على هذا الجهاز لين تسجل خروج. مسموح بجهازين كحد أقصى لكل حساب.</p></>}
+
+      {step === "up" && <><h1 style={{ fontSize: 28 }}>إنشاء حساب</h1>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); void upSend(); }}>
+          <label>الاسم<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required minLength={2} maxLength={80} /></label>
+          <label>رقم الجوال<input dir="ltr" type="tel" autoComplete="tel" placeholder="05XXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} required /></label>
+          <label>البريد الإلكتروني<input dir="ltr" type="email" autoComplete="email" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={200} /></label>
+          <PassInput label="كلمة المرور" value={pass} set={setPass} fresh />{Err}{Btn("إنشاء الحساب")}</form>
+        <p className="sm mut" style={{ margin: "14px 0 0" }}>نرسل رمزًا واحدًا لتأكيد جوالك. بالمتابعة توافق على <Link href="/legal/terms">الشروط والأحكام</Link> و<Link href="/legal/privacy">سياسة الخصوصية</Link>.</p></>}
+
+      {step === "upCode" && <><h1 style={{ fontSize: 28 }}>أكّد رقم جوالك</h1><p className="mut">أرسلنا رمزًا من 4 أرقام إلى <bdi dir="ltr">{digits(phone)}</bdi>. صالح 5 دقائق.</p>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); void upDone(); }}><OtpInput value={code} set={setCode} onDone={upDone} />{Err}{Btn("تأكيد")}</form>
+        <div className="row" style={{ marginTop: 12 }}>{Again(() => void upSend())}<button type="button" className="btn" onClick={() => to("up")}>تعديل البيانات</button></div></>}
+
+      {step === "newDevice" && two && <><h1 style={{ fontSize: 28 }}>جهاز جديد</h1><p className="mut">أول مرة تدخل من هذا الجهاز. أرسلنا رمزًا إلى <bdi dir="ltr">{two.to}</bdi>، والمرات الجاية تكفي كلمة المرور.</p>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); void newDone(); }}><OtpInput value={code} set={setCode} onDone={(c) => void newDone(c)} />{Err}{Btn("تأكيد")}</form>
+        <div className="row" style={{ marginTop: 12 }}>{Again(() => void newSend(two.via))}{two.other && <button type="button" className="btn" disabled={busy} onClick={() => void newSend(two.other!)}>{two.other === "email" ? "أرسله على البريد" : "أرسله على الجوال"}</button>}<button type="button" className="btn" onClick={() => { setTwo(null); to("in"); }}>رجوع</button></div></>}
+
+      {step === "forgot" && <><h1 style={{ fontSize: 28 }}>كلمة مرور جديدة</h1><p className="mut">اكتب بريدك أو جوالك ونرسل لك رمزًا.</p>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); void forgot(); }}>{Id}{Err}{Btn("إرسال الرمز")}</form>
+        <div className="row" style={{ marginTop: 12 }}><button type="button" className="btn" onClick={() => to("in")}>رجوع</button></div></>}
+
+      {step === "reset" && <><h1 style={{ fontSize: 28 }}>كلمة مرور جديدة</h1><p className="mut">إذا كان <bdi dir="ltr">{digits(id)}</bdi> مسجلًا عندنا، بيوصله رمز من 4 أرقام صالح 5 دقائق.</p>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); void reset(); }}><OtpInput value={code} set={setCode} /><input type="hidden" autoComplete="username" value={id} readOnly /><PassInput label="كلمة المرور الجديدة" value={pass} set={setPass} fresh />{Err}{Btn("حفظ ودخول")}</form>
+        <p className="sm mut" style={{ margin: "12px 0 0" }}>تغييرها يطلّع حسابك من كل الأجهزة الثانية.</p>
+        <div className="row" style={{ marginTop: 12 }}>{Again(() => void forgot())}<button type="button" className="btn" onClick={() => to("forgot")}>رجوع</button></div></>}
+
+      {step === "locked" && <><h1 style={{ fontSize: 28 }}>تجاوزت عدد المحاولات</h1><div className="alert bad" role="alert"><Ic n="lock" /> {err}</div><div className="row" style={{ marginTop: 14 }}><button type="button" className="btn" onClick={() => to("in")}>رجوع</button></div></>}
+      {step === "device" && dev && <><h1 style={{ fontSize: 26 }}>عندك جهازان مسجلان</h1><div className="alert warn" style={{ display: "block" }}>الحد الأقصى جهازان. إذا كملت، بيطلع حسابك من أقدم جهاز: <b><bdi>{dev.device}</bdi></b>.</div>{err && <div style={{ marginTop: 10 }}>{Err}</div>}
+        <div className="row" style={{ marginTop: 14 }}><button type="button" className={`btn pri ${busy ? "busy" : ""}`} onClick={() => go(async () => after(await call("confirmDevice", { ticket: dev.ticket }) as Res))}>كمّل وادخل من هذا الجهاز</button><button type="button" className="btn" onClick={() => { setDev(null); to("in"); }}>إلغاء</button></div></>}
+      {step === "name" && <><h1 style={{ fontSize: 28 }}>وش اسمك؟</h1><p className="mut">يظهر في لوحتك وفواتيرك.</p><form className="form" onSubmit={(e) => { e.preventDefault(); void go(async () => { await call("profile", { name, major: "" }); toast("أهلًا بك"); leave(); }); }}><label>الاسم<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required minLength={2} maxLength={80} autoFocus /></label>{Err}{Btn("متابعة")}</form></>}
     </div>
   );
 }

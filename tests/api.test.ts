@@ -3,14 +3,16 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { zipSync, strToU8 } from "fflate";
-import { closeDb, courses, db, enrollments, items, notifications, orders, otpCodes, pendingReviews, progress, questions, rateLimits, users, mediaAssets, sections, attempts, replayEvents, javaFiles } from "../src/db";
+import { closeDb, courses, db, enrollments, items, notifications, orders, otpCodes, passwords, pendingReviews, progress, questions, rateLimits, users, mediaAssets, sections, attempts, replayEvents, javaFiles } from "../src/db";
 import { hmac } from "../src/lib/crypto";
+import { hashPassword } from "../src/lib/password";
 import { addDays, today } from "../src/lib/fmt";
 import { BULK_COLS } from "../src/actions/content";
 import { readXlsx, writeXlsx } from "../src/lib/xlsx";
 
 const URL_ = process.env.SITE_URL ?? "http://localhost:3000";
 if (process.env.APP_ENV === "production") throw new Error("لا تشغل الاختبارات على الإنتاج");
+const PASS = "Frost-77-java", PASS_HASH = await hashPassword(PASS);
 class Client {
   jar = new Map<string, string>();
   constructor(public ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1", public city = "") {}
@@ -27,10 +29,18 @@ class Client {
   async text(path: string) { return (await this.fetch(path)).text(); }
   /** الصفحة غير موجودة (الرد يتدفق بحالة 200 مع noindex، فنفحص المحتوى) */
   async gone(path: string) { const r = await this.fetch(path); return r.status === 404 || (await r.text()).includes("ما لقينا هذه الصفحة"); }
+  async code(purpose: string, value: string, code = "4321") {
+    await db.insert(otpCodes).values({ target: value, codeHash: hmac(`${purpose}:${value}:${code}`, "otp"), expiresAt: new Date(Date.now() + 60e3) });
+    return code;
+  }
+  /** دخول جاهز للاختبارات: ينشئ الحساب إذا ما كان موجود، ويمر بكل خطوات الجهاز الجديد */
   async login(phone: string) {
-    const code = "4321";
-    await db.insert(otpCodes).values({ target: phone, codeHash: hmac(`${phone}:${code}`, "otp"), expiresAt: new Date(Date.now() + 60e3) });
-    return this.call("otpVerify", { to: { via: "phone", value: phone }, code });
+    let [u] = await db.select().from(users).where(eq(users.phone, phone));
+    u ??= (await db.insert(users).values({ phone }).returning())[0];
+    await db.insert(passwords).values({ userId: u.id, hash: PASS_HASH }).onConflictDoUpdate({ target: passwords.userId, set: { hash: PASS_HASH } });
+    const r = await this.call("login", { id: phone, password: PASS });
+    if (!r.body.code) return r;
+    return this.call("loginCode", { ticket: r.body.code.ticket, via: r.body.code.via, code: await this.code("login", phone) });
   }
 }
 const rnd = () => "05" + String(Math.floor(Math.random() * 1e8)).padStart(8, "0");
@@ -80,25 +90,73 @@ test("CSRF والتحويل لموقع خارجي", async () => {
   assert.equal((await visitor.call("logout", {}, { origin: URL_, "sec-fetch-site": "cross-site" })).status, 403);
   assert.equal((await visitor.call("constructor")).status, 404);
 });
-test("OTP: ثلاث محاولات خاطئة ثم قفل، حتى مع الرمز الصحيح", async () => {
+const reg = (p: string, x = {}) => ({ name: "طالب جديد", phone: p, email: `t${p}@example.com`, password: PASS, ...x });
+test("إنشاء حساب: رمز واحد للجوال، ثلاث محاولات ثم قفل", async () => {
   const c = new Client(), p = rnd();
-  assert.equal((await c.call("otpSend", { via: "phone", value: p })).status, 200);
-  assert.equal((await c.call("otpSend", { via: "phone", value: p })).status, 429, "فاصل بين الرسائل");
-  await db.insert(otpCodes).values({ target: p, codeHash: hmac(`${p}:4321`, "otp"), expiresAt: new Date(Date.now() + 60e3) });
-  const to = { via: "phone", value: p };
-  assert.match((await c.call("otpVerify", { to, code: "1111" })).body.error, /محاولتان/);
-  assert.match((await c.call("otpVerify", { to, code: "1111" })).body.error, /محاولة واحدة/);
-  const l = await c.call("otpVerify", { to, code: "1111" });
+  for (const [x, m] of [[{ password: "12345678" }, /سهلة/], [{ password: "short" }, /8 خانات/], [{ password: p }, /جوالك/], [{ email: "x" }, /بريد/], [{ phone: "0512" }, /جوال/]] as const) { const r = await c.call("registerSend", reg(p, x)); assert.equal(r.status, 400); assert.match(r.body.error, m); }
+  assert.equal((await c.call("registerSend", reg(p))).status, 200);
+  assert.equal((await c.call("registerSend", reg(p))).status, 429, "فاصل بين الرسائل");
+  assert.equal((await db.select().from(users).where(eq(users.phone, p))).length, 0, "ما ينفتح حساب قبل الرمز");
+  await c.code("register", p);
+  assert.match((await c.call("register", { ...reg(p), code: "1111" })).body.error, /محاولتان/);
+  assert.match((await c.call("register", { ...reg(p), code: "1111" })).body.error, /محاولة واحدة/);
+  const l = await c.call("register", { ...reg(p), code: "1111" });
   assert.ok(l.status === 429 && l.body.locked);
-  assert.equal((await c.login(p)).status, 429);
-  assert.equal((await c.call("otpSend", { via: "phone", value: "0512" })).status, 400);
+  assert.equal((await c.call("register", { ...reg(p), code: "4321" })).status, 429, "مقفل حتى مع الرمز الصحيح");
+  const q = rnd(), d = new Client(); await d.code("register", q);
+  const ok = await d.call("register", { ...reg(q), code: "4321" });
+  assert.deepEqual([ok.body.ok, ok.body.role, ok.body.needsName], [true, "student", false]);
+  assert.equal((await d.call("prefs", { content: true, ann: true, expiry: true })).status, 200);
+  assert.ok((await new Client().call("registerSend", reg(q))).body.exists);
+  assert.equal((await new Client().call("registerSend", reg(rnd(), { email: reg(q).email }))).status, 409);
+  const [u] = await db.select().from(users).where(eq(users.phone, q)), [h] = await db.select().from(passwords).where(eq(passwords.userId, u.id));
+  assert.ok(h.hash.startsWith("scrypt$") && !h.hash.includes(PASS) && !u.emailVerifiedAt);
+  const page = await d.text("/account"); assert.ok(page.includes("كلمة المرور") && !page.includes("scrypt$"));
 });
-test("OTP: الرمز المنتهي مرفوض، والمستخدم ما يشتغل مرتين", async () => {
-  const c = new Client(), p = rnd(), to = { via: "phone", value: p };
-  await db.insert(otpCodes).values({ target: p, codeHash: hmac(`${p}:4321`, "otp"), expiresAt: new Date(Date.now() - 1000) });
-  assert.ok((await c.call("otpVerify", { to, code: "4321" })).body.expired);
-  assert.equal((await c.login(p)).status, 200);
-  assert.equal((await new Client().call("otpVerify", { to, code: "4321" })).status, 400);
+test("الرمز مربوط بغرضه ومرة وحدة، والمنتهي مرفوض", async () => {
+  const c = new Client(), p = rnd();
+  await c.code("login", p);
+  assert.equal((await c.call("register", { ...reg(p), code: "4321" })).status, 400, "رمز الدخول ما ينفع للتسجيل");
+  await db.insert(otpCodes).values({ target: p, codeHash: hmac(`register:${p}:4321`, "otp"), createdAt: new Date(Date.now() + 1000), expiresAt: new Date(Date.now() - 1000) });
+  await db.update(otpCodes).set({ consumedAt: new Date() }).where(eq(otpCodes.codeHash, hmac(`login:${p}:4321`, "otp")));
+  assert.ok((await c.call("register", { ...reg(p), code: "4321" })).body.expired);
+  await c.code("reset", p); await c.call("forgotSave", { id: p, code: "4321", password: PASS });
+  assert.equal((await db.select().from(users).where(eq(users.phone, p))).length, 0, "الاستعادة ما تنشئ حساب");
+});
+test("الدخول: الجهاز المعروف بكلمة المرور فقط، والجديد يحتاج رمز، وخمس محاولات ثم قفل", async () => {
+  const p = rnd(), mail = reg(p).email, a = new Client(); await a.code("register", p); await a.call("register", { ...reg(p), code: "4321" });
+  await a.call("logout"); assert.equal((await a.call("prefs", {})).status, 401);
+  assert.equal((await a.call("login", { id: mail, password: PASS })).body.ok, true, "نفس الجهاز بدون رمز، بالبريد");
+  const b = new Client(), r = await b.call("login", { id: p, password: PASS });
+  assert.ok(r.body.code && !r.body.ok && r.body.code.other === null && !JSON.stringify(r.body).includes(p));
+  assert.equal((await b.call("prefs", {})).status, 401, "كلمة المرور لوحدها ما تدخله");
+  await b.code("login", p);
+  assert.equal((await b.call("loginCode", { ticket: "x." + r.body.code.ticket, via: "phone", code: "4321" })).status, 400);
+  assert.equal((await b.call("loginCode", { ticket: r.body.code.ticket, via: "phone", code: "4321" })).body.ok, true);
+  const bad = await a.call("login", { id: p, password: "wrong-pass-1" }), none = await a.call("login", { id: rnd(), password: "wrong-pass-1" });
+  assert.deepEqual([bad.status, bad.body.error], [none.status, none.body.error], "نفس الرسالة سواء موجود أو لا");
+  for (let i = 0; i < 4; i++) await a.call("login", { id: p, password: "wrong-pass-1" });
+  assert.ok((await a.call("login", { id: p, password: PASS })).body.locked);
+});
+test("نسيت كلمة المرور: تطلّع الأجهزة الثانية، وتغييرها من الحساب", async () => {
+  const p = rnd(), a = new Client(), b = new Client(); await a.login(p);
+  const [s1, s2] = [await b.call("forgotSend", { id: p }), await b.call("forgotSend", { id: rnd() })];
+  assert.deepEqual([s1.status, s1.body], [s2.status, s2.body], "ما نكشف وجود الحساب");
+  await b.code("reset", p);
+  assert.equal((await b.call("forgotSave", { id: p, code: "4321", password: "New-pass-2026" })).body.role, "student");
+  assert.equal((await a.call("prefs", {})).status, 401, "القديم طلع");
+  assert.equal((await a.call("login", { id: p, password: PASS })).status, 400);
+  assert.ok((await a.call("login", { id: p, password: "New-pass-2026" })).body.code, "الجهاز المطرود يحتاج رمز");
+  assert.equal((await b.call("passwordSave", { current: "nope", password: "Third-pass-1" })).status, 400);
+  assert.equal((await b.call("passwordSave", { current: "New-pass-2026", password: "Third-pass-1" })).status, 200);
+  assert.equal((await b.call("prefs", { content: true, ann: true, expiry: true })).status, 200, "الجهاز الحالي يبقى");
+});
+test("الجلسة تتجدد مع الاستخدام", async () => {
+  const p = rnd(), a = new Client(); await a.login(p); const [u] = await db.select().from(users).where(eq(users.phone, p));
+  await db.execute(sql`update sessions set expires_at = now() + interval '1 day' where user_id = ${u.id}`); await db.execute(sql`update devices set last_seen_at = now() - interval '1 hour' where user_id = ${u.id}`);
+  await a.text("/my");
+  const [s] = await db.execute<{ d: number }>(sql`select extract(day from expires_at - now())::int as d from sessions where user_id = ${u.id}`);
+  assert.ok(s.d >= 59);
 });
 test("شراء: كوبون خاطئ برسالة عامة، والدفع يفتح المادة من الإشعار فقط", async () => {
   assert.equal((await student.login(phone)).body.needsName, true);

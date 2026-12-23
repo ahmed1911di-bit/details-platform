@@ -20,6 +20,8 @@ export const users = pgTable("users", {
   name: text("name"),
   phone: text("phone").unique(),
   email: text("email").unique(),
+  /** ينكتب بعد إثبات ملكية البريد برمز. البريد المكتوب عند التسجيل يبقى غير مؤكد */
+  emailVerifiedAt: at("email_verified_at"),
   major: text("major"),
   role: roleEnum("role").notNull().default("student"),
   suspendedAt: at("suspended_at"),
@@ -36,6 +38,13 @@ export const staffPermissions = pgTable("staff_permissions", {
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   perm: text("perm").notNull(),
 }, (t) => [primaryKey({ columns: [t.userId, t.perm] })]);
+
+/** في جدول منفصل عشان ما تنقرأ بالغلط مع بيانات المستخدم. القيمة مشفّرة باتجاه واحد */
+export const passwords = pgTable("passwords", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  hash: text("hash").notNull(),
+  updatedAt: at("updated_at").notNull().defaultNow(),
+});
 
 export const devices = pgTable("devices", {
   id: id(),

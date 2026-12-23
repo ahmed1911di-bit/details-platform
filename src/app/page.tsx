@@ -9,7 +9,7 @@ import { allCourses, publicTree, viewer } from "@/lib/content";
 import { getSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
-const STEPS = [["سجّل", "برقم جوالك أو بريدك، ويوصلك رمز تحقق خلال ثوانٍ. بدون كلمة مرور."], ["ادفع", "بمدى أو Apple Pay أو البطاقة، عبر بوابة دفع سعودية."], ["ابدأ فورًا", "تنفتح المادة كاملة، وتكمل من جوالك أو جهازك من نفس الدقيقة."]];
+const STEPS = [["سجّل", "باسمك وجوالك وبريدك، ويوصلك رمز واحد يأكد رقمك."], ["ادفع", "بمدى أو Apple Pay أو البطاقة، عبر بوابة دفع سعودية."], ["ابدأ فورًا", "تنفتح المادة كاملة، وتكمل من جوالك أو جهازك من نفس الدقيقة."]];
 
 export default async function Home() {
   const [courses, { site, faq }, says] = await Promise.all([allCourses(), getSettings(), db.select().from(testimonials).orderBy(desc(testimonials.createdAt)).limit(6)]);

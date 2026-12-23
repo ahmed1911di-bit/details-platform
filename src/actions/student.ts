@@ -1,7 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
-  attempts, courses, db, devices, enrollments, favorites, htmlStates, itemFiles, mediaAssets, mistakes, notes, notifications, orders, pastExams, pendingReviews, progress, pushSubscriptions, questions, quizzes, replayEvents, sessions, surveyQuestions, surveyResponses, users, watchDays,
+  attempts, courses, db, devices, enrollments, favorites, htmlStates, itemFiles, mediaAssets, mistakes, notes, notifications, orders, passwords, pastExams, pendingReviews, progress, pushSubscriptions, questions, quizzes, replayEvents, sessions, surveyQuestions, surveyResponses, users, watchDays,
 } from "@/db";
 import { ApiError, bad, forbidden, missing } from "@/lib/api";
 import { HTML_STATE_MAX } from "@/lib/html";
@@ -273,11 +273,11 @@ export const deviceRemove = action("user", z.object({ id }), async ({ id }, user
 });
 export const deleteAccount = action("student", z.object({ confirm: z.literal("حذف", { error: "اكتب كلمة «حذف» للتأكيد" }) }), async (_, user) => {
   await db.transaction(async (tx) => {
-    for (const t of [notes, favorites, progress, htmlStates, watchDays, mistakes, notifications, pushSubscriptions, surveyResponses, pendingReviews, sessions, devices] as const) await tx.delete(t).where(eq(t.userId, user.id));
+    for (const t of [passwords, notes, favorites, progress, htmlStates, watchDays, mistakes, notifications, pushSubscriptions, surveyResponses, pendingReviews, sessions, devices] as const) await tx.delete(t).where(eq(t.userId, user.id));
     await tx.delete(attempts).where(eq(attempts.userId, user.id));
     await tx.execute(sql`delete from login_events where user_id = ${user.id}`);
     await tx.update(enrollments).set({ revokedAt: new Date() }).where(eq(enrollments.userId, user.id));
-    await tx.update(users).set({ name: null, phone: null, email: null, major: null, flagReason: null, deletedAt: new Date() }).where(eq(users.id, user.id));
+    await tx.update(users).set({ name: null, phone: null, email: null, emailVerifiedAt: null, major: null, flagReason: null, deletedAt: new Date() }).where(eq(users.id, user.id));
   });
   await endSession();
   return { ok: true };

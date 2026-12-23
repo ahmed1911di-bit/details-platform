@@ -46,7 +46,7 @@ export function AdminBody({ op, children }: { op: { id: string; label: string } 
       await call("undo", { id: op.id });
       toast(`تراجعنا عن: ${op.label}`);
       const up = /^(\/admin\/(content|quizzes))\/[0-9a-f-]{36}/.exec(path);
-      if (up && op.label.startsWith("أضاف عنصر")) return r.push(up[1]);
+      if (up && /^أضاف (عنصر|اختبارًا قصير)/.test(op.label)) return r.push(up[1]);
       go(() => { r.refresh(); setKey((k) => k + 1); });
     } catch (e) { toast((e as Error).message, true); r.refresh(); } finally { setBusy(false); }
   };

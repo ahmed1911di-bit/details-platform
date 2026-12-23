@@ -10,9 +10,10 @@ import { call, Modal, toast, useAct } from "./client";
 import { CodeBlanks } from "./blanks";
 import { CodeInput } from "./code-input";
 import { Numbered } from "./code";
+import { FileButton } from "./pdf";
 import { Bd, Ic } from "./ui";
 
-export type PubQ = { id: string; type: "mcq" | "output" | "error" | "complete" | "code"; prompt: string; code: string; options: string[]; caseSensitive: boolean; points: number; answerMode: "text" | "file" | "both" };
+export type PubQ = { id: string; type: "mcq" | "output" | "error" | "complete" | "code"; prompt: string; code: string; options: string[]; caseSensitive: boolean; points: number; answerMode: "text" | "file" | "both"; file?: { itemId: string; mediaId: string } | null };
 /** نص فيه `كود` بين علامتين */
 export const Rich = ({ children }: { children: string }) => <>{children.split(/`([^`]+)`/).map((p, i) => (i % 2 ? <code key={i} dir="ltr" style={{ unicodeBidi: "isolate" }}>{p}</code> : <Bd key={i}>{p}</Bd>))}</>;
 
@@ -24,7 +25,7 @@ export function QInput({ q, value, set, scope }: { q: PubQ; value: AnswerValue |
   const v = typeof value === "object" && value && "line" in value ? value : { line: 0, fix: "" };
   return <div className="qerr"><label className="qlab">رقم السطر<input type="number" inputMode="numeric" min={1} dir="ltr" value={v.line || ""} onChange={(e) => set({ ...v, line: Math.max(0, Math.floor(+e.target.value) || 0) })} /></label><label className="qlab" style={{ flex: "1 1 220px" }}>السطر بعد التصحيح<textarea className="qtext mono" dir="ltr" spellCheck={false} autoCapitalize="off" autoCorrect="off" rows={2} value={v.fix} onChange={(e) => set({ ...v, fix: e.target.value })} /></label></div>;
 }
-const Head = ({ q, n }: { q: PubQ; n?: number }) => <><div className="row" style={{ marginBottom: 6 }}><span className="chip">{QTYPE[q.type]}</span>{q.points > 1 && <span className="chip">{marks(q.points)}</span>}</div><div style={{ fontWeight: 700, whiteSpace: "pre-wrap" }}>{n !== undefined && `السؤال ${n}: `}<Rich>{q.prompt}</Rich></div>{q.code && q.type !== "complete" && !(q.type === "code" && q.answerMode !== "file") && <Numbered code={q.code} />}</>;
+const Head = ({ q, n }: { q: PubQ; n?: number }) => <><div className="row" style={{ marginBottom: 6 }}><span className="chip">{QTYPE[q.type]}</span>{q.points > 1 && <span className="chip">{marks(q.points)}</span>}</div><div style={{ fontWeight: 700, whiteSpace: "pre-wrap" }}>{n !== undefined && `السؤال ${n}: `}<Rich>{q.prompt}</Rich></div>{q.file && <div style={{ marginTop: 12 }}><FileButton itemId={q.file.itemId} mediaId={q.file.mediaId} label="ورقة السؤال" sub="PDF" open /></div>}{q.code && q.type !== "complete" && !(q.type === "code" && q.answerMode !== "file") && <Numbered code={q.code} />}</>;
 
 /** نبقى في نفس الصفحة، ونرفع بداية الاختبار لأعلى الشاشة إذا كانت مخفية */
 const toQuiz = () => setTimeout(() => { const e = document.getElementById("quiz"); if (e && e.getBoundingClientRect().top < 0) e.scrollIntoView({ block: "start" }); }, 60);

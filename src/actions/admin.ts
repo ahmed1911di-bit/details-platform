@@ -313,7 +313,7 @@ const http = z.union([z.literal(""), z.url("اكتب رابطًا كاملًا �
 const cfg = p("settings");
 const checkVideo = async (m: string | null) => { if (m && one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, m))).kind !== "video") throw bad("اختر ملف فيديو"); };
 export const siteSave = action(cfg, z.object({
-  heroTitle: opt(80).default(""), heroText: opt(300).default(""), teacher: opt(80), bio: opt(5000), aboutShort: opt(500), introMediaId: id.nullable(),
+  heroTitle: opt(80).default(""), heroText: opt(300).default(""), showPath: z.boolean().default(true), teacher: opt(80), bio: opt(5000), aboutShort: opt(500), introMediaId: id.nullable(),
   whatsapp: z.union([z.literal(""), phone]), askWhatsapp: z.union([z.literal(""), phone]).default(""), email: z.union([z.literal(""), email]), telegram: http, x: http,
 }), async (v, user) => {
   await checkVideo(v.introMediaId);

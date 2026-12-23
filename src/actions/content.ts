@@ -355,7 +355,7 @@ export const mediaRename = action(media, z.object({ id, name: title }), async ({
 export const mediaDelete = action(media, z.object({ id }), async ({ id }, user) => {
   const a = one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, id)));
   const [{ n }] = await db.execute<{ n: number }>(sql`select (select count(*) from items where media_id = ${id}) + (select count(*) from item_files where media_id = ${id}) + (select count(*) from exam_videos where media_id = ${id})
-    + (select count(*) from past_exams where questions_media_id = ${id} or answers_media_id = ${id}) + (select count(*) from courses where intro_media_id = ${id}) + (select count(*) from settings where key = 'site' and value->>'introMediaId' = ${id}) as n`);
+    + (select count(*) from past_exams where questions_media_id = ${id} or answers_media_id = ${id}) + (select count(*) from courses where intro_media_id = ${id}) + (select count(*) from questions where file_media_id = ${id} and deleted_at is null) + (select count(*) from settings where key = 'site' and value->>'introMediaId' = ${id}) as n`);
   if (Number(n)) throw bad("الملف مستخدم في المادة. افصله من العناصر أولًا.");
   await deleteAsset(a);
   await audit(user, "حذف ملفًا من المكتبة", a.name);
@@ -449,12 +449,41 @@ export const quizSettings = action(quiz, z.object({ itemId: id, minutes: z.numbe
   await audit(user, "عدّل إعدادات اختبار", (await theItem(itemId)).title);
   return { ok: true };
 });
+/** يضيف اختبار جديد ويحدد مكانه في المادة، من صفحة الاختبارات نفسها */
+const place = async (sectionId: string, folderId: string | null) => {
+  const s = one(await db.select().from(sections).where(eq(sections.id, sectionId)), "اختر مكان الاختبار");
+  if (folderId) one(await db.select().from(folders).where(and(eq(folders.id, folderId), eq(folders.sectionId, sectionId))), "المجلد غير موجود");
+  return s;
+};
+export const quizAdd = action(quiz, z.object({ sectionId: id, folderId: id.nullable(), title }), async ({ sectionId, folderId, title }, user) => {
+  const s = await place(sectionId, folderId);
+  return db.transaction(async (tx) => {
+    const [i] = await tx.insert(items).values({ courseId: s.courseId, sectionId, folderId, type: "quiz", title, position: await nextPos(tx, sectionId) }).returning();
+    await tx.insert(quizzes).values({ itemId: i.id });
+    await audit(user, "أضاف اختبارًا قصيرًا", title, tx);
+    return { id: i.id };
+  });
+});
+/** عنوان الاختبار ومكانه وحالته */
+export const quizPlace = action(quiz, z.object({ itemId: id, sectionId: id, folderId: id.nullable(), title, status: z.enum(["draft", "published", "soon"]) }), async ({ itemId, sectionId, folderId, title, status }, user) => {
+  const i = await theItem(itemId), s = await place(sectionId, folderId);
+  if (i.type !== "quiz") throw missing();
+  if (s.courseId !== i.courseId) throw bad("النقل داخل نفس المادة فقط");
+  if (status === "published" && !(await db.select({ id: questions.id }).from(questions).where(and(eq(questions.itemId, itemId), isNull(questions.deletedAt))).limit(1)).length) throw bad("أضف أسئلة للاختبار قبل النشر");
+  const moved = i.sectionId !== sectionId || i.folderId !== folderId;
+  await db.update(items).set({ title, status, sectionId, folderId, publishOn: null, ...(moved && { position: await nextPos(db, sectionId) }) }).where(eq(items.id, itemId));
+  await audit(user, status !== i.status ? `غيّر حالة الاختبار إلى ${STATUS_AR[status]}` : moved ? "نقل اختبارًا" : "عدّل اختبارًا", title);
+  return { ok: true };
+});
 export const questionSave = action(quiz, z.object({
-  id: id.optional(), itemId: id, type: z.enum(["mcq", "output", "error", "complete", "code"]), points: z.number().int("الدرجة رقم صحيح").min(1, "أقل درجة 1").max(100).default(1), answerMode: z.enum(["text", "file", "both"]).default("both"), prompt: z.string().trim().min(1, "اكتب نص السؤال").max(3000), code: z.string().max(20_000).default(""),
+  id: id.optional(), itemId: id, type: z.enum(["mcq", "output", "error", "complete", "code"]), points: z.number().int("الدرجة رقم صحيح").min(1, "أقل درجة 1").max(100).default(1), answerMode: z.enum(["text", "file", "both"]).default("both"), fileMediaId: id.nullable().default(null), prompt: z.string().trim().max(3000), code: z.string().max(20_000).default(""),
   options: z.array(z.string().trim().max(1000)).max(8).default([]), correctIndex: z.number().int().min(0).max(7).default(0), errorLine: z.number().int().min(0).max(9999).default(0),
   accepted: z.array(z.string().max(5000)).max(30).default([]), caseSensitive: z.boolean().default(true), explanation: z.string().trim().max(5000).default(""), lessonItemId: id.nullable().default(null),
 }), async ({ id, ...v }, user) => {
   v.code = cleanCode(v.code).replace(/\s+$/, "");
+  if (v.type !== "code") v.fileMediaId = null;
+  if (v.fileMediaId && one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, v.fileMediaId)), "الملف غير موجود في المكتبة").kind !== "pdf") throw bad("ورقة السؤال لازم تكون PDF");
+  if (!v.prompt) { if (!v.fileMediaId) throw bad(v.type === "code" ? "اكتب السؤال أو ارفع ملفه" : "اكتب نص السؤال"); v.prompt = "حل السؤال اللي في الملف"; }
   if (v.type === "complete") {
     const n = blanksOf(v.code);
     if (!n) throw bad("حدد فراغ واحد على الأقل داخل الكود");

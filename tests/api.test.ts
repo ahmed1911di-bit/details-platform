@@ -592,3 +592,26 @@ test("سؤال كود: ينتظر المدرس، والدرجة توصل، وا�
   assert.equal((await admin.call("undo", { id: o.id })).status, 200); x = await at(); assert.deepEqual([x.score, x.pending], [0, 1]);
   await db.delete(questions).where(eq(questions.id, q.id));
 });
+
+test("الاختبار من صفحة الاختبارات: مكانه ونشره، وسؤال كود بملف مرفق", async () => {
+  const mark = crypto.randomUUID().slice(0, 8), T = `كويز-${mark}`, secs = await db.select().from(sections).where(and(eq(sections.courseId, c2.id), eq(sections.kind, "chapter"))), [A, B] = secs;
+  const st = new Client(), ph = rnd(); await st.login(ph); const [u] = await db.select().from(users).where(eq(users.phone, ph));
+  assert.equal((await st.call("quizAdd", { sectionId: A.id, folderId: null, title: T })).status, 403);
+  const add = await admin.call("quizAdd", { sectionId: A.id, folderId: null, title: T }); assert.equal(add.status, 200); const id = add.body.id as string;
+  const put = (o: object) => admin.call("quizPlace", { itemId: id, sectionId: A.id, folderId: null, title: T, status: "draft", ...o });
+  assert.match((await put({ status: "published" })).body.error, /أسئلة/, "بدون أسئلة ما ينشر");
+  const [src] = await db.select().from(mediaAssets).where(and(eq(mediaAssets.kind, "pdf"), eq(mediaAssets.status, "ready"))), clone = async (n: string) => (await db.insert(mediaAssets).values({ kind: "pdf", name: `${n}-${mark}.pdf`, provider: src.provider, ref: src.ref, status: "ready" }).returning())[0], m = await clone("سؤال"), m2 = await clone("ثاني");
+  assert.match((await admin.call("questionSave", { itemId: id, type: "code", prompt: "", points: 5 })).body.error, /ارفع ملفه/);
+  assert.equal((await admin.call("questionSave", { itemId: id, type: "code", prompt: "", points: 5, fileMediaId: m.id })).status, 200);
+  assert.equal((await put({ status: "published", sectionId: B.id })).status, 200);
+  const [i] = await db.select().from(items).where(eq(items.id, id)); assert.deepEqual([i.status, i.sectionId], ["published", B.id]);
+  assert.ok((await admin.text("/admin/quizzes?course=java-2")).includes(T));
+  const get = (c: Client, mediaId = m.id) => c.call("file", { itemId: id, mediaId }).then((r) => r.status);
+  assert.equal(await get(st), 403, "بدون اشتراك"); assert.equal(await get(visitor), 403);
+  await admin.call("grant", { userId: u.id, courseId: c2.id, until: addDays(today(), 3) });
+  assert.equal(await get(st), 404, "قبل ما يبدأ"); await st.call("quizStart", { itemId: id });
+  assert.equal(await get(st), 200); assert.equal(await get(st, m2.id), 404, "ملف ثاني من المكتبة");
+  assert.ok((await st.text(`/lesson/${id}`)).includes("ورقة السؤال"));
+  assert.notEqual((await admin.call("mediaDelete", { id: m.id })).status, 200, "مستخدم في سؤال");
+  await db.delete(items).where(eq(items.id, id)); await db.delete(mediaAssets).where(eq(mediaAssets.name, m.name)); await db.delete(mediaAssets).where(eq(mediaAssets.name, m2.name));
+});

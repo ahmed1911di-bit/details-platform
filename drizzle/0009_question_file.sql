@@ -1,0 +1,2 @@
+ALTER TABLE "questions" ADD COLUMN "file_media_id" uuid;--> statement-breakpoint
+ALTER TABLE "questions" ADD CONSTRAINT "questions_file_media_id_media_assets_id_fk" FOREIGN KEY ("file_media_id") REFERENCES "public"."media_assets"("id") ON DELETE set null ON UPDATE no action;

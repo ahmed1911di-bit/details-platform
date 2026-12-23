@@ -14,12 +14,11 @@ import { HERO } from "@/lib/labels";
 import { getSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
-/** نفس ترتيب المجلدات داخل كل تشابتر */
 const PATH: [ItemKind, string, string][] = [
-  ["video", "شرح التشابتر", "مقسّم على أجزاء، وكل جزء يشرح فكرة وحدة على كود."],
-  ["code", "اللابات", "ورقة اللاب، وبعدها فيديو الحل. حاول بنفسك قبل ما تشوفه."],
-  ["pdf", "التدريبات", "أسئلة إضافية على الأفكار اللي ما تغطيها اللابات."],
-  ["exam", "الاختبارات السابقة", "أسئلة التشابتر من الاختبارات السابقة، ومعها الحل."],
+  ["video", "شرح بالفيديو", "مقسّم على أجزاء، وكل جزء يشرح فكرة على كود."],
+  ["code", "اللابات", "ورقة اللاب وفيديو حله. حاول بنفسك قبل ما تشوفه."],
+  ["pdf", "تدريبات", "أسئلة على الأفكار اللي ما تغطيها اللابات."],
+  ["exam", "اختبارات سابقة", "أسئلة من اختبارات سابقة ومعها حلها."],
 ];
 const JOIN = [["سجّل", "باسمك وجوالك وبريدك."], ["ادفع", "بمدى أو Apple Pay أو البطاقة، لوحدك أو مع مجموعة بسعر أقل."], ["ابدأ", "تنفتح لك المادة، وتكمل من أي جهاز من نفس الدقيقة."]];
 /** نماذج واضحة أنها نماذج: تظهر في نسخة التجربة لين تنضاف أول آراء حقيقية */
@@ -38,28 +37,27 @@ export default async function Home() {
   return (
     <>
       <section className="hero3"><div className="wrap">
-        <div><h1><Bd>{site.heroTitle || HERO.title}</Bd></h1><p className="lead"><Bd>{site.heroText || HERO.text}</Bd></p>
-          <div className="row">{member ? <Link className="btn pri big" href="/my">أكمل مذاكرتك</Link> : <a className="btn pri big" href="#courses">شوف المواد</a>}{free && !member && <Link className="btn big ghost" href={`/lesson/${free.id}`}>جرّب درس مجاني</Link>}</div>
+        <div><h1>{(site.heroTitle || HERO.title).split("\n").filter(Boolean).map((l, k) => <span key={k} className={k ? "hl" : ""}><Bd>{l}</Bd></span>)}</h1><p className="lead"><Bd>{site.heroText || HERO.text}</Bd></p>
+          <div className="row">{member ? <Link className="btn pri big" href="/my">أكمل مذاكرتك</Link> : <a className="btn pri big" href="#courses">شوف المواد</a>}{free && !member && <Link className="btn big" href={`/lesson/${free.id}`}>جرّب درس مجاني</Link>}</div>
           <p className="for">لطلاب كلية الحاسب في جامعة الإمام</p></div>
         {video ? <div className="hvid"><Player source={{ introId: video.id }} title="مقطع تعريفي" duration={video.durationSec} /></div> : <Scene />}
       </div></section>
 
       {list.length > 0 && <Says list={list} sample={sample} />}
 
-      <section className="band" id="courses"><div className="wrap"><h2>{member ? "مادتك" : "المواد"}</h2><div className="grid g3">{cards.map((x) => <CourseCard key={x.c.id} {...x} />)}</div></div></section>
+      <section className="hsec" id="courses"><div className="wrap"><h2>{member ? "مادتك" : "المواد"}</h2><div className="grid g3">{cards.map((x) => <CourseCard key={x.c.id} {...x} />)}</div></div></section>
 
-      <section className="band path"><div className="wrap"><h2>وش تلقى في كل تشابتر</h2>
-        <ol>{PATH.map(([t, h, d]) => <li key={h}><TypeIcon t={t} /><div><h3>{h}</h3><p>{d}</p></div></li>)}</ol>
-        <p className="also">ومعها اختبار قصير يتصحح على طول، وخطة مذاكرة قبل كل اختبار، ومكان تسأل فيه تحت كل درس.</p></div></section>
+      {site.showPath && <section className="hsec path"><div className="wrap"><h2>وش تلقى في المواد</h2>
+        <ul>{PATH.map(([t, h, d]) => <li key={h}><TypeIcon t={t} /><div><h3>{h}</h3><p>{d}</p></div></li>)}</ul></div></section>}
 
-      {site.aboutShort && <section className="band"><div className="wrap meet"><h2>{site.teacher ? `مين ${site.teacher}؟` : "مين يشرح؟"}</h2><p><Bd>{site.aboutShort}</Bd></p><Link className="btn" href="/about">اقرأ أكثر</Link></div></section>}
+      {site.aboutShort && <section className="hsec"><div className="wrap meet"><h2>{site.teacher ? `مين ${site.teacher}؟` : "مين يشرح؟"}</h2><p><Bd>{site.aboutShort}</Bd></p><Link className="btn" href="/about">اقرأ أكثر</Link></div></section>}
 
-      <section className="band"><div className="wrap joinf">
+      <section className="hsec"><div className="wrap joinf">
         {!member && <div><h2>كيف تشترك</h2><ol className="join">{JOIN.map(([t, d]) => <li key={t}><b>{t}</b> <Bd>{d}</Bd></li>)}</ol></div>}
         {faq.length > 0 && <div><h2>أسئلة شائعة</h2>{faq.map((f) => <details className="faq" key={f.q}><summary><span><Bd>{f.q}</Bd></span></summary><p><Bd>{f.a}</Bd></p></details>)}</div>}
       </div></section>
 
-      {more.length > 0 && <section className="band"><div className="wrap"><h2>مواد ثانية</h2><p className="mut">تقدر تشترك فيها من الحين إذا حاب تبدأ بدري.</p><div className="grid g3">{more.map((x) => <CourseCard key={x.c.id} {...x} />)}</div></div></section>}
+      {more.length > 0 && <section className="hsec"><div className="wrap"><h2>مواد ثانية</h2><div className="grid g3">{more.map((x) => <CourseCard key={x.c.id} {...x} />)}</div></div></section>}
     </>
   );
 }

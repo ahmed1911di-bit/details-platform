@@ -58,6 +58,11 @@ export const file = action("any", z.object({ itemId: id, mediaId: id, download: 
     const [x] = await db.select().from(pastExams).where(eq(pastExams.itemId, itemId));
     ok = x?.questionsMediaId === mediaId || x?.answersMediaId === mediaId;
   }
+  if (!ok && i.type === "quiz" && user) {
+    // ورقة سؤال داخل اختبار: للإدارة، وللطالب بعد ما يبدأ
+    const [q] = await db.select({ id: questions.id }).from(questions).where(and(eq(questions.itemId, itemId), eq(questions.fileMediaId, mediaId)));
+    ok = !!q && (user.role !== "student" || !!(await db.select({ id: attempts.id }).from(attempts).where(and(eq(attempts.itemId, itemId), eq(attempts.userId, user.id))).limit(1))[0]);
+  }
   const [a] = ok ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, mediaId)) : [];
   if (!a || a.kind === "video" || a.status !== "ready") throw missing("الملف غير متاح");
   if (download && a.kind === "html" && !i.allowDownload) throw new ApiError(403, "تحميل هذا الملف غير متاح");

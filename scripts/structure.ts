@@ -1,5 +1,5 @@
 /** يطبّق هيكل القنوات على المواد مرة وحدة. يضيف الناقص فقط: ما يحذف محتوى ولا يغيّر عنوانًا عدّله المدير. */
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { courses, db, folders, items, pastExams, sections, settings, studyPlans, type Tx } from "../src/db";
 import { EXAM_FOLDERS, EXAM_KINDS } from "../src/lib/labels";
 import type { Faq, Legal, Site } from "../src/lib/settings";
@@ -103,4 +103,15 @@ export async function applyTexts() {
     if (faq) await put("faq", faq.map((x) => ({ ...x, a: x.a.replace("ويرسله لربعه", "ويرسله لزملائه") })));
     await put(K, 1);
   });
+}
+
+/** المدرس يكتب «الميد» مو «الميدترم» (مرة وحدة) */
+export async function applyWords() {
+  const K = "wordsMid";
+  if ((await db.select().from(settings).where(eq(settings.key, K)))[0]) return;
+  await db.execute(sql`update exam_dates set name = 'الميد' where name in ('ميدترم', 'ميد')`);
+  await db.execute(sql`update exam_dates set name = replace(name, 'ميدترم', 'ميد') where name like '%ميدترم%'`);
+  await db.execute(sql`update study_plans set title = replace(title, 'ميدترم', 'ميد'), body = replace(body, 'ميدترم', 'ميد') where concat(title, body) like '%ميدترم%'`);
+  await db.execute(sql`update announcements set title = replace(title, 'ميدترم', 'ميد'), body = replace(body, 'ميدترم', 'ميد') where concat(title, body) like '%ميدترم%'`);
+  await db.insert(settings).values({ key: K, value: 1 });
 }

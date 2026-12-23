@@ -9,7 +9,7 @@ import { audit } from "./audit";
  * وحذف ملف من المكتبة (الملف نفسه انحذف)، والمساعدون، وتسجيل خروج الأجهزة.
  */
 const UNDOABLE = new Set(`chapterAdd sectionAdd sectionRename sectionDelete sectionOrder folderAdd folderRename folderDelete folderOrder itemAdd itemSave itemDelete itemMove publishMany
-stampsSave filesSave javaUpload javaSave javaOrder javaDelete examSave templateSave cloneCourse cloneActivate cloneDelete mediaRename bulkImport quizSettings questionSave questionDelete questionOrder
+stampsSave filesSave javaUpload javaSave javaOrder javaDelete examSave templateSave cloneCourse cloneActivate cloneDelete mediaRename bulkImport quizSettings quizAdd quizPlace questionSave questionDelete questionOrder
 annAdd annSave annDelete planAdd examDay planDelete sectionPlanSave askSave askDelete codeGrade answerReject surveyAdd surveyEdit surveyDelete grant revoke suspend termAdd termSave extendAll extendOne
 couponAdd couponToggle siteSave courseSave faqSave legalSave testimonialAdd testimonialDelete`.split(/\s+/));
 export const canUndo = (name: string) => UNDOABLE.has(name);

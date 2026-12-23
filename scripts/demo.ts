@@ -73,8 +73,8 @@ for (const [t, free, kind, ch] of [["Quiz | الفصل الأول 2025", true, "
   await db.insert(examVideos).values([{ itemId: e, mediaId: v3, title: "حل السؤال الأول", position: 0 }, { itemId: e, mediaId: v2, title: "حل السؤال الثاني", position: 1 }]);
 }
 await db.insert(terms).values({ name: "فصل تجريبي", startsOn: addDays(today(), -60), endsOn: addDays(today(), 90) });
-const [plan] = await db.insert(studyPlans).values({ courseId: c.id, title: "خطة المذاكرة لميدترم Java 2", itemIds: [p1, p2, g, qz] }).returning();
-await db.insert(examDates).values({ courseId: c.id, name: "ميدترم", day: addDays(today(), 3), planId: plan.id });
+const [plan] = await db.insert(studyPlans).values({ courseId: c.id, title: "خطة المذاكرة لميد Java 2", itemIds: [p1, p2, g, qz] }).returning();
+await db.insert(examDates).values({ courseId: c.id, name: "الميد", day: addDays(today(), 3), planId: plan.id });
 await db.insert(announcements).values([{ courseId: c.id, title: "نزل حل Lab 6 كامل", body: "فيديو الحل وملفات Java موجودة داخل Chapter 6.", pinned: true, membersOnly: true }, { title: "أهلًا بكم في ديتيلز", body: "الشروحات صارت مرتبة هنا، وقروب كل مادة للنقاش." }]);
 await db.insert(coupons).values([{ code: "TEST20", type: "pct", value: 20, expiresOn: addDays(today(), 60), maxUses: 100 }, { code: "OLD10", type: "pct", value: 10, expiresOn: addDays(today(), -10), maxUses: 100 }]);
 console.log("انضاف المحتوى التجريبي");

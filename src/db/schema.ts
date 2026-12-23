@@ -240,6 +240,8 @@ export const questions = pgTable("questions", {
   points: integer("points").notNull().default(1),
   /** سؤال الكود: الطالب يكتب، أو يرفع ملفات .java، أو الاثنين. المدرس يصححه بنفسه */
   answerMode: text("answer_mode").$type<"text" | "file" | "both">().notNull().default("both"),
+  /** ورقة السؤال PDF بدل كتابته */
+  fileMediaId: uuid("file_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
   lessonItemId: uuid("lesson_item_id").references(() => items.id, { onDelete: "set null" }),
   position: integer("position").notNull().default(0),
   deletedAt: at("deleted_at"),

@@ -615,3 +615,39 @@ test("الاختبار من صفحة الاختبارات: مكانه ونشره
   assert.notEqual((await admin.call("mediaDelete", { id: m.id })).status, 200, "مستخدم في سؤال");
   await db.delete(items).where(eq(items.id, id)); await db.delete(mediaAssets).where(eq(mediaAssets.name, m.name)); await db.delete(mediaAssets).where(eq(mediaAssets.name, m2.name));
 });
+
+test("التدريب التفاعلي: تلميح بدون كشف الجواب، والحل بعد محاولتين، والملخص في النهاية", async () => {
+  const mark = crypto.randomUUID().slice(0, 8), [sec] = await db.select().from(sections).where(and(eq(sections.courseId, c2.id), eq(sections.kind, "chapter")));
+  const id = (await admin.call("quizAdd", { sectionId: sec.id, folderId: null, title: `كويز-${mark}`, interactive: true })).body.id as string;
+  const add = (o: object) => admin.call("questionSave", { itemId: id, lessonItemId: free.id, ...o }).then((r) => assert.equal(r.status, 200, JSON.stringify(r.body)));
+  await add({ type: "mcq", prompt: `أول-${mark}`, options: ["أ", "ب", "ج", "د"], correctIndex: 2, hint: `تلميح-${mark}`, explanation: `شرح-${mark}` });
+  await add({ type: "output", prompt: "وش يطبع؟", code: "System.out.println(5);", accepted: ["5"] });
+  await add({ type: "code", prompt: "اكتب كلاس", accepted: ["class A { }"] });
+  await admin.call("quizPlace", { itemId: id, sectionId: sec.id, folderId: null, title: `كويز-${mark}`, status: "published", isFree: false });
+  const qs = await db.select().from(questions).where(eq(questions.itemId, id)).orderBy(questions.position), [a, b, c] = qs;
+  const st = new Client(), ph = rnd(); await st.login(ph); const [u] = await db.select().from(users).where(eq(users.phone, ph));
+  const check = (questionId: string, value: unknown) => st.call("drillCheck", { itemId: id, questionId, value }), show = (questionId: string) => st.call("drillShow", { itemId: id, questionId });
+  assert.equal((await check(a.id, 2)).status, 403, "للمشتركين");
+  await admin.call("grant", { userId: u.id, courseId: c2.id, until: addDays(today(), 3) });
+  let page = await st.text(`/lesson/${id}`); assert.ok(page.includes(`أول-${mark}`) && page.includes("تدريب تفاعلي") && !page.includes(`تلميح-${mark}`) && !page.includes(`شرح-${mark}`), "ما يتسرب شيء");
+  let r = await check(a.id, 0); assert.deepEqual([r.body.correct, r.body.tries, r.body.hint, r.body.lesson.id], [false, 1, `تلميح-${mark}`, free.id]); assert.ok(!("correctIndex" in r.body));
+  assert.equal((await show(a.id)).status, 400, "الحل بعد محاولتين");
+  await check(a.id, 1); assert.equal((await show(a.id)).body.correctIndex, 2);
+  r = await check(b.id, "23"); assert.equal(r.body.near, "");
+  r = await check(b.id, "5"); assert.equal(r.body.correct, true);
+  assert.equal((await check(c.id, "x")).status, 404); assert.equal((await show(c.id)).body.accepted[0], "class A { }");
+  page = (await st.text(`/lesson/${id}`)).replace(/<!--.*?-->/g, ""); assert.ok(page.includes("خلصت الأسئلة") && page.includes("حليت 0 من 2 من أول محاولة") && page.includes(`شرح-${mark}`));
+  const [p] = await db.select().from(progress).where(and(eq(progress.userId, u.id), eq(progress.itemId, id))); assert.ok(p?.completedAt);
+  assert.ok((await st.text("/mistakes")).includes(`أول-${mark}`), "الغلط ينضاف لأخطائي");
+  assert.equal((await st.call("drillReset", { itemId: id })).status, 200); assert.ok(!(await st.text(`/lesson/${id}`)).includes("خلصت الأسئلة"));
+  assert.equal((await st.call("drillCheck", { itemId: quiz.id, questionId: a.id, value: 1 })).status, 404, "الاختبار العادي ما ينكشف");
+  assert.equal((await admin.call("drillCheck", { itemId: id, questionId: b.id, value: "4" })).body.correct, false, "المدير يجربه");
+  await db.delete(items).where(eq(items.id, id));
+});
+test("«ابدأ هنا»: كل درس فيه مجاني أو للمشتركين حسب اختيار المدرس", async () => {
+  const [sec] = await db.select().from(sections).where(and(eq(sections.courseId, c2.id), eq(sections.kind, "start")));
+  const [i] = await db.insert(items).values({ courseId: c2.id, sectionId: sec.id, type: "text", title: "ابدأ-تجربة", body: "نص", status: "published" }).returning();
+  assert.ok((await visitor.text(`/lesson/${i.id}`)).includes("للمشتركين"));
+  await admin.call("itemSave", { id: i.id, isFree: true }); assert.ok(!(await visitor.text(`/lesson/${i.id}`)).includes("هذا الدرس للمشتركين"));
+  await db.delete(items).where(eq(items.id, i.id));
+});

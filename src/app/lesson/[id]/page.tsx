@@ -17,7 +17,7 @@ import { db, favorites, items, lessonQuestions, notes, progress, surveyQuestions
 import { currentUser } from "@/lib/auth";
 import { accessTo, courseById, getItem, lessonExtras, percent, publicTree, loadTree, viewer } from "@/lib/content";
 import { bytes, duration, fdate, sar } from "@/lib/fmt";
-import { shortTitle } from "@/lib/labels";
+import { DRILL, shortTitle } from "@/lib/labels";
 import { can } from "@/lib/perms";
 import { getSettings } from "@/lib/settings";
 
@@ -25,7 +25,7 @@ type P = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; 
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const i = await getItem((await params).id);
   if (!i || i.status === "draft") return { robots: { index: false } };
-  const free = i.isFree || i.sectionKindIsStart;
+  const free = i.isFree;
   return { title: i.title, robots: free ? undefined : { index: false }, alternates: { canonical: `/lesson/${i.id}` } };
 }
 
@@ -77,7 +77,7 @@ export default async function Lesson({ params, searchParams }: P) {
         <details key={s.id} className={`isec ${cur ? "cur" : ""}`} open={cur}><summary className="isech"><span style={{ flex: 1 }}><b><Bd>{s.title}</Bd></b></span>{v.student && s.kind === "chapter" && <span className="xs mut">{y}%</span>}{v.student && y === 100 && <Ic n="check" c="donec" />}<span className="chev"><Ic n="chev" /></span></summary><div className="isecb"><SectionBody s={s} v={v} cur={id} /></div></details>); })}</>
   );
   const head = (
-    <div><div className="row"><span className="chip">{x.exam?.minutes ? "اختبار تجريبي" : TYPE_LABEL[i.type]}</span><BadgeChip b={i.badge} />{!!x.asset?.durationSec && <span className="chip"><Ic n="clock" /> {duration(x.asset.durationSec)}</span>}{(i.isFree || i.sectionKindIsStart) && !v.own && <span className="chip ok">مجاني</span>}{i.status === "draft" && <span className="chip warn">مسودة</span>}<span className="sp" /><IndexDrawer>{index}</IndexDrawer></div>
+    <div><div className="row"><span className="chip">{x.exam?.minutes ? "اختبار تجريبي" : flat[at]?.drill ? DRILL : TYPE_LABEL[i.type]}</span><BadgeChip b={i.badge} />{!!x.asset?.durationSec && <span className="chip"><Ic n="clock" /> {duration(x.asset.durationSec)}</span>}{i.isFree && !v.own && <span className="chip ok">مجاني</span>}{i.status === "draft" && <span className="chip warn">مسودة</span>}<span className="sp" /><IndexDrawer>{index}</IndexDrawer></div>
       <h1 style={{ fontSize: "clamp(22px,3.4vw,30px)", margin: "10px 0 0" }}><Bd>{shortTitle(i.title)}</Bd></h1>{i.note && <div className="alert info sm" style={{ marginTop: 10 }}><Ic n="note" /><span style={{ whiteSpace: "pre-wrap" }}><Bd>{i.note}</Bd></span></div>}</div>
   );
   const mock = i.type === "exam" ? x.exam?.minutes ?? null : null, isVid = i.type === "video" || (i.type === "exam" && !mock);

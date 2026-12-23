@@ -31,7 +31,6 @@ export const NeedLogin = ({ next }: { next: string }) => (
 export const CourseTabs = ({ list, cur, base }: { list: { slug: string; name: string }[]; cur: string; base: string }) => list.some((c) => c.slug !== cur) && (
   <div className="tabs">{list.map((c) => <Link key={c.slug} href={`${base}/${c.slug}`} className={c.slug === cur ? "on" : ""} aria-current={c.slug === cur ? "page" : undefined}><Bd>{c.name}</Bd></Link>)}</div>
 );
-export const shortName = (n: string) => n.replace(/^Java\s+(\d).*/, "J$1").slice(0, 3);
 
 /** نص طويل: السطر اللي يبدأ بـ ## عنوان، والباقي فقرات بأسطرها */
 export const Sections = ({ children }: { children: string }) => (

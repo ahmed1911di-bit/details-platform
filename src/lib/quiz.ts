@@ -13,7 +13,7 @@ export async function openAttempt(userId: string, itemId: string) {
   return a ?? null;
 }
 
-const complete = (tx: Tx, userId: string, itemId: string) =>
+export const completeItem = (tx: Tx, userId: string, itemId: string) =>
   tx.insert(progress).values({ userId, itemId, completedAt: new Date() })
     .onConflictDoUpdate({ target: [progress.userId, progress.itemId], set: { completedAt: sql`coalesce(${progress.completedAt}, now())` } });
 
@@ -44,7 +44,7 @@ export async function finishAttempt(attemptId: string, auto: boolean) {
     }
     await tx.update(attempts).set({ score, total: totalOf(qs), pending }).where(eq(attempts.id, a.id));
     // يكتمل بالحل مهما كانت الدرجة، إلا إذا تسلّم فاضي
-    if (qs.some((q) => !isBlank(q.type, a.draft[q.id]))) await complete(tx, a.userId, a.itemId);
+    if (qs.some((q) => !isBlank(q.type, a.draft[q.id]))) await completeItem(tx, a.userId, a.itemId);
     return { ...a, score, total: totalOf(qs), pending };
   });
 }

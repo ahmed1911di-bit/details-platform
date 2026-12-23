@@ -2,6 +2,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   attempts, courses, db, devices, enrollments, favorites, htmlStates, itemFiles, mediaAssets, mistakes, notes, notifications, orders, lessonQuestions, passwords, pastExams, pendingReviews, progress, pushSubscriptions, questions, quizzes, replayEvents, sessions, surveyQuestions, surveyResponses, users, watchDays,
+  drills, items, type DrillState,
 } from "@/db";
 import { joinable, openGroup, pendingGroups } from "@/lib/groups";
 import { ApiError, bad, forbidden, missing } from "@/lib/api";
@@ -10,10 +11,10 @@ import { endSession, type User } from "@/lib/auth";
 import { accessTo, activeEnrollments, currentTerm, getItem, owns } from "@/lib/content";
 import { env } from "@/lib/env";
 import { clock, today } from "@/lib/fmt";
-import { gradeAnswer, isBlank, isClose } from "@/lib/grade";
+import { gradeAnswer, gradeBlanks, isBlank, isClose, normOutput } from "@/lib/grade";
 import { fileUrl, playbackUrl } from "@/lib/media";
 import { createCheckout, discountOf, findCoupon, reconcile, settle } from "@/lib/pay";
-import { addMistake, finishAttempt, liveQuestions, totalOf, openAttempt } from "@/lib/quiz";
+import { addMistake, completeItem, finishAttempt, type Question, liveQuestions, totalOf, openAttempt } from "@/lib/quiz";
 import { limit } from "@/lib/ratelimit";
 import { action } from "./define";
 
@@ -59,9 +60,9 @@ export const file = action("any", z.object({ itemId: id, mediaId: id, download: 
     ok = x?.questionsMediaId === mediaId || x?.answersMediaId === mediaId;
   }
   if (!ok && i.type === "quiz" && user) {
-    // ورقة سؤال داخل اختبار: للإدارة، وللطالب بعد ما يبدأ
+    // ورقة سؤال داخل اختبار: للإدارة وفي التدريب التفاعلي، وللطالب بعد ما يبدأ الاختبار
     const [q] = await db.select({ id: questions.id }).from(questions).where(and(eq(questions.itemId, itemId), eq(questions.fileMediaId, mediaId)));
-    ok = !!q && (user.role !== "student" || !!(await db.select({ id: attempts.id }).from(attempts).where(and(eq(attempts.itemId, itemId), eq(attempts.userId, user.id))).limit(1))[0]);
+    ok = !!q && (user.role !== "student" || !!(await drillQuiz(itemId)) || !!(await db.select({ id: attempts.id }).from(attempts).where(and(eq(attempts.itemId, itemId), eq(attempts.userId, user.id))).limit(1))[0]);
   }
   const [a] = ok ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, mediaId)) : [];
   if (!a || a.kind === "video" || a.status !== "ready") throw missing("الملف غير متاح");
@@ -199,6 +200,59 @@ export const mistakeCheck = action("student", z.object({ questionId: id, value: 
   return { correct: false, explanation: q.explanation };
 });
 
+/* ---------- التدريب التفاعلي ---------- */
+const drillQuiz = async (itemId: string) => (await db.select().from(quizzes).where(and(eq(quizzes.itemId, itemId), eq(quizzes.interactive, true))))[0];
+/** يقفل صف الطالب، ويعدّل حالة السؤال، ويكمّل الدرس لما تخلص الأسئلة */
+async function drill(user: User, itemId: string, questionId: string, step: (q: Question, s: DrillState[string]) => DrillState[string]) {
+  const i = await openItem(user, itemId);
+  if (i.type !== "quiz" || !(await drillQuiz(itemId))) throw missing();
+  const qs = await liveQuestions(itemId), q = qs.find((x) => x.id === questionId);
+  if (!q) throw missing("السؤال غير موجود. حدّث الصفحة");
+  return db.transaction(async (tx) => {
+    const key = and(eq(drills.userId, user.id), eq(drills.itemId, itemId));
+    await tx.insert(drills).values({ userId: user.id, itemId }).onConflictDoNothing();
+    const [row] = await tx.select().from(drills).where(key).for("update"), was = row.state[questionId] ?? { n: 0 }, now = was.d ? was : step(q, was);
+    const state = { ...row.state, [questionId]: now }, finished = qs.every((x) => state[x.id]?.d);
+    await tx.update(drills).set({ state, finishedAt: finished ? row.finishedAt ?? new Date() : null }).where(key);
+    if (user.role === "student" && q.type !== "code") {
+      if (now.n > was.n && !was.n) await addMistake(tx, user.id, questionId);
+      else if (now.d === "ok" && !was.d && !now.n) await tx.update(mistakes).set({ resolvedAt: new Date() }).where(and(eq(mistakes.userId, user.id), eq(mistakes.questionId, questionId), isNull(mistakes.resolvedAt)));
+    }
+    if (finished && user.role === "student") await completeItem(tx, user.id, itemId);
+    return { q, s: now };
+  });
+}
+const bare = (s: string) => normOutput(s, false).replace(/\s/g, "");
+/** ما نعطي الجواب: نقول وش الناقص، والتلميح، ووين انشرح */
+export const drillCheck = action("user", z.object({ itemId: id, questionId: id, value: answer }), async ({ itemId, questionId, value }, user) => {
+  let right = false;
+  const { q, s } = await drill(user, itemId, questionId, (q, s) => {
+    if (q.type === "code") throw missing();
+    if (isBlank(q.type, value)) throw bad("اكتب إجابتك أولًا");
+    right = gradeAnswer(q, value);
+    return right ? { ...s, d: "ok" } : { n: s.n + 1 };
+  });
+  if (right) return { correct: true as const };
+  let near = "";
+  if (q.type === "complete") { const m = gradeBlanks(q, value), k = m.filter(Boolean).length; if (k) near = `الصح لين الحين ${k} من ${m.length}.`; }
+  else if (q.type === "error") near = typeof value === "object" && value && "line" in value && +value.line === q.errorLine ? "رقم السطر صح. راجع التصحيح." : "الخطأ مو في هذا السطر.";
+  else if (q.type === "output" && q.accepted.some((x) => bare(x) === bare(String(value)))) near = "قريب! راجع المسافات والأسطر وحالة الأحرف.";
+  const [l] = q.lessonItemId ? await db.select({ id: items.id, title: items.title }).from(items).where(eq(items.id, q.lessonItemId)) : [];
+  return { correct: false as const, tries: s.n, near, hint: q.hint, lesson: l ?? null };
+});
+/** الحل: بعد محاولتين، أو لسؤال الكود يقارن حله بالنموذجي */
+export const drillShow = action("user", z.object({ itemId: id, questionId: id }), async ({ itemId, questionId }, user) => {
+  const { q } = await drill(user, itemId, questionId, (q, s) => {
+    if (q.type !== "code" && s.n < 2) throw bad("حاول مرتين أول");
+    return { ...s, d: q.type === "code" ? "self" : "shown" };
+  });
+  return { correctIndex: q.correctIndex, errorLine: q.errorLine, accepted: q.accepted, explanation: q.explanation };
+});
+export const drillReset = action("user", z.object({ itemId: id }), async ({ itemId }, user) => {
+  await db.update(drills).set({ state: {}, finishedAt: null }).where(and(eq(drills.userId, user.id), eq(drills.itemId, itemId)));
+  return { ok: true };
+});
+
 /* ---------- الاستبيان ---------- */
 export const survey = action("student", z.object({ itemId: id, answers: z.record(z.string(), z.string().max(1000)) }), async ({ itemId, answers }, user) => {
   const i = await openItem(user, itemId);
@@ -300,7 +354,7 @@ export const deviceRemove = action("user", z.object({ id }), async ({ id }, user
 });
 export const deleteAccount = action("student", z.object({ confirm: z.literal("حذف", { error: "اكتب كلمة «حذف» للتأكيد" }) }), async (_, user) => {
   await db.transaction(async (tx) => {
-    for (const t of [passwords, notes, favorites, progress, htmlStates, watchDays, mistakes, notifications, pushSubscriptions, surveyResponses, pendingReviews, sessions, devices] as const) await tx.delete(t).where(eq(t.userId, user.id));
+    for (const t of [passwords, notes, favorites, progress, drills, htmlStates, watchDays, mistakes, notifications, pushSubscriptions, surveyResponses, pendingReviews, sessions, devices] as const) await tx.delete(t).where(eq(t.userId, user.id));
     await tx.delete(attempts).where(eq(attempts.userId, user.id));
     await tx.execute(sql`delete from login_events where user_id = ${user.id}`);
     await tx.update(enrollments).set({ revokedAt: new Date() }).where(eq(enrollments.userId, user.id));

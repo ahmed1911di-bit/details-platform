@@ -2,8 +2,9 @@ import Link from "next/link";
 import type { Course, Item, Section, Tree } from "@/lib/content";
 import { percent } from "@/lib/content";
 import { count, days, daysUntil, duration, elements, fdate, fdateS, sar } from "@/lib/fmt";
-import { shortTitle, splitTitle } from "@/lib/labels";
-import { BadgeChip, Bar, Bd, Ic, shortName, TYPE_LABEL, TypeIcon } from "./ui";
+import { DRILL, shortTitle, splitTitle } from "@/lib/labels";
+import { CourseArt, coverOf } from "./cover";
+import { BadgeChip, Bar, Bd, Ic, TYPE_LABEL, TypeIcon } from "./ui";
 
 export type View = { own: boolean; student: boolean; staff: boolean; done: Set<string> };
 export const canOpen = (i: Item, v: View) => (v.staff && v.own) || (i.live && (i.isFree || v.own));
@@ -11,7 +12,7 @@ export const canOpen = (i: Item, v: View) => (v.staff && v.own) || (i.live && (i
 /** full: برا صفحة المادة، نكتب التشابتر جنب العنوان */
 export function ItemRow({ i, v, cur, full }: { i: Item; v: View; cur?: boolean; full?: boolean }) {
   const st = splitTitle(i.title);
-  const open = canOpen(i, v), meta: string[] = [...(full && st.chapter ? [st.chapter] : []), TYPE_LABEL[i.type]];
+  const open = canOpen(i, v), meta: string[] = [...(full && st.chapter ? [st.chapter] : []), i.drill ? DRILL : TYPE_LABEL[i.type]];
   if (i.durationSec) meta.push(duration(i.durationSec));
   if (i.type === "exam" && i.videoCount) meta.push(count(i.videoCount, "فيديو حل واحد", "فيديوهان للحل", "فيديوهات حل", "فيديو حل"));
   if (i.type === "code" && i.javaCount) meta.push(count(i.javaCount, "ملف واحد", "ملفان", "ملفات", "ملفًا"));
@@ -49,7 +50,8 @@ export function CourseCard({ c, t, v }: { c: Course; t: Tree; v: View }) {
   const p = percent(t.items, v.done);
   return (
     <div className="card ccard">
-      <div className="top"><span className={`cico t-${["video", "exam", "text"][c.position % 3]}`} aria-hidden="true">{shortName(c.name)}</span><div><h3 style={{ margin: 0 }}><Bd>{c.name}</Bd></h3><span className="xs mut"><bdi className="mono">{c.code}</bdi> · {c.nameAr}</span></div></div>
+      <div className={`cover cv${coverOf(c)}`}><div><h3><Bd>{c.name}</Bd></h3><span><bdi>{c.code}</bdi></span></div><CourseArt k={coverOf(c)} /></div>
+      <b><Bd>{c.nameAr}</Bd></b>
       <p className="sm mut" style={{ margin: 0 }}><Bd>{c.description}</Bd></p>
       <span style={{ flex: 1 }} />
       {v.student ? <><div><div className="row sm"><span>تقدّمك</span><span className="sp" /><b>{p}%</b></div><Bar p={p} /></div><Link className="btn pri" href={`/courses/${c.slug}`}>ادخل المادة</Link></>

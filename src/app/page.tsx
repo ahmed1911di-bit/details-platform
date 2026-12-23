@@ -4,6 +4,7 @@ import { desc, eq } from "drizzle-orm";
 import { CourseCard } from "@/components/course";
 import { Player } from "@/components/player";
 import { Says } from "@/components/says";
+import { Reveal } from "@/components/reveal";
 import { Scene } from "@/components/scene";
 import { Bd, TypeIcon, type ItemKind } from "@/components/ui";
 import { db, mediaAssets, testimonials } from "@/db";
@@ -35,7 +36,7 @@ export default async function Home() {
   const free = cards.flatMap((x) => x.t.items).find((i) => i.live && i.isFree && i.type === "video") ?? cards.flatMap((x) => x.t.items).find((i) => i.live && i.isFree);
   const sample = !says.length && !isProd(), list = sample ? SAMPLE : says.map((s) => s.text);
   return (
-    <>
+    <><Reveal />
       <section className="hero3"><div className="wrap">
         <div><h1>{(site.heroTitle || HERO.title).split("\n").filter(Boolean).map((l, k) => <span key={k} className={k ? "hl" : ""}><Bd>{l}</Bd></span>)}</h1><p className="lead"><Bd>{site.heroText || HERO.text}</Bd></p>
           <div className="row">{member ? <Link className="btn pri big" href="/my">أكمل مذاكرتك</Link> : <a className="btn pri big" href="#courses">شوف المواد</a>}{free && !member && <Link className="btn big" href={`/lesson/${free.id}`}>جرّب درس مجاني</Link>}</div>

@@ -61,7 +61,7 @@ export function ContentTree({ course, sections, template, assets }: { course: { 
         {(i.status === "scheduled" || i.status === "soon") && <input type="date" value={i.publishOn ?? ""} onChange={(e) => e.target.value && void save(i, { publishOn: e.target.value }, "تم حفظ التاريخ")} aria-label="تاريخ النزول" />}
         <select value={i.folderId ? `f:${i.folderId}` : `s:${s.id}`} onChange={(e) => { const [k, id] = [e.target.value[0], e.target.value.slice(2)]; const to = k === "s" ? id : secs.find((x) => x.folders.some((f) => f.id === id))!.id; void place(i.id, to, k === "f" ? id : null, null); }} aria-label="انقل إلى" style={{ maxWidth: 190 }}>
           {secs.filter((x) => i.type !== "exam" || x.kind === "exams").map((x) => <optgroup key={x.id} label={x.title}><option value={`s:${x.id}`}>{x.folders.length ? "بدون مجلد" : x.title}</option>{x.folders.map((f) => <option key={f.id} value={`f:${f.id}`}>{f.name}</option>)}</optgroup>)}</select>
-        {s.kind !== "start" && <label className="row xs" style={{ gap: 6 }}>مجاني <Switch on={i.isFree} set={(v) => void save(i, { isFree: v }, v ? "صار معاينة مجانية" : "ألغينا المعاينة المجانية")} label="معاينة مجانية" /></label>}
+        {<label className="row xs" style={{ gap: 6 }}>مجاني <Switch on={i.isFree} set={(v) => void save(i, { isFree: v }, v ? "صار معاينة مجانية" : "ألغينا المعاينة المجانية")} label="معاينة مجانية" /></label>}
         <button className="btn icon" onClick={() => bump(s, i, -1)} aria-label="أعلى"><Ic n="up" /></button><button className="btn icon" onClick={() => bump(s, i, 1)} aria-label="أسفل"><Ic n="down" /></button>
         <Link className="btn icon" href={`/admin/content/${i.id}`} aria-label={`تعديل ${i.title}`}><Ic n="edit" /></Link>
       </span></div>

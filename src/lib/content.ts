@@ -12,7 +12,7 @@ export type Course = typeof courses.$inferSelect;
 export type Item = {
   id: string; courseId: string; sectionId: string; folderId: string | null; type: typeof items.$inferSelect["type"]; title: string;
   status: typeof items.$inferSelect["status"]; publishOn: string | null; isFree: boolean; position: number; tags: string[];
-  mediaId: string | null; durationSec: number; javaCount: number; videoCount: number; soon: boolean; live: boolean; badge: Badge | null; note: string; minutes: number | null;
+  mediaId: string | null; durationSec: number; javaCount: number; drill: boolean; videoCount: number; soon: boolean; live: boolean; badge: Badge | null; note: string; minutes: number | null;
 };
 export type Folder = { id: string; name: string; items: Item[] };
 export type Section = {
@@ -45,15 +45,15 @@ export async function loadTree(course: Course, opts: { drafts?: boolean } = {}):
       publishOn: items.publishOn, isFree: items.isFree, position: items.position, tags: items.tags, mediaId: items.mediaId, badge: items.badge, note: items.note,
       minutes: sql<number | null>`(select e.minutes from past_exams e where e.item_id = items.id)`,
       durationSec: sql<number>`coalesce((select m.duration_sec from media_assets m where m.id = items.media_id and m.kind = 'video'), 0) + coalesce((select sum(m.duration_sec)::int from exam_videos v join media_assets m on m.id = v.media_id where v.item_id = items.id), 0)`,
+      drill: sql<boolean>`coalesce((select z.interactive from quizzes z where z.item_id = items.id), false)`,
       javaCount: sql<number>`(select count(*)::int from java_files j where j.item_id = items.id)`,
       videoCount: sql<number>`(select count(*)::int from exam_videos v where v.item_id = items.id)`,
     }).from(items).where(eq(items.courseId, course.id)).orderBy(asc(items.position), asc(items.createdAt)),
   ]);
   const day = today();
-  const free = new Set(secs.filter((s) => s.kind === "start").map((s) => s.id));
   const list: Item[] = its.map((i) => {
     const live = i.status === "published" || (i.status === "scheduled" && !!i.publishOn && i.publishOn <= day);
-    return { ...i, isFree: i.isFree || free.has(i.sectionId), live, soon: !live && i.status !== "draft" };
+    return { ...i, live, soon: !live && i.status !== "draft" };
   }).filter((i) => opts.drafts || i.status !== "draft");
   const out: Section[] = secs.map((s) => {
     const mine = list.filter((i) => i.sectionId === s.id);
@@ -91,11 +91,10 @@ export async function owns(user: User | null, courseId: string) {
   return (await activeEnrollments(user.id)).some((e) => e.courseId === courseId);
 }
 
-type ItemRow = typeof items.$inferSelect & { sectionKindIsStart: boolean };
+type ItemRow = typeof items.$inferSelect;
 export async function getItem(id: string): Promise<ItemRow | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
-  const [r] = await db.select({ i: items, kind: sections.kind }).from(items).innerJoin(sections, eq(sections.id, items.sectionId)).where(eq(items.id, id));
-  return r ? { ...r.i, sectionKindIsStart: r.kind === "start" } : null;
+  return (await db.select().from(items).where(eq(items.id, id)))[0] ?? null;
 }
 export type Access = "open" | "locked" | "soon" | "hidden";
 export async function accessTo(user: User | null, i: ItemRow): Promise<Access> {
@@ -103,7 +102,7 @@ export async function accessTo(user: User | null, i: ItemRow): Promise<Access> {
   if (i.status === "draft") return "hidden";
   const live = i.status === "published" || (i.status === "scheduled" && !!i.publishOn && i.publishOn <= today());
   if (!live) return "soon";
-  if (i.isFree || i.sectionKindIsStart || (await owns(user, i.courseId))) return "open";
+  if (i.isFree || (await owns(user, i.courseId))) return "open";
   return "locked";
 }
 

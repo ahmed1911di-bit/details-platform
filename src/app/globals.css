@@ -92,8 +92,12 @@ body.hasbuy .fab{bottom:92px}
 
 /* home */
 .ccard{display:flex;flex-direction:column;gap:10px}
-.ccard .top{display:flex;gap:12px;align-items:center}
-.cico{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;font:700 15px var(--mono),monospace;flex:none}
+/* غلاف المادة */
+.card.ccard{padding-top:0;overflow:hidden}
+.cover{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -18px 8px;padding:18px 20px;height:148px}.cover h3{font-size:30px;margin:0;line-height:1.1}.cover span bdi{font-size:14px;color:var(--mut)}
+.cv0{background:var(--pri2);--n:var(--pri);--h:var(--acc)}.cv1{background:var(--acc2);--n:var(--acc);--h:var(--pri)}.cv2{background:var(--tv);--n:var(--tvi);--h:var(--pri)}
+.art{height:108px;width:108px;flex:none;overflow:visible}.art rect{fill:var(--n)}.art rect.hot{fill:var(--h)}.art path{fill:none;stroke:var(--n);stroke-width:4;opacity:.45}
+.cicon{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;flex:none}.cicon .art{width:32px;height:32px}
 .price{font-size:22px;font-weight:700}.price small{font-size:14px;color:var(--mut);font-weight:500}
 details.faq{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 16px;margin-bottom:10px}
 details.faq summary{cursor:pointer;padding:14px 0;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:10px}
@@ -454,3 +458,23 @@ body:has(.abar) .toasts{bottom:100px}body:has(.abar) .fab{display:none}@media(ma
 .solved{border-top:1px solid var(--line)}.solved>summary{display:flex;gap:12px;align-items:center;cursor:pointer;list-style:none;padding:14px 18px}.solved>summary::-webkit-details-marker{display:none}.solved[open]>summary .chev{transform:rotate(180deg)}.solved>div{padding:4px 18px 20px}
 .btn.pick{min-width:48px;padding:0 12px;justify-content:center;font-weight:700}.btn.pick[aria-pressed=true]{background:var(--acct);border-color:var(--acct);color:var(--card)}
 .inch{margin-inline-start:8px;font-size:13px;white-space:nowrap}.ring.g0{--rc:var(--acc)}
+/* «وش تلقى»: لون واحد لكل الأيقونات */
+.path li .tic{background:var(--acc2);color:var(--acct)}
+/* التدريب التفاعلي */
+.dbar{display:flex;align-items:center;gap:14px;margin-bottom:14px}.dseg{flex:1;display:flex;gap:5px}.dseg i{flex:1;height:7px;border-radius:9px;background:var(--line);transition:background .3s}.dseg .ok{background:var(--pri)}.dseg .mid{background:light-dark(#eda63a,#ffc061)}.dseg .on{background:var(--acc)}
+.opt.wrong input:checked,.opt.wrong input{border-color:var(--bad)}.opt.wrong input:checked{background:radial-gradient(circle,var(--bad) 0 5.5px,transparent 6px)}.opt.right input:checked{border-color:var(--ok);background:radial-gradient(circle,var(--ok) 0 5.5px,transparent 6px)}
+.opt:has(input:disabled){cursor:default}
+@keyframes shake{20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+.shake{animation:shake .42s ease}
+.dhint{margin-top:14px;padding:14px 16px;border-radius:12px;background:var(--badb);animation:rise .3s ease backwards}.dhint b{color:var(--bad)}.dhint p{margin:6px 0 0}.dhint a{text-decoration:underline;font-weight:600}
+.dgood{display:flex;align-items:center;gap:8px;margin:14px 0 0;color:var(--ok);font-weight:700;font-size:18px;animation:rise .25s ease backwards}
+.dsol{margin-top:14px}.dsol p{margin:10px 0 0}
+.dsum{text-align:center;padding:30px 18px;margin-bottom:16px}.dsum h2{margin:8px 0 4px}
+.dq{margin-bottom:10px;padding:0 18px}.dq summary{display:flex;align-items:center;gap:12px;min-height:58px;cursor:pointer;list-style:none}.dq summary::-webkit-details-marker{display:none}.dqt{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dq[open]{padding-bottom:18px}.dq[open] .dqt{white-space:pre-wrap}.dq[open] .chev{transform:rotate(180deg)}
+/* حركة الرئيسية */
+@keyframes rise{from{opacity:0;transform:translateY(22px)}}@keyframes pop{from{opacity:0;transform:scale(.3)}}@keyframes grow{from{width:0}}
+.rv{opacity:0}.rv.in{opacity:1;animation:rise .6s cubic-bezier(.2,.7,.2,1) var(--d,0ms) backwards}
+.art rect{transform-box:fill-box;transform-origin:center}.rv.in .art rect{animation:pop .35s cubic-bezier(.3,1.5,.5,1) calc(var(--d,0ms) + 250ms + var(--i)*55ms) backwards}
+.hero3 h1 span,.hero3 .lead,.hero3 h1~.row,.hero3 .for{animation:rise .6s cubic-bezier(.2,.7,.2,1) backwards}.hero3 h1 .hl{animation-delay:.12s}.hero3 .lead{animation-delay:.24s}.hero3 h1~.row{animation-delay:.34s}.hero3 .for{animation-delay:.42s}
+.sc-m{animation:rise .7s cubic-bezier(.2,.7,.2,1) .2s backwards}.sc-r{animation:rise .45s ease backwards}.sc-r:nth-child(2){animation-delay:.55s}.sc-r:nth-child(3){animation-delay:.67s}.sc-r:nth-child(4){animation-delay:.79s}.sc-r:nth-child(5){animation-delay:.91s}
+.sc-b b{animation:grow 1.4s ease .7s backwards}.sc-e{animation:pop .45s cubic-bezier(.3,1.5,.5,1) 1.2s backwards}.sc-q{animation:pop .45s cubic-bezier(.3,1.5,.5,1) 1.5s backwards}

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Bd, Ic, Sections, shortName } from "@/components/ui";
+import { CourseIcon } from "@/components/cover";
+import { Bd, Ic, Sections } from "@/components/ui";
 import { currentUser } from "@/lib/auth";
 import { coursesFor } from "@/lib/content";
 import { getSettings } from "@/lib/settings";
@@ -10,7 +11,7 @@ export default async function About() {
   return (
     <section className="band"><div className="wrap about">
       <div><h1>{site.teacher ? `أهلًا، أنا ${site.teacher}` : "من أنا"}</h1><Sections>{site.bio || "أشرح مواد Java لطلاب كلية الحاسب في جامعة الإمام."}</Sections></div>
-      <aside><h2>{courses.length > 1 ? "المواد اللي أدرّسها" : "مادتك"}</h2>{courses.map((c) => <Link key={c.id} className="crow" href={`/courses/${c.slug}`}><span className="cico t-exam">{shortName(c.name)}</span><span><b><Bd>{c.name}</Bd></b><small>{c.nameAr}</small></span><Ic n="next" /></Link>)}
+      <aside><h2>{courses.length > 1 ? "المواد اللي أدرّسها" : "مادتك"}</h2>{courses.map((c) => <Link key={c.id} className="crow" href={`/courses/${c.slug}`}><CourseIcon c={c} /><span><b><Bd>{c.name}</Bd></b><small>{c.nameAr}</small></span><Ic n="next" /></Link>)}
         <Link className="btn" href="/contact">تواصل معي</Link></aside></div></section>
   );
 }

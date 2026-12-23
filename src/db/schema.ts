@@ -223,6 +223,8 @@ export const quizzes = pgTable("quizzes", {
   passPercent: integer("pass_percent").notNull().default(60),
   /** true = سؤال سؤال، false = كل الأسئلة تحت بعض */
   oneByOne: boolean("one_by_one").notNull().default(false),
+  /** تدريب تفاعلي: بدون وقت ولا درجة، والجواب ينشاف على طول */
+  interactive: boolean("interactive").notNull().default(false),
 });
 
 export const questions = pgTable("questions", {
@@ -237,6 +239,8 @@ export const questions = pgTable("questions", {
   accepted: jsonb("accepted").$type<string[]>().notNull().default([]),
   caseSensitive: boolean("case_sensitive").notNull().default(true),
   explanation: text("explanation").notNull().default(""),
+  /** يطلع لما يغلط في التدريب التفاعلي */
+  hint: text("hint").notNull().default(""),
   points: integer("points").notNull().default(1),
   /** سؤال الكود: الطالب يكتب، أو يرفع ملفات .java، أو الاثنين. المدرس يصححه بنفسه */
   answerMode: text("answer_mode").$type<"text" | "file" | "both">().notNull().default("both"),
@@ -246,6 +250,15 @@ export const questions = pgTable("questions", {
   position: integer("position").notNull().default(0),
   deletedAt: at("deleted_at"),
 }, (t) => [index("questions_item").on(t.itemId, t.position)]);
+
+/** n: كم مرة غلط، d: كيف انتهى السؤال (حله، شاف الحل، قارن حله) */
+export type DrillState = Record<string, { n: number; d?: "ok" | "shown" | "self" }>;
+export const drills = pgTable("drills", {
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  state: jsonb("state").$type<DrillState>().notNull().default({}),
+  finishedAt: at("finished_at"),
+}, (t) => [primaryKey({ columns: [t.userId, t.itemId] })]);
 
 export type CodeAnswer = { src: string; files: { name: string; code: string }[] };
 export type AnswerValue = number | string | { line: number; fix: string } | { blanks: string[] } | CodeAnswer | null;

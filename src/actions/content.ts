@@ -444,7 +444,7 @@ export const bulkImport = action(bulk, z.object({ rows: z.array(z.array(z.string
 
 /* ---------- بناء الاختبارات القصيرة ---------- */
 const quiz = { perm: "quizzes" } as const;
-export const quizSettings = action(quiz, z.object({ itemId: id, minutes: z.number().int().min(1, "أقل مدة دقيقة واحدة").max(240), oneByOne: z.boolean().optional() }), async ({ itemId, ...v }, user) => {
+export const quizSettings = action(quiz, z.object({ itemId: id, minutes: z.number().int().min(1, "أقل مدة دقيقة واحدة").max(240), oneByOne: z.boolean().optional(), interactive: z.boolean().optional() }), async ({ itemId, ...v }, user) => {
   one(await db.update(quizzes).set(v).where(eq(quizzes.itemId, itemId)).returning());
   await audit(user, "عدّل إعدادات اختبار", (await theItem(itemId)).title);
   return { ok: true };
@@ -455,30 +455,30 @@ const place = async (sectionId: string, folderId: string | null) => {
   if (folderId) one(await db.select().from(folders).where(and(eq(folders.id, folderId), eq(folders.sectionId, sectionId))), "المجلد غير موجود");
   return s;
 };
-export const quizAdd = action(quiz, z.object({ sectionId: id, folderId: id.nullable(), title }), async ({ sectionId, folderId, title }, user) => {
+export const quizAdd = action(quiz, z.object({ sectionId: id, folderId: id.nullable(), title, interactive: z.boolean().default(false) }), async ({ sectionId, folderId, title, interactive }, user) => {
   const s = await place(sectionId, folderId);
   return db.transaction(async (tx) => {
     const [i] = await tx.insert(items).values({ courseId: s.courseId, sectionId, folderId, type: "quiz", title, position: await nextPos(tx, sectionId) }).returning();
-    await tx.insert(quizzes).values({ itemId: i.id });
+    await tx.insert(quizzes).values({ itemId: i.id, interactive });
     await audit(user, "أضاف اختبارًا قصيرًا", title, tx);
     return { id: i.id };
   });
 });
 /** عنوان الاختبار ومكانه وحالته */
-export const quizPlace = action(quiz, z.object({ itemId: id, sectionId: id, folderId: id.nullable(), title, status: z.enum(["draft", "published", "soon"]) }), async ({ itemId, sectionId, folderId, title, status }, user) => {
+export const quizPlace = action(quiz, z.object({ itemId: id, sectionId: id, folderId: id.nullable(), title, status: z.enum(["draft", "published", "soon"]), isFree: z.boolean().optional() }), async ({ itemId, sectionId, folderId, title, status, isFree }, user) => {
   const i = await theItem(itemId), s = await place(sectionId, folderId);
   if (i.type !== "quiz") throw missing();
   if (s.courseId !== i.courseId) throw bad("النقل داخل نفس المادة فقط");
   if (status === "published" && !(await db.select({ id: questions.id }).from(questions).where(and(eq(questions.itemId, itemId), isNull(questions.deletedAt))).limit(1)).length) throw bad("أضف أسئلة للاختبار قبل النشر");
   const moved = i.sectionId !== sectionId || i.folderId !== folderId;
-  await db.update(items).set({ title, status, sectionId, folderId, publishOn: null, ...(moved && { position: await nextPos(db, sectionId) }) }).where(eq(items.id, itemId));
+  await db.update(items).set({ title, status, sectionId, folderId, isFree, publishOn: null, ...(moved && { position: await nextPos(db, sectionId) }) }).where(eq(items.id, itemId));
   await audit(user, status !== i.status ? `غيّر حالة الاختبار إلى ${STATUS_AR[status]}` : moved ? "نقل اختبارًا" : "عدّل اختبارًا", title);
   return { ok: true };
 });
 export const questionSave = action(quiz, z.object({
   id: id.optional(), itemId: id, type: z.enum(["mcq", "output", "error", "complete", "code"]), points: z.number().int("الدرجة رقم صحيح").min(1, "أقل درجة 1").max(100).default(1), answerMode: z.enum(["text", "file", "both"]).default("both"), fileMediaId: id.nullable().default(null), prompt: z.string().trim().max(3000), code: z.string().max(20_000).default(""),
   options: z.array(z.string().trim().max(1000)).max(8).default([]), correctIndex: z.number().int().min(0).max(7).default(0), errorLine: z.number().int().min(0).max(9999).default(0),
-  accepted: z.array(z.string().max(5000)).max(30).default([]), caseSensitive: z.boolean().default(true), explanation: z.string().trim().max(5000).default(""), lessonItemId: id.nullable().default(null),
+  accepted: z.array(z.string().max(5000)).max(30).default([]), caseSensitive: z.boolean().default(true), explanation: z.string().trim().max(5000).default(""), hint: z.string().trim().max(1000).default(""), lessonItemId: id.nullable().default(null),
 }), async ({ id, ...v }, user) => {
   v.code = cleanCode(v.code).replace(/\s+$/, "");
   if (v.type !== "code") v.fileMediaId = null;

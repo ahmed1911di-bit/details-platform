@@ -50,7 +50,7 @@ const S = (k: string, n?: number) => secs.find((s) => s.kind === k && (n === und
 const fold = async (s: string, i: number) => (await db.select().from(folders).where(and(eq(folders.sectionId, s), eq(folders.position, i))))[0].id;
 let pos = 0;
 const add = async (v: Partial<typeof items.$inferInsert> & { sectionId: string; type: typeof items.$inferInsert.type; title: string }) => (await db.insert(items).values({ courseId: c.id, status: "published", position: pos++, ...v }).returning())[0].id;
-await add({ sectionId: S("start").id, type: "video", title: "تثبيت JDK و Eclipse خطوة بخطوة", mediaId: v1 });
+await add({ sectionId: S("start").id, type: "video", title: "تثبيت JDK و Eclipse خطوة بخطوة", mediaId: v1, isFree: true });
 const c1 = S("chapter", 1).id, c6 = S("chapter", 6).id;
 const p1 = await add({ sectionId: c1, folderId: await fold(c1, 0), type: "video", title: "Chapter 1 (Part 1) | Defining Classes", mediaId: v2, isFree: true, tags: ["Classes"] });
 const p2 = await add({ sectionId: c1, folderId: await fold(c1, 0), type: "video", title: "Chapter 1 (Part 2) | Constructors", mediaId: v2, tags: ["Constructors"] });

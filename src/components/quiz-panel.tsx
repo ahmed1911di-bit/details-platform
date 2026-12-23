@@ -11,12 +11,14 @@ import { CodeShown } from "./answer";
 import { CodeBlanks } from "./blanks";
 import { Numbered } from "./code";
 import { FileButton } from "./pdf";
+import { DrillPanel } from "./drill-panel";
 import { Rich, RunQuiz, StartQuiz } from "./quiz";
 import { Ic, Ring } from "./ui";
 
 /** الاختبار القصير كامل داخل صفحة الدرس: البداية، والحل، والنتيجة */
 export async function QuizPanel({ id, user, r }: { id: string; user: User | null; r?: string }) {
   const [qz] = await db.select().from(quizzes).where(eq(quizzes.itemId, id));
+  if (qz.interactive) return <DrillPanel id={id} user={user} />;
   if (user && user.role !== "student") return <div className="card"><p>الاختبار يحله الطلاب. تقدر تعدّل أسئلته وطريقة عرضها من لوحة التحكم.</p><Link className="btn pri" href={`/admin/quizzes/${id}`}>تعديل الأسئلة</Link></div>;
 
   const open = user ? await openAttempt(user.id, id) : null;

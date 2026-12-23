@@ -17,7 +17,7 @@ export function SectionList({ t, v, q, plans = [] }: { t: Tree; v: View; q: stri
   return (
     <div id="secs">{secs.map((s, n) => {
       const p = percent(s.items, v.done), free = s.items.filter((i) => i.isFree && i.live).length;
-      const sub = [s.kind === "start" ? "مجاني للجميع" : free && !v.own ? "فيه دروس مجانية" : ""].filter(Boolean).join(" · ");
+      const sub = v.own || !free ? "" : free === s.items.length ? "مجاني للجميع" : "فيه دروس مجانية";
       const plan = k ? undefined : plans.find((x) => x.sectionId === s.id), head = !k && GROUP[s.kind] && secs[n - 1]?.kind !== s.kind ? GROUP[s.kind] : "";
       return (<Fragment key={s.id}>{head && <h2 className="sgroup">{head}</h2>}
         <details id={`s-${s.id}`} className="sec" open={!!k}>

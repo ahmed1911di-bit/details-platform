@@ -7,6 +7,7 @@ export type Badge = keyof typeof BADGES;
 export const BADGE_KEYS = Object.keys(BADGES) as [Badge, ...Badge[]];
 export const EXAM_KINDS = ["Quiz", "Lab Exam 1", "Midterm", "Lab Exam 2", "Makeup Lab", "Final"] as const;
 export const EXAM_FOLDERS = ["التجميعات", "اختبارات سابقة", "اختبارات تجريبية"];
+export const DRILL = "تدريب تفاعلي";
 export const QTYPE = { mcq: "اختيار من متعدد", output: "توقّع المخرج", error: "صحّح الخطأ", complete: "أكمل الكود", code: "اكتب الكود" } as const;
 /** مكان الفراغ داخل كود سؤال «أكمل الكود» */
 export const BLANK = "____";

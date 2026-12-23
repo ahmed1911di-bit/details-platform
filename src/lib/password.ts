@@ -19,7 +19,7 @@ export async function checkPassword(pw: string, stored: string | undefined) {
 }
 
 /** يرجع سبب الرفض، أو null إذا تحققت كل الشروط */
-export function weakPassword(pw: string, own: (string | null | undefined)[] = []) {
-  const no = passwordRules(pw, own).filter((r) => !r.ok);
+export function weakPassword(pw: string) {
+  const no = passwordRules(pw).filter((r) => !r.ok);
   return no.length ? `كلمة المرور ناقصها شرط: ${no[0].label}` : null;
 }

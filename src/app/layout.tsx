@@ -43,7 +43,7 @@ export default async function Root({ children }: { children: ReactNode }) {
     <html lang="ar" dir="rtl" data-theme={theme === "dark" || theme === "light" ? theme : undefined} className={`${latin.variable} ${arabic.variable} ${mono.variable}`} suppressHydrationWarning>
       <body>
         <a className="skip" href="#main">انتقل للمحتوى</a>
-        <Header me={user ? { role: user.role } : null} unread={n} courses={courses.map((c) => ({ slug: c.slug, name: c.name }))}
+        <Header me={user ? { role: user.role, name: user.name ?? "", contact: user.phone ?? user.email ?? "" } : null} unread={n} courses={courses.map((c) => ({ slug: c.slug, name: c.name }))}
           notifs={list.map((x) => ({ id: x.id, type: x.type, text: x.text, link: x.link, read: !!x.readAt, at: x.createdAt.toISOString() }))} />
         <main id="main">{children}</main>
         <footer className="foot"><div className="wrap"><div className="row" style={{ alignItems: "flex-start" }}>

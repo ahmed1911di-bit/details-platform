@@ -11,12 +11,12 @@ export function OtpInput({ value, set, onDone }: { value: string; set: (v: strin
     style={{ fontSize: 30, letterSpacing: "0.6em", textAlign: "center", height: 64, paddingInlineStart: "0.9em" }}
     onChange={(e) => { const v = digits(e.target.value).replace(/\D/g, "").slice(0, 4); set(v); if (v.length === 4) onDone?.(v); }} />;
 }
-export function PassInput({ label, value, set, fresh, own }: { own?: string[]; label: string; value: string; set: (v: string) => void; fresh?: boolean }) {
+export function PassInput({ label, value, set, fresh }: { label: string; value: string; set: (v: string) => void; fresh?: boolean }) {
   const [show, setShow] = useState(false);
   return (
     <div className="pw"><label>{label}<input dir="ltr" type={show ? "text" : "password"} value={value} onChange={(e) => set(e.target.value)} autoComplete={fresh ? "new-password" : "current-password"} name={fresh ? "new-password" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} required minLength={fresh ? 8 : 1} maxLength={200} /></label>
       <button type="button" aria-pressed={show} aria-label={show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"} onClick={() => setShow(!show)}>{show ? "إخفاء" : "إظهار"}</button>
-      {fresh && <ul className="rules" aria-label="شروط كلمة المرور">{passwordRules(value, own).map((r) => <li key={r.label} className={r.ok ? "ok" : ""}><i aria-hidden>{r.ok ? "✓" : ""}</i>{r.label}<span className="sr">{r.ok ? "، تحقق" : "، ناقص"}</span></li>)}</ul>}</div>
+      {fresh && <ul className="rules" aria-label="شروط كلمة المرور">{passwordRules(value).map((r) => <li key={r.label} className={r.ok ? "ok" : ""}><i aria-hidden>{r.ok ? "✓" : ""}</i>{r.label}<span className="sr">{r.ok ? "، تحقق" : "، ناقص"}</span></li>)}</ul>}</div>
   );
 }
 type Via = "phone" | "email";
@@ -52,7 +52,7 @@ export function LoginForm({ next, start }: { next: string; start: "in" | "up" })
   const forgot = () => go(async () => { await call("forgotSend", { id: digits(id) }); to("forgotCode"); setWait(45); });
   const check = (c = code) => go(async () => { const r = await call("forgotCheck", { id: digits(id), code: c }) as { ticket: string }; setTicket(r.ticket); setPass(""); to("reset"); });
   const reset = () => go(async () => after(await call("forgotSave", { ticket, password: pass }) as Res));
-  const good = (...own: string[]) => passwordRules(pass, own).every((r) => r.ok);
+  const good = passwordRules(pass).every((r) => r.ok);
 
   const Err = err ? <div className="alert bad sm" role="alert">{err}</div> : null;
   const Btn = (t: string, ok = true) => <button disabled={!ok} className={`btn pri big ${busy ? "busy" : ""}`}>{t}</button>;
@@ -73,7 +73,7 @@ export function LoginForm({ next, start }: { next: string; start: "in" | "up" })
           <label>الاسم<input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required minLength={2} maxLength={80} /></label>
           <label>رقم الجوال<input dir="ltr" type="tel" autoComplete="tel" placeholder="05XXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} required /></label>
           <label>البريد الإلكتروني<input dir="ltr" type="email" autoComplete="email" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={200} /></label>
-          <PassInput label="كلمة المرور" value={pass} set={setPass} fresh own={[phone, email]} />{Err}{Btn("إنشاء الحساب", good(phone, email))}</form>
+          <PassInput label="كلمة المرور" value={pass} set={setPass} fresh />{Err}{Btn("إنشاء الحساب", good)}</form>
         <p className="sm mut" style={{ margin: "14px 0 0" }}>نرسل رمزًا واحدًا لتأكيد جوالك. بالمتابعة توافق على <Link href="/legal/terms">الشروط والأحكام</Link> و<Link href="/legal/privacy">سياسة الخصوصية</Link>.</p></>}
 
       {step === "upCode" && <><h1 style={{ fontSize: 28 }}>أكّد رقم جوالك</h1><p className="mut">أرسلنا رمزًا من 4 أرقام إلى <bdi dir="ltr">{digits(phone)}</bdi>. صالح 5 دقائق.</p>
@@ -93,7 +93,7 @@ export function LoginForm({ next, start }: { next: string; start: "in" | "up" })
         <div className="row" style={{ marginTop: 12 }}>{Again(() => void forgot())}<button type="button" className="btn" onClick={() => to("forgot")}>رجوع</button></div></>}
 
       {step === "reset" && <><h1 style={{ fontSize: 28 }}>كلمة مرور جديدة</h1><p className="mut"><b style={{ color: "var(--prit)" }}>✓</b> تأكدنا من الرمز. اختر كلمة مرور جديدة.</p>
-        <form className="form" onSubmit={(e) => { e.preventDefault(); void reset(); }}><input type="hidden" autoComplete="username" value={id} readOnly /><PassInput label="كلمة المرور الجديدة" value={pass} set={setPass} fresh own={[id]} />{Err}{Btn("حفظ ودخول", good(id))}</form>
+        <form className="form" onSubmit={(e) => { e.preventDefault(); void reset(); }}><input type="hidden" autoComplete="username" value={id} readOnly /><PassInput label="كلمة المرور الجديدة" value={pass} set={setPass} fresh />{Err}{Btn("حفظ ودخول", good)}</form>
         <p className="sm mut" style={{ margin: "12px 0 0" }}>حفظها يطلّع حسابك من الأجهزة الثانية.</p></>}
 
       {step === "locked" && <><h1 style={{ fontSize: 28 }}>تجاوزت عدد المحاولات</h1><div className="alert bad" role="alert"><Ic n="lock" /> {err}</div><div className="row" style={{ marginTop: 14 }}><button type="button" className="btn" onClick={() => to("in")}>رجوع</button></div></>}

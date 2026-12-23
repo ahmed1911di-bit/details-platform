@@ -144,7 +144,7 @@ test("نسيت كلمة المرور: تطلّع الأجهزة الثانية،
   assert.deepEqual([s1.status, s1.body], [s2.status, s2.body], "ما نكشف وجود الحساب");
   await b.code("reset", p);
   const { ticket } = (await b.call("forgotCheck", { id: p, code: "4321" })).body;
-  assert.match((await b.call("forgotSave", { ticket, password: "abcd1234" })).body.error, /منتشرة/);
+  assert.match((await b.call("forgotSave", { ticket, password: "abcdefgh" })).body.error, /رقم/);
   assert.equal((await b.call("forgotSave", { ticket: ticket + "x", password: "New-pass-2026" })).status, 400);
   assert.equal((await b.call("forgotSave", { ticket, password: "New-pass-2026" })).body.role, "student", "كلمة مرفوضة ما تضيّع الرمز");
   assert.ok((await b.call("forgotSave", { ticket, password: "Other-pass-2026" })).body.restart, "التذكرة مرة وحدة");

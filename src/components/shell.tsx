@@ -7,7 +7,7 @@ import { call, toast } from "./client";
 import type { IconName } from "./icons";
 import { Bd, Ic, Logo } from "./ui";
 
-type Me = { role: "student" | "assistant" | "admin" } | null;
+type Me = { role: "student" | "assistant" | "admin"; name: string; contact: string } | null;
 type Notif = { id: string; type: string; text: string; link: string; read: boolean; at: string };
 const NICON: Record<string, [IconName, string]> = { content: ["video", "t-video"], ann: ["mega", "t-exam"], expiry: ["clock", "t-quiz"], reply: ["check", "t-text"] };
 
@@ -25,9 +25,9 @@ export function ReadAll() {
 }
 
 export function Header({ me, unread, notifs, courses }: { me: Me; unread: number; notifs: Notif[]; courses: { slug: string; name: string }[] }) {
-  const path = usePathname(), [open, setOpen] = useState(false), [bell, setBell] = useState(false), [off, setOff] = useState(false);
+  const path = usePathname(), [open, setOpen] = useState(false), [bell, setBell] = useState(false), [acc, setAcc] = useState(false), [off, setOff] = useState(false);
   const first = courses[1]?.slug ?? courses[0]?.slug ?? "java-1";
-  useEffect(() => { setOpen(false); setBell(false); }, [path]);
+  useEffect(() => { setOpen(false); setBell(false); setAcc(false); }, [path]);
   useEffect(() => {
     const f = () => setOff(!navigator.onLine);
     f();
@@ -36,12 +36,12 @@ export function Header({ me, unread, notifs, courses }: { me: Me; unread: number
     return () => { window.removeEventListener("online", f); window.removeEventListener("offline", f); };
   }, []);
   useEffect(() => {
-    if (!bell && !open) return;
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setBell(false); setOpen(false); } };
-    const c = (e: MouseEvent) => { if (!(e.target as Element).closest(".pop,.bell")) setBell(false); };
+    if (!bell && !open && !acc) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { setBell(false); setOpen(false); setAcc(false); } };
+    const c = (e: MouseEvent) => { if (!(e.target as Element).closest(".pop,.bell")) { setBell(false); setAcc(false); } };
     window.addEventListener("keydown", k); window.addEventListener("click", c);
     return () => { window.removeEventListener("keydown", k); window.removeEventListener("click", c); };
-  }, [bell, open]);
+  }, [bell, open, acc]);
   const theme = () => {
     const r = document.documentElement, dark = r.dataset.theme === "dark" || (!r.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
     r.dataset.theme = dark ? "light" : "dark";
@@ -61,11 +61,16 @@ export function Header({ me, unread, notifs, courses }: { me: Me; unread: number
         <Link href="/" className="logo" aria-label="ديتيلز — الرئيسية"><Logo /></Link>
         <nav className="nav" aria-label="القائمة الرئيسية">{nav.map(([h, l, m]) => <Link key={m} href={h} className={on(m) ? "on" : ""} aria-current={on(m) ? "page" : undefined}>{l}</Link>)}</nav>
         <div className="hact">
-          {me && <button className="btn icon bell" onClick={() => setBell(!bell)} aria-label={`الإشعارات${unread ? `، ${unread} جديدة` : ""}`} aria-expanded={bell}><Ic n="bell" />{unread > 0 && <em>{unread > 99 ? "99+" : unread}</em>}</button>}
+          {me && <button className="btn icon bell" onClick={() => { setBell(!bell); setAcc(false); }} aria-label={`الإشعارات${unread ? `، ${unread} جديدة` : ""}`} aria-expanded={bell}><Ic n="bell" />{unread > 0 && <em>{unread > 99 ? "99+" : unread}</em>}</button>}
           <button className="btn icon" onClick={theme} aria-label="تبديل الوضع الفاتح والداكن"><Ic n="moon" /></button>
-          {!me ? <Link className="btn pri" href="/login">دخول</Link> : staff ? <Link className="btn soft" href="/admin" aria-label="لوحة التحكم"><Ic n="layers" /><span className="hide-m">لوحة التحكم</span></Link> : <Link className="btn soft" href="/my" aria-label="لوحتي"><Ic n="user" /><span className="hide-m">لوحتي</span></Link>}
+          {!me ? <Link className="btn pri" href="/login">دخول</Link> : <><Link className="btn hide-m" href={staff ? "/admin" : "/my"}><Ic n="layers" /> {staff ? "لوحة التحكم" : "لوحتي"}</Link>
+            <button className="btn soft bell" onClick={() => { setAcc(!acc); setBell(false); }} aria-label="حسابي" aria-expanded={acc}><Ic n="user" /><span className="hide-m">حسابي</span></button></>}
         </div>
       </div>
+        {me && acc && <div className="pop" role="dialog" aria-label="حسابي">
+          <div className="it" style={{ cursor: "default", alignItems: "center" }}><span className="ava">{(me.name || "؟").slice(0, 1)}</span><span className="ti"><b style={{ display: "block" }}><Bd>{me.name || "بدون اسم"}</Bd></b><bdi className="sm mut" dir="ltr">{me.contact}</bdi></span></div>
+          {([["/account", "user", "بيانات حسابي"], staff ? ["/admin", "layers", "لوحة التحكم"] : ["/my", "layers", "لوحتي وموادي"]] as [string, IconName, string][]).map(([h, i, l]) => <Link className="it" key={h} href={h} onClick={() => setAcc(false)} style={{ alignItems: "center" }}><Ic n={i} />{l}</Link>)}
+          <button className="it" style={{ alignItems: "center", color: "var(--bad)" }} onClick={async () => { await call("logout"); window.location.replace("/"); }}><Ic n="logout" />تسجيل خروج</button></div>}
         {bell && <div className="pop"><div className="row" style={{ padding: "8px 14px", borderBottom: "1px solid var(--line)" }}><b>الإشعارات</b><span className="sp" /><ReadAll /></div>
           {notifs.map((n) => <NotifRow key={n.id} n={n} onOpen={() => setBell(false)} />)}
           {!notifs.length && <div className="empty">ما عندك إشعارات للحين</div>}

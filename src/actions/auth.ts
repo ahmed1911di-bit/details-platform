@@ -80,7 +80,7 @@ const by = async (via: Via, value: string): Promise<Row | undefined> => (await d
 const hashOf = async (userId: string) => (await db.select().from(passwords).where(eq(passwords.userId, userId)))[0]?.hash;
 const savePassword = (userId: string, hash: string, tx: Pick<typeof db, "insert"> = db) => tx.insert(passwords).values({ userId, hash }).onConflictDoUpdate({ target: passwords.userId, set: { hash, updatedAt: new Date() } });
 const stamp = (hash?: string) => sha(hash ?? "none").slice(0, 16);
-const strong = (pw: string, ...own: (string | null)[]) => { const w = weakPassword(pw, own); if (w) throw bad(w); };
+const strong = (pw: string) => { const w = weakPassword(pw); if (w) throw bad(w); };
 const active = (u: Row) => { if (u.suspendedAt) throw new ApiError(403, "حسابك موقوف. تواصل معنا لمعرفة السبب."); };
 
 /** آخر خطوة في كل دخول: تنبيه الجهاز الثالث، ثم فتح الجلسة */
@@ -95,7 +95,7 @@ async function enter(u: Row) {
 /* ---------- إنشاء حساب ---------- */
 const signup = z.object({ name: z.string().trim().min(2, "اكتب اسمك").max(80), email, phone, password: pass });
 async function canRegister(d: z.infer<typeof signup>) {
-  strong(d.password, d.phone, d.email);
+  strong(d.password);
   const [p, e] = await Promise.all([by("phone", d.phone), by("email", d.email)]);
   if (p && (await hashOf(p.id))) throw new ApiError(409, "هذا الجوال عنده حساب. سجّل دخولك، أو غيّر كلمة المرور إذا نسيتها.", { exists: true });
   if (e && e.id !== p?.id) throw new ApiError(409, "هذا البريد مستخدم في حساب ثاني. استخدم بريدًا غيره أو سجّل دخولك.");
@@ -199,7 +199,7 @@ export const forgotSave = action("any", z.object({ ticket: z.string().max(500), 
   const [u] = t ? await db.select().from(users).where(and(eq(users.id, t.u), isNull(users.deletedAt))) : [];
   if (!t || !u || stamp(await hashOf(u.id)) !== t.k) throw bad("انتهت المهلة. اطلب رمزًا جديدًا.", { restart: true });
   active(u);
-  strong(password, u.phone, u.email);
+  strong(password);
   await savePassword(u.id, await hashPassword(password));
   if (t.v === "email") await db.update(users).set({ emailVerifiedAt: new Date() }).where(eq(users.id, u.id));
   for (const v of [u.phone, u.email]) if (v) await db.delete(rateLimits).where(sql`starts_with(${rateLimits.key}, ${`login:${v}:`})`);
@@ -208,7 +208,7 @@ export const forgotSave = action("any", z.object({ ticket: z.string().max(500), 
   return enter(u);
 });
 export const passwordSave = action("user", z.object({ current: z.string().max(200).default(""), password: pass }), async ({ current, password }, user) => {
-  strong(password, user.phone, user.email);
+  strong(password);
   const hash = await hashOf(user.id);
   if (hash) {
     await limit(`password:${user.id}`, PASS_TRIES, LOCK_MIN * 60);

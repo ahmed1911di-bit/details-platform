@@ -85,7 +85,7 @@ export default async function Lesson({ params, searchParams }: P) {
         {i.type === "video" && (i.body || i.code) && <div className="card">{i.body && <div className="prose"><Bd>{i.body}</Bd></div>}{i.code && <CodeBlock code={i.code} />}</div>}
         {student && i.type === "video" && <NotesBox key={id} itemId={id} initial={myNotes} />}
         {videoOfCode[0] && <Link className="file" href={`/lesson/${videoOfCode[0].id}`} style={{ color: "var(--ink)" }}><span className="tic t-video"><Ic n="video" /></span><span style={{ flex: 1 }}>شاهد فيديو الحل<span className="xs mut" style={{ display: "block" }}><Bd>{videoOfCode[0].title}</Bd></span></span><Ic n="next" /></Link>}
-        {i.type === "pdf" && i.mediaId && <FileButton itemId={id} mediaId={i.mediaId} label={x.asset?.name ?? i.title} sub={x.asset ? bytes(x.asset.size) : "PDF"} open />}
+        {i.type === "pdf" && i.mediaId && <FileButton itemId={id} mediaId={i.mediaId} label={x.asset?.name ?? i.title} sub={x.asset ? bytes(x.asset.size) : "PDF"} open shown />}
         {x.files.length > 0 && <div><h3>الملفات المرفقة</h3><div className="grid" style={{ gap: 8 }}>{x.files.map((f) => <FileButton key={f.id} itemId={id} mediaId={f.mediaId} label={f.label} sub={bytes(f.size)} open />)}</div></div>}
       </div><aside className="idx card" aria-label="فهرس المادة">{index}</aside></div>
     </div></section>

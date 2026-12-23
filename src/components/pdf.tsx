@@ -1,14 +1,14 @@
 "use client";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
-import { useEffect, useRef, useState } from "react";
-import { call, toast, Toaster } from "./client";
+import { useEffect, useId, useRef, useState } from "react";
+import { call, toast } from "./client";
 import { Ic } from "./ui";
 
 const ZOOMS = [1, 1.25, 1.5, 2, 2.5, 3];
 const MAX_PIXELS = 12e6; // حد أمان لذاكرة الجوال لكل صفحة
 
 /** يعرض PDF داخل الموقع على أي جهاز (الجوال ما يعرضه داخل iframe) */
-export function PdfView({ itemId, mediaId, title, zoom = 1, full, onPage }: { itemId: string; mediaId: string; title: string; zoom?: number; full?: boolean; onPage?: (page: number, total: number) => void }) {
+function PdfPages({ itemId, mediaId, title, zoom, onPage }: { itemId: string; mediaId: string; title: string; zoom: number; onPage?: (page: number, total: number) => void }) {
   const box = useRef<HTMLDivElement>(null), report = useRef(onPage), [doc, setDoc] = useState<PDFDocumentProxy | null>(null), [err, setErr] = useState(""), [n, again] = useState(0);
   useEffect(() => { report.current = onPage; });
 
@@ -77,10 +77,10 @@ export function PdfView({ itemId, mediaId, title, zoom = 1, full, onPage }: { it
 
   const ok = doc && !err;
   return (
-    <div className={full ? "pdfw" : undefined}>
-      {!doc && !err && <div className="sk" style={{ height: 420 }} role="status" aria-label="جاري فتح الملف" />}
+    <div>
+      {!doc && !err && <div className="sk pdfsk" role="status" aria-label="جاري فتح الملف" />}
       {err && <div className="card empty"><p>تعذّر عرض الملف. حاول مرة ثانية، أو حمّله على جهازك.</p><button className="btn" onClick={() => again(n + 1)}>حاول مرة ثانية</button></div>}
-      <div ref={box} className="pdfv" tabIndex={0} role="region" aria-label={title} style={ok ? undefined : { height: 0, padding: 0, overflow: "hidden", flex: "none" }} />
+      <div ref={box} className="pdfv" tabIndex={0} role="region" aria-label={title} style={ok ? undefined : { height: 0, padding: 0, overflow: "hidden" }} />
     </div>
   );
 }
@@ -93,37 +93,28 @@ async function downloadFile(itemId: string, mediaId: string) {
   } catch (e) { toast((e as Error).message, true); }
 }
 
-/** مستعرض PDF بملء الشاشة: عرض وتكبير وتحميل */
-function PdfModal({ itemId, mediaId, title, onClose }: { itemId: string; mediaId: string; title: string; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null), close = useRef(onClose), [z, setZ] = useState(0), [at, setAt] = useState<[number, number] | null>(null);
-  useEffect(() => { close.current = onClose; });
-  useEffect(() => {
-    const d = ref.current!, cancel = (e: Event) => { e.preventDefault(); close.current(); };
-    if (!d.open) d.showModal();
-    d.addEventListener("cancel", cancel);
-    document.body.style.overflow = "hidden";
-    return () => { d.removeEventListener("cancel", cancel); document.body.style.overflow = ""; if (d.open) d.close(); };
-  }, []);
+/** مستعرض PDF داخل الصفحة نفسها: الصفحات، ورقم الصفحة، والتكبير */
+export function PdfView({ itemId, mediaId, title }: { itemId: string; mediaId: string; title: string }) {
+  const [z, setZ] = useState(0), [at, setAt] = useState<[number, number] | null>(null);
   return (
-    <dialog ref={ref} aria-label={`عرض ${title}`} className="pdfd">
-      <header><b className="ttl"><bdi>{title}</bdi></b><button className="btn pri" onClick={() => downloadFile(itemId, mediaId)}><Ic n="dl" /> تحميل</button><button className="btn icon" onClick={onClose} aria-label="إغلاق"><Ic n="x" /></button></header>
-      <PdfView full itemId={itemId} mediaId={mediaId} title={title} zoom={ZOOMS[z]} onPage={(p, t) => setAt([p, t])} />
-      <footer><span className="sm mut" role="status">{at ? `صفحة ${at[0]} من ${at[1]}` : "جاري فتح الملف…"}</span><span className="sp" />
-        <button className="btn icon" onClick={() => setZ(z - 1)} disabled={!at || z === 0} aria-label="تصغير">−</button><span className="sm" style={{ minWidth: 48, textAlign: "center" }}>{ZOOMS[z] * 100}%</span><button className="btn icon" onClick={() => setZ(z + 1)} disabled={!at || z === ZOOMS.length - 1} aria-label="تكبير">+</button></footer>
-      <Toaster />
-    </dialog>
+    <div className="pdfbox">
+      <PdfPages itemId={itemId} mediaId={mediaId} title={title} zoom={ZOOMS[z]} onPage={(p, t) => setAt([p, t])} />
+      <div className="pdfbar"><span className="sm mut" role="status">{at ? `صفحة ${at[0]} من ${at[1]}` : "جاري فتح الملف…"}</span><span className="sp" />
+        <button className="btn icon" onClick={() => setZ(z - 1)} disabled={!at || z === 0} aria-label="تصغير">−</button><span className="sm" style={{ minWidth: 48, textAlign: "center" }}>{ZOOMS[z] * 100}%</span><button className="btn icon" onClick={() => setZ(z + 1)} disabled={!at || z === ZOOMS.length - 1} aria-label="تكبير">+</button></div>
+    </div>
   );
 }
 
-/** صف ملف PDF: زر يعرضه داخل الموقع وزر يحمّله */
-export function FileButton({ itemId, mediaId, label, sub, open }: { itemId: string; mediaId: string; label: string; sub: string; open: boolean }) {
-  const [show, setShow] = useState(false);
+/** صف ملف PDF: زر «عرض» يفتحه تحته في نفس الصفحة، وزر يحمّله. shown: الملف معروض أصلًا فوق */
+export function FileButton({ itemId, mediaId, label, sub, open, shown }: { itemId: string; mediaId: string; label: string; sub: string; open: boolean; shown?: boolean }) {
+  const [show, setShow] = useState(false), row = useRef<HTMLDivElement>(null), pid = useId();
+  useEffect(() => { if (show) row.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }, [show]);
   const name = <><span className="tic t-pdf"><Ic n="pdf" /></span><span className="nm"><bdi>{label}</bdi><span className="xs mut" style={{ display: "block" }}>{sub}</span></span></>;
   if (!open) return <button className="file" style={{ width: "100%", cursor: "pointer" }} onClick={() => toast("اشترك في المادة لفتح الملفات")}>{name}<Ic n="lock" c="lockico" /></button>;
   return (
-    <div className="file pdff">{name}
-      <span className="acts"><button className="btn soft s" onClick={() => setShow(true)} aria-label={`عرض ${label}`}><Ic n="eye" /> عرض</button><button className="btn s" onClick={() => downloadFile(itemId, mediaId)} aria-label={`تحميل ${label}`}><Ic n="dl" /> تحميل</button></span>
-      {show && <PdfModal itemId={itemId} mediaId={mediaId} title={label} onClose={() => setShow(false)} />}
+    <div className="file pdff" ref={row}>{name}
+      <span className="acts">{!shown && <button className="btn soft s" onClick={() => setShow(!show)} aria-expanded={show} aria-controls={pid} aria-label={`${show ? "إخفاء" : "عرض"} ${label}`}><Ic n={show ? "x" : "eye"} /> {show ? "إخفاء" : "عرض"}</button>}<button className="btn s" onClick={() => downloadFile(itemId, mediaId)} aria-label={`تحميل ${label}`}><Ic n="dl" /> تحميل</button></span>
+      {!shown && <div id={pid} className="pdfin" hidden={!show}>{show && <PdfView itemId={itemId} mediaId={mediaId} title={label} />}</div>}
     </div>
   );
 }

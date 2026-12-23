@@ -1,9 +1,10 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
-  attempts, courses, db, devices, enrollments, favorites, itemFiles, mediaAssets, mistakes, notes, notifications, orders, pastExams, pendingReviews, progress, pushSubscriptions, questions, quizzes, replayEvents, sessions, surveyQuestions, surveyResponses, users, watchDays,
+  attempts, courses, db, devices, enrollments, favorites, htmlStates, itemFiles, mediaAssets, mistakes, notes, notifications, orders, pastExams, pendingReviews, progress, pushSubscriptions, questions, quizzes, replayEvents, sessions, surveyQuestions, surveyResponses, users, watchDays,
 } from "@/db";
 import { ApiError, bad, forbidden, missing } from "@/lib/api";
+import { HTML_STATE_MAX } from "@/lib/html";
 import { endSession, type User } from "@/lib/auth";
 import { accessTo, activeEnrollments, currentTerm, getItem, owns } from "@/lib/content";
 import { env } from "@/lib/env";
@@ -85,6 +86,23 @@ export const done = action("student", z.object({ itemId: id, done: z.boolean() }
   if (i.type === "survey") throw bad("الاستبيان يكتمل لما ترسله");
   const completedAt = done ? new Date() : null;
   await db.insert(progress).values({ userId: user.id, itemId, completedAt }).onConflictDoUpdate({ target: [progress.userId, progress.itemId], set: { completedAt } });
+  return { ok: true };
+});
+
+/** تقدم الطالب داخل صفحة HTML: يرجع على أي جهاز. null = زائر، والزائر ينحفظ تقدمه في متصفحه */
+export const htmlLoad = action("any", z.object({ itemId: id }), async ({ itemId }, user) => {
+  await openItem(user, itemId);
+  if (!user) return { user: false, data: null };
+  const [r] = await db.select({ data: htmlStates.data }).from(htmlStates).where(and(eq(htmlStates.userId, user.id), eq(htmlStates.itemId, itemId)));
+  return { user: true, data: r ? (JSON.parse(r.data) as Record<string, string>) : null };
+});
+export const htmlSave = action("user", z.object({ itemId: id, data: z.record(z.string(), z.string()) }), async ({ itemId, data }, user) => {
+  const i = await openItem(user, itemId);
+  if (i.type !== "html") throw bad("هذا العنصر مو صفحة تفاعلية");
+  const text = JSON.stringify(data);
+  if (text.length > HTML_STATE_MAX * 2) throw bad("بيانات الصفحة كبيرة وما انحفظت");
+  if (!Object.keys(data).length) await db.delete(htmlStates).where(and(eq(htmlStates.userId, user.id), eq(htmlStates.itemId, itemId)));
+  else await db.insert(htmlStates).values({ userId: user.id, itemId, data: text }).onConflictDoUpdate({ target: [htmlStates.userId, htmlStates.itemId], set: { data: text, updatedAt: new Date() } });
   return { ok: true };
 });
 
@@ -255,7 +273,7 @@ export const deviceRemove = action("user", z.object({ id }), async ({ id }, user
 });
 export const deleteAccount = action("student", z.object({ confirm: z.literal("حذف", { error: "اكتب كلمة «حذف» للتأكيد" }) }), async (_, user) => {
   await db.transaction(async (tx) => {
-    for (const t of [notes, favorites, progress, watchDays, mistakes, notifications, pushSubscriptions, surveyResponses, pendingReviews, sessions, devices] as const) await tx.delete(t).where(eq(t.userId, user.id));
+    for (const t of [notes, favorites, progress, htmlStates, watchDays, mistakes, notifications, pushSubscriptions, surveyResponses, pendingReviews, sessions, devices] as const) await tx.delete(t).where(eq(t.userId, user.id));
     await tx.delete(attempts).where(eq(attempts.userId, user.id));
     await tx.execute(sql`delete from login_events where user_id = ${user.id}`);
     await tx.update(enrollments).set({ revokedAt: new Date() }).where(eq(enrollments.userId, user.id));

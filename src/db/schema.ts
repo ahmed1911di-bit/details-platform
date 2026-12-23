@@ -344,6 +344,14 @@ export const favorites = pgTable("favorites", {
   createdAt: created(),
 }, (t) => [primaryKey({ columns: [t.userId, t.itemId] })]);
 
+/** تقدم الطالب داخل الصفحات التفاعلية (HTML): محتوى localStorage للملف، نص JSON */
+export const htmlStates = pgTable("html_states", {
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  data: text("data").notNull(),
+  updatedAt: at("updated_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.itemId] })]);
+
 export const notes = pgTable("notes", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),

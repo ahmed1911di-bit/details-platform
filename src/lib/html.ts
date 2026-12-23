@@ -14,12 +14,20 @@ export const isHtml = (s: string) => !s.includes("\0") && /<(!doctype\s+html|htm
 /** صفحات تعتمد على طول الشاشة أو عناصر ثابتة: تنعرض بإطار بطول الشاشة، والباقي يتمدد بطول محتواه */
 export const needsFrame = (s: string) => /\d(d|s|l)?vh\b|\dvmax\b|\b(min-)?h-(dvh|svh|lvh|screen)\b|position\s*:\s*(fixed|sticky)/i.test(s.replace(/data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+/g, ""));
 
-/** ينحقن داخل الملف: بدائل مؤقتة للتخزين (ممنوع في العزل)، وإرسال الطول، ودعم الروابط الداخلية */
+/** أقصى حجم لتقدم الطالب في الصفحة الواحدة (حروف) */
+export const HTML_STATE_MAX = 200_000;
+
+/** ينحقن داخل الملف: localStorage ينحفظ في حساب الطالب عن طريق صفحة الدرس (الإطار معزول)، وإرسال الطول، ودعم الروابط الداخلية */
 const bridge = (auto: boolean) => `(function(){
 var w=window,d=document;
-["localStorage","sessionStorage"].forEach(function(k){try{w[k].length}catch(e){var m={};var s={getItem:function(a){a=String(a);return Object.prototype.hasOwnProperty.call(m,a)?m[a]:null},setItem:function(a,v){m[String(a)]=String(v)},removeItem:function(a){delete m[String(a)]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null}};Object.defineProperty(s,"length",{get:function(){return Object.keys(m).length}});try{Object.defineProperty(w,k,{value:s,configurable:true})}catch(x){}}});
-try{d.cookie}catch(e){try{Object.defineProperty(d,"cookie",{get:function(){return""},set:function(){},configurable:true})}catch(x){}}
 function send(o){o.details="html";w.parent.postMessage(o,"*")}
+function store(m,cb){var api={getItem:function(a){a=String(a);return has(a)?m[a]:null},setItem:function(a,v){a=String(a);v=String(v);if(cb&&size()-(has(a)?m[a].length:0)+a.length+v.length>${HTML_STATE_MAX})throw new DOMException("quota","QuotaExceededError");m[a]=v;cb&&cb()},removeItem:function(a){a=String(a);if(has(a)){delete m[a];cb&&cb()}},clear:function(){Object.keys(m).forEach(function(k){delete m[k]});cb&&cb()},key:function(i){var k=Object.keys(m)[i];return k===undefined?null:k}};
+function has(a){return Object.prototype.hasOwnProperty.call(m,a)}function size(){return Object.keys(m).reduce(function(n,k){return n+k.length+m[k].length},0)}
+return new Proxy({},{get:function(_,k){if(k==="length")return Object.keys(m).length;if(typeof k!=="string")return undefined;return k in api?api[k]:has(k)?m[k]:undefined},set:function(_,k,v){api.setItem(k,v);return true},deleteProperty:function(_,k){api.removeItem(k);return true},has:function(_,k){return k in api||has(k)},ownKeys:function(){return Object.keys(m)},getOwnPropertyDescriptor:function(_,k){return has(k)?{value:m[k],writable:true,enumerable:true,configurable:true}:undefined}})}
+var saved={};try{var n=JSON.parse(w.name);if(n&&n.details)saved=n.details}catch(e){}
+var wait=false;function keep(){if(wait)return;wait=true;Promise.resolve().then(function(){wait=false;var c={};Object.keys(saved).forEach(function(k){c[k]=saved[k]});try{w.name=JSON.stringify({details:c})}catch(e){}send({store:c})})}
+[["localStorage",store(saved,keep)],["sessionStorage",store({})]].forEach(function(x){try{Object.defineProperty(w,x[0],{value:x[1],configurable:true})}catch(e){}});
+try{d.cookie}catch(e){try{Object.defineProperty(d,"cookie",{get:function(){return""},set:function(){},configurable:true})}catch(x){}}
 d.addEventListener("keydown",function(e){if(e.key==="Escape")send({esc:1})});
 if(!${auto}){return}
 var last=0,step=0,same=0,off=false;

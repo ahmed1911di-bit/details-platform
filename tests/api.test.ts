@@ -321,3 +321,25 @@ test("ملف HTML: رفع، ونشر، وعرض معزول، وقفل المدف
   assert.match((await visitor.fetch(d.body.url)).headers.get("content-disposition")!, /^attachment/);
   assert.equal((await admin.call("itemDelete", { id: iid })).status, 200); assert.equal((await admin.call("mediaDelete", { id: a.id })).status, 200);
 });
+
+test("تقدم صفحة HTML ينحفظ لكل طالب لوحده", async () => {
+  const body = "<!DOCTYPE html><html><body><p>x</p></body></html>", s = await admin.call("uploadStart", { kind: "html", name: "تقدم.html", size: body.length });
+  await admin.fetch(s.body.url, { method: "PUT", body, headers: { origin: URL_ } }); await admin.call("uploadFinish", { assetId: s.body.assetId });
+  const [src] = await db.select().from(items).where(eq(items.id, paid.id));
+  const itemId = (await admin.call("itemAdd", { sectionId: src.sectionId, type: "html", title: "تقدم", mediaId: s.body.assetId })).body.id as string;
+  await admin.call("itemSave", { id: itemId, status: "published" });
+  const a = new Client(), b = new Client(); await a.login(rnd()); await b.login(rnd());
+  assert.equal((await a.call("htmlSave", { itemId, data: { q: "1" } })).status, 403); // غير مشترك
+  await admin.call("itemSave", { id: itemId, isFree: true });
+  assert.equal((await visitor.call("htmlSave", { itemId, data: { q: "1" } })).status, 401);
+  assert.deepEqual((await visitor.call("htmlLoad", { itemId })).body, { user: false, data: null });
+  assert.equal((await a.call("htmlSave", { itemId, data: { q1: "صح", n: "3" } })).status, 200);
+  assert.deepEqual((await a.call("htmlLoad", { itemId })).body.data, { q1: "صح", n: "3" });
+  assert.equal((await b.call("htmlLoad", { itemId })).body.data, null);
+  assert.equal((await a.call("htmlSave", { itemId, data: { big: "x".repeat(500_000) } })).status, 400);
+  assert.equal((await a.call("htmlSave", { itemId, data: { n: 3 } })).status, 400);
+  assert.equal((await a.call("htmlSave", { itemId: free.id, data: { q: "1" } })).status, 400);
+  await a.call("htmlSave", { itemId, data: {} });
+  assert.equal((await a.call("htmlLoad", { itemId })).body.data, null);
+  await admin.call("itemDelete", { id: itemId }); await admin.call("mediaDelete", { id: s.body.assetId });
+});

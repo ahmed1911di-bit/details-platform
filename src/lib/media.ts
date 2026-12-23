@@ -15,6 +15,7 @@ import { db, mediaAssets } from "@/db";
 import { bad } from "./api";
 import { sign, verify } from "./crypto";
 import { env, need } from "./env";
+import { stampPdf } from "./stamp";
 import { decodeHtml, embedHtml, HTML_SANDBOX, isHtml } from "./html";
 
 export type Asset = typeof mediaAssets.$inferSelect;
@@ -197,11 +198,11 @@ export function playbackUrl(a: Asset) {
   if (a.provider === "bunny") return bunnyUrl(need("BUNNY_CDN_HOST"), need("BUNNY_TOKEN_KEY"), a.ref, Math.floor(Date.now() / 1000) + PLAY_TTL);
   return `/api/stream/${sign({ m: a.id }, "stream", PLAY_TTL)}/playlist.m3u8`;
 }
-export async function fileUrl(a: Asset, download: boolean) {
+export async function fileUrl(a: Asset, download: boolean, mark: string | null = null) {
   if (a.kind === "html") return `/api/html/${sign({ m: a.id, d: download }, "html", FILE_TTL)}`;
   const cd = `${download ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(a.name)}`;
-  if (a.provider === "s3") return presign("GET", a.ref, FILE_TTL, { "response-content-disposition": cd, "response-content-type": "application/pdf" });
-  return `/api/file/${sign({ m: a.id, d: download }, "file", FILE_TTL)}`;
+  if (a.provider === "s3" && !mark) return presign("GET", a.ref, FILE_TTL, { "response-content-disposition": cd, "response-content-type": "application/pdf" });
+  return `/api/file/${sign({ m: a.id, d: download, ...(mark && { w: mark }) }, "file", FILE_TTL)}`;
 }
 export async function streamFile(ticket: string, parts: string[]) {
   const t = verify<{ m: string }>(ticket, "stream");
@@ -217,15 +218,18 @@ export async function streamFile(ticket: string, parts: string[]) {
   });
 }
 export async function sendLocalFile(ticket: string) {
-  const t = verify<{ m: string; d: boolean }>(ticket, "file");
+  const t = verify<{ m: string; d: boolean; w?: string }>(ticket, "file");
   const [a] = t ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, t.m)) : [];
-  if (!t || !a || a.kind !== "pdf" || a.provider !== "local") return new Response("انتهت صلاحية الرابط", { status: 403 });
+  if (!t || !a || a.kind !== "pdf" || (a.provider !== "local" && !t.w)) return new Response("انتهت صلاحية الرابط", { status: 403 });
+  const headers = { "content-type": "application/pdf", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-disposition": `${t.d ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(a.name)}` };
+  if (t.w) {
+    const buf = await readDoc(a).catch(() => null);
+    return buf ? new Response(await stampPdf(buf, t.w) as BodyInit, { headers }) : new Response("غير موجود", { status: 404 });
+  }
   const file = dir("pdf", a.ref);
   const s = await stat(file).catch(() => null);
   if (!s) return new Response("غير موجود", { status: 404 });
-  return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, {
-    headers: { "content-type": "application/pdf", "content-length": String(s.size), "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-disposition": `${t.d ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(a.name)}` },
-  });
+  return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream, { headers: { ...headers, "content-length": String(s.size) } });
 }
 /** يعرض ملف HTML معزولًا: يشتغل فيه الجافاسكربت، لكن ما يوصل لحساب الطالب ولا لبيانات الموقع */
 export async function sendHtml(ticket: string) {

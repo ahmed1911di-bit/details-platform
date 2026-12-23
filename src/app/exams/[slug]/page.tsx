@@ -4,8 +4,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { canOpen } from "@/components/course";
 import { Filters } from "@/components/course-client";
-import { Bd, CourseTabs, Empty, Ic, TypeIcon } from "@/components/ui";
+import { BadgeChip, Bd, CourseTabs, Empty, Ic, TypeIcon } from "@/components/ui";
 import { allCourses, courseBySlug, examCards, publicTree, viewer } from "@/lib/content";
+import { EXAM_KINDS } from "@/lib/labels";
 import { duration, fdateS, results } from "@/lib/fmt";
 
 type P = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> };
@@ -27,12 +28,12 @@ export default async function Exams({ params, searchParams }: P) {
     <section className="band"><div className="wrap stackg">
       <div><h1>بنك الاختبارات</h1><p className="mut">كل اختبار سابق في بطاقة واحدة: ورقة الأسئلة، ونموذج الإجابة، وفيديوهات الحل.</p></div>
       <CourseTabs list={tabs} cur={c.slug} base="/exams" />
-      {all.length > 0 && <Filters defs={[{ key: "kind", label: "النوع", value: f.kind ?? "", options: uniq(["Quiz", "Lab Exam 1", "Midterm", "Lab Exam 2", "Final"].filter((k) => all.some((x) => x.e.kind === k))) }, { key: "term", label: "الفصل الدراسي", value: f.term ?? "", options: uniq(all.map((x) => x.e.term)) }, { key: "doctor", label: "الدكتور أو الشعبة", value: f.doctor ?? "", options: uniq(all.map((x) => x.e.doctor)) }, { key: "ch", label: "Chapter", value: f.ch ?? "", options: chs }]} />}
+      {all.length > 0 && <Filters defs={[{ key: "kind", label: "النوع", value: f.kind ?? "", options: uniq(EXAM_KINDS.filter((k) => all.some((x) => x.e.kind === k))) }, { key: "term", label: "الفصل الدراسي", value: f.term ?? "", options: uniq(all.map((x) => x.e.term)) }, { key: "doctor", label: "الدكتور أو الشعبة", value: f.doctor ?? "", options: uniq(all.map((x) => x.e.doctor)) }, { key: "ch", label: "Chapter", value: f.ch ?? "", options: chs }]} />}
       {all.length > 0 && <p className="mut" style={{ margin: 0 }} aria-live="polite">{results(list.length)}</p>}
       <div className="grid g2">{list.map(({ i, e }) => { const open = canOpen(i, v); return (
-        <article className="card" key={i.id} style={{ display: "grid", gap: 10, alignContent: "start" }}><div className="row"><TypeIcon t="exam" /><div style={{ flex: 1 }}><b><Bd>{e.kind}</Bd></b><div className="xs mut">{e.term}</div></div>{i.isFree && !i.soon && <span className="chip ok">مجاني</span>}{i.soon ? <span className="chip warn">قريبًا{i.publishOn && ` · ${fdateS(i.publishOn)}`}</span> : !open && <span className="chip"><Ic n="lock" /> مقفل</span>}</div>
+        <article className="card" key={i.id} style={{ display: "grid", gap: 10, alignContent: "start" }}><div className="row"><TypeIcon t="exam" /><div style={{ flex: 1 }}><b><Bd>{e.kind}</Bd></b><div className="xs mut">{e.term || <Bd>{i.title}</Bd>}</div></div><BadgeChip b={i.badge} />{e.minutes && <span className="chip pri">تجريبي</span>}{i.isFree && !i.soon && <span className="chip ok">مجاني</span>}{i.soon ? <span className="chip warn">قريبًا{i.publishOn && ` · ${fdateS(i.publishOn)}`}</span> : !open && <span className="chip"><Ic n="lock" /> مقفل</span>}</div>
           <div className="row">{e.doctor && <span className="chip">{e.doctor}</span>}{e.chapters.map((n) => <span className="chip" key={n}><Bd>{`Chapter ${n}`}</Bd></span>)}</div>
-          {!i.soon && <div className="grid" style={{ gap: 8 }}>{e.q && <FileButton itemId={i.id} mediaId={e.q} label="ورقة الأسئلة" sub="PDF" open={open} />}{e.a && <FileButton itemId={i.id} mediaId={e.a} label="نموذج الإجابة" sub="PDF" open={open} />}
+          {!i.soon && e.minutes ? <Link className={`btn ${open ? "pri" : ""}`} href={`/lesson/${i.id}`}>{open ? `ابدأ الاختبار · ${e.minutes} دقيقة` : "للمشتركين"}</Link> : !i.soon && <div className="grid" style={{ gap: 8 }}>{e.q && <FileButton itemId={i.id} mediaId={e.q} label="ورقة الأسئلة" sub="PDF" open={open} />}{e.a && <FileButton itemId={i.id} mediaId={e.a} label="نموذج الإجابة" sub="PDF" open={open} />}
             {i.videoCount > 0 && <Link className="file" href={`/lesson/${i.id}`} style={{ color: "var(--ink)" }}><TypeIcon t="video" /><span style={{ flex: 1 }}>فيديوهات الحل<span className="xs mut" style={{ display: "block" }}>{i.videoCount} · {duration(i.durationSec)}</span></span><Ic n={open ? "next" : "lock"} c={open ? "" : "lockico"} /></Link>}</div>}</article>); })}</div>
       {!list.length && <Empty>{all.length ? "ما فيه اختبارات تطابق الفلاتر." : "ما نزلت اختبارات لهذه المادة للحين."}</Empty>}
     </div></section>

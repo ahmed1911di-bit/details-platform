@@ -12,6 +12,10 @@ export function CourseSearch({ q }: { q: string }) {
   }, [v, path, r]);
   return <div className="search" style={{ flex: "1 1 260px" }}><Ic n="search" /><input type="search" value={v} onChange={(e) => setV(e.target.value)} placeholder="ابحث في عناوين المادة… مثل Lab أو Generics" aria-label="بحث داخل المادة" /></div>;
 }
+/** اختصارات للأقسام: تفتح القسم وتنزل له */
+export function Jump({ list }: { list: { id: string; label: string }[] }) {
+  return <nav className="tabs jump" aria-label="اختصارات الأقسام">{list.map((x) => <a key={x.id} href={`#s-${x.id}`} onClick={(e) => { const d = document.getElementById(`s-${x.id}`) as HTMLDetailsElement | null; if (!d) return; e.preventDefault(); d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }); }}><bdi>{x.label}</bdi></a>)}</nav>;
+}
 export function OpenAll() {
   return <button className="btn" onClick={() => { const l = [...document.querySelectorAll<HTMLDetailsElement>("#secs > details")], open = l.some((d) => !d.open); l.forEach((d) => (d.open = open)); }}>فتح/إغلاق الكل</button>;
 }

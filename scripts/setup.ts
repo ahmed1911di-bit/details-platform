@@ -5,6 +5,7 @@
 import { eq } from "drizzle-orm";
 import { closeDb, courses, db, folders, items, sections, settings, surveyQuestions, users } from "../src/db";
 import { DEFAULTS } from "../src/lib/settings";
+import { applyStructure } from "./structure";
 
 const COURSES = [
   { slug: "java-1", name: "Java 1", nameAr: "مقدمة في برمجة الحاسب", code: "CS1140", description: "أساسيات البرمجة بلغة Java: المتغيرات، والشروط، والحلقات، والدوال، والمصفوفات.", chapters: ["Introduction to Java", "Variables and Operators", "Selection Statements", "Loops", "Methods", "Arrays", "Processing Arrays"] },
@@ -20,7 +21,7 @@ const FAQ = [
 ];
 const LEGAL = {
   approved: false,
-  terms: "1. الاشتراك شخصي لصاحب الحساب، وما يجوز مشاركة الحساب أو إعادة نشر المحتوى أو تسجيله.\n2. الصلاحية تستمر حتى نهاية الفصل الدراسي الموضح عند الشراء.\n3. الحد الأقصى جهازان لكل حساب، والدخول من جهاز ثالث يسجّل خروج أقدم جهاز.\n4. مشاركة الحساب أو تسريب المحتوى يؤدي إلى إيقاف الحساب.\n5. الأسعار المعروضة نهائية بالريال السعودي.",
+  terms: "1. الاشتراك شخصي لصاحب الحساب، وملفات PDF تنزل وعليها رقمه، وما يجوز مشاركة الحساب أو إعادة نشر المحتوى أو تسجيله.\n2. الصلاحية تستمر حتى نهاية الفصل الدراسي الموضح عند الشراء.\n3. الحد الأقصى جهازان لكل حساب، والدخول من جهاز ثالث يسجّل خروج أقدم جهاز.\n4. مشاركة الحساب أو تسريب المحتوى يؤدي إلى إيقاف الحساب.\n5. الأسعار المعروضة نهائية بالريال السعودي.",
   privacy: "1. نجمع الاسم ورقم الجوال والبريد لإدارة حسابك وإرسال رموز التحقق. كلمة المرور نحفظها مشفّرة وما نقدر نقرأها.\n2. نسجل الأجهزة والمدينة التقريبية وعنوان IP عند الدخول لحماية حسابك من المشاركة، ونحذف سجل الدخول بعد 90 يومًا.\n3. نحفظ تقدّمك وإجاباتك وملاحظاتك عشان تكمل من حيث وقفت. إحصائيات إعادة المقاطع مجمّعة وما ترتبط باسمك.\n4. الدفع يتم عند بوابة الدفع، وما نحفظ بيانات بطاقتك.\n5. ما نبيع بياناتك. نشاركها فقط مع مزوّدي الخدمة اللازمين لتشغيل المنصة: الاستضافة والفيديو والرسائل والدفع.\n6. تقدر تحذف حسابك وبياناتك الشخصية من صفحة «حسابي» في أي وقت.",
   refund: "1. تقدر تطلب الاسترجاع خلال 3 أيام من الشراء إذا ما تجاوزت مشاهدتك 10% من محتوى المادة.\n2. عند قبول الطلب يرجع المبلغ كامل لنفس وسيلة الدفع، وتنسحب صلاحية المادة.\n3. مدة وصول المبلغ تعتمد على البنك.\n4. لطلب الاسترجاع تواصل معنا من صفحة «تواصل» واذكر رقم الفاتورة.",
 };
@@ -28,7 +29,7 @@ const SURVEY = [
   { type: "rating" as const, prompt: "قيّم الشرح بشكل عام", options: [] }, { type: "rating" as const, prompt: "قيّم ترتيب المحتوى وسهولة الوصول له", options: [] },
   { type: "choice" as const, prompt: "وش أكثر شي فادك؟", options: ["فيديوهات الشرح", "حلول اللابات", "بنك الاختبارات", "الاختبارات القصيرة", "خطط المذاكرة"] }, { type: "text" as const, prompt: "وش تقترح نحسّنه؟", options: [] },
 ];
-const price = Math.round(Number(process.env.DEFAULT_PRICE ?? 199) * 100);
+const price = Math.round(Number(process.env.DEFAULT_PRICE ?? 200) * 100);
 
 for (const [position, { chapters, ...c }] of COURSES.entries()) {
   if ((await db.select().from(courses).where(eq(courses.slug, c.slug)))[0]) continue;
@@ -50,6 +51,8 @@ for (const [position, { chapters, ...c }] of COURSES.entries()) {
   console.log(`انضافت ${c.name} (${c.code})`);
 }
 await db.insert(settings).values([{ key: "faq", value: FAQ }, { key: "legal", value: LEGAL }]).onConflictDoNothing();
+
+await applyStructure();
 
 const phone = process.env.ADMIN_PHONE?.trim() || null, email = process.env.ADMIN_EMAIL?.trim().toLowerCase() || null;
 if (phone && !/^05\d{8}$/.test(phone)) throw new Error("ADMIN_PHONE لازم يكون بصيغة 05XXXXXXXX");

@@ -8,7 +8,8 @@ import { HereButton, IndexDrawer, LessonActions, NotesBox, SurveyForm } from "@/
 import { HtmlView } from "@/components/html";
 import { FileButton, PdfView } from "@/components/pdf";
 import { Player, Stamps } from "@/components/player";
-import { Bar, Bd, Ic, Lock, TYPE_LABEL } from "@/components/ui";
+import { MockExam } from "@/components/mock";
+import { BadgeChip, Bar, Bd, Ic, Lock, TYPE_LABEL } from "@/components/ui";
 import { db, favorites, items, notes, progress, surveyQuestions, surveyResponses } from "@/db";
 import { currentUser } from "@/lib/auth";
 import { accessTo, courseById, getItem, lessonExtras, percent, publicTree, loadTree, quizAttempts, viewer } from "@/lib/content";
@@ -67,21 +68,23 @@ export default async function Lesson({ params, searchParams }: P) {
         <details key={s.id} className={`isec ${cur ? "cur" : ""}`} open={cur}><summary className="isech"><span style={{ flex: 1 }}><b><Bd>{s.title}</Bd></b><span className="xs mut" style={{ display: "block" }}>{elements(s.items.length)}</span></span>{v.student && s.kind === "chapter" && <span className="xs mut">{y}%</span>}{v.student && y === 100 && <Ic n="check" c="donec" />}<span className="chev"><Ic n="chev" /></span></summary><div className="isecb"><SectionBody s={s} v={v} cur={id} /></div></details>); })}</>
   );
   const head = (
-    <div><div className="row"><span className="chip">{TYPE_LABEL[i.type]}</span>{!!x.asset?.durationSec && <span className="chip"><Ic n="clock" /> {duration(x.asset.durationSec)}</span>}{(i.isFree || i.sectionKindIsStart) && !v.own && <span className="chip ok">مجاني</span>}{i.status === "draft" && <span className="chip warn">مسودة</span>}<span className="sp" /><IndexDrawer>{index}</IndexDrawer></div>
-      <h1 style={{ fontSize: "clamp(22px,3.4vw,30px)", margin: "10px 0 0" }}><Bd>{i.title}</Bd></h1></div>
+    <div><div className="row"><span className="chip">{x.exam?.minutes ? "اختبار تجريبي" : TYPE_LABEL[i.type]}</span><BadgeChip b={i.badge} />{!!x.asset?.durationSec && <span className="chip"><Ic n="clock" /> {duration(x.asset.durationSec)}</span>}{(i.isFree || i.sectionKindIsStart) && !v.own && <span className="chip ok">مجاني</span>}{i.status === "draft" && <span className="chip warn">مسودة</span>}<span className="sp" /><IndexDrawer>{index}</IndexDrawer></div>
+      <h1 style={{ fontSize: "clamp(22px,3.4vw,30px)", margin: "10px 0 0" }}><Bd>{i.title}</Bd></h1>{i.note && <div className="alert info sm" style={{ marginTop: 10 }}><Ic n="note" /><span style={{ whiteSpace: "pre-wrap" }}><Bd>{i.note}</Bd></span></div>}</div>
   );
-  const isVid = i.type === "video" || i.type === "exam";
+  const mock = i.type === "exam" ? x.exam?.minutes ?? null : null, isVid = i.type === "video" || (i.type === "exam" && !mock);
+  const solution = <>{mock && media}{x.vids.length > 0 && <div><h3>فيديوهات الحل</h3><div className="stamps">{x.vids.map((k) => <Link key={k.id} scroll={false} className={`btn ${k.id === vid?.id ? "soft" : ""}`} href={`/lesson/${id}?v=${k.id}`}><Bd>{k.title}</Bd>{k.durationSec > 0 && ` · ${duration(k.durationSec)}`}</Link>)}</div></div>}{x.exam?.answersMediaId && <FileButton itemId={id} mediaId={x.exam.answersMediaId} label="نموذج الإجابة" sub="PDF" open />}</>;
   return (
     <section className="band" style={{ paddingTop: 20 }}><div className="wrap">
       <nav className="crumbs" aria-label="مسار التنقل"><Link href={`/courses/${c.slug}`}><Bd>{c.name}</Bd></Link><span>›</span><span><Bd>{sec.title}</Bd></span>{folder && <><span>›</span><span>{folder.name}</span></>}</nav>
       <div className="lsn"><div className="stackg">
-        {isVid ? <>{media}{head}</> : <>{head}{media}</>}
+        {isVid ? <>{media}{head}</> : <>{head}{!mock && media}</>}
         <div className="lact">
           {student ? <LessonActions key={id} itemId={id} done={done || !!sent[0]} fav={!!fav[0]} canDone={i.type !== "quiz" && i.type !== "survey"} course={c.name} /> : !user && <Link className="btn pri" href={`/login?next=/lesson/${id}`}>سجّل دخولك لتتابع تقدّمك</Link>}
           <span className="sp" />{prev && <Link className="btn" href={`/lesson/${prev.id}`} title={prev.title}><Ic n="prev" /> السابق</Link>}{next && <Link className="btn" href={`/lesson/${next.id}`} prefetch title={next.title}>التالي <Ic n="next" /></Link>}
         </div>
-        {i.type === "exam" && x.vids.length > 0 && <div><h3>فيديوهات الحل</h3><div className="stamps">{x.vids.map((k) => <Link key={k.id} scroll={false} className={`btn ${k.id === vid?.id ? "soft" : ""}`} href={`/lesson/${id}?v=${k.id}`}><Bd>{k.title}</Bd>{k.durationSec > 0 && ` · ${duration(k.durationSec)}`}</Link>)}</div></div>}
-        {i.type === "exam" && x.exam && <div className="grid" style={{ gap: 8 }}>{x.exam.questionsMediaId && <FileButton itemId={id} mediaId={x.exam.questionsMediaId} label="ورقة الأسئلة" sub="PDF" open />}{x.exam.answersMediaId && <FileButton itemId={id} mediaId={x.exam.answersMediaId} label="نموذج الإجابة" sub="PDF" open />}</div>}
+        {i.type === "exam" && x.exam?.questionsMediaId && <FileButton itemId={id} mediaId={x.exam.questionsMediaId} label="ورقة الأسئلة" sub="PDF" open />}
+        {i.type === "exam" && x.exam && !x.vids.length && !x.exam.questionsMediaId && !x.exam.answersMediaId && <div className="card empty">ما انرفعت ملفات الاختبار للحين.</div>}
+        {i.type === "exam" && x.exam && (mock ? <MockExam id={id} minutes={mock}>{solution}</MockExam> : solution)}
         {x.stamps.length > 0 && <div><h3>الفواصل الزمنية</h3><Stamps list={x.stamps} files={x.code.map((f) => f.exercise)} /></div>}
         {i.type === "video" && x.code.length > 0 && <div><h3><Ic n="code" /> ملفات الحل</h3><CodeView files={x.code} download={(await getItem(i.solutionItemId!))?.allowDownload ?? false} /></div>}
         {i.type === "video" && (i.body || i.code) && <div className="card">{i.body && <div className="prose"><Bd>{i.body}</Bd></div>}{i.code && <CodeBlock code={i.code} />}</div>}

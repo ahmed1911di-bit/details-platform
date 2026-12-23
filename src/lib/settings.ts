@@ -13,7 +13,7 @@ export const DEFAULTS: SettingsMap = {
   site: { teacher: "", bio: "", aboutShort: "", introMediaId: null, whatsapp: "", email: "", telegram: "", x: "" },
   legal: { terms: "", privacy: "", refund: "", approved: false },
   faq: [],
-  folderTemplate: ["شرح التشابتر", "اللاب", "التيوتوريال"],
+  folderTemplate: ["شرح التشابتر", "اللابات", "التتوريال"],
 };
 
 export async function readSettings(): Promise<SettingsMap> {

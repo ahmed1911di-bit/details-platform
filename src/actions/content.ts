@@ -1,10 +1,11 @@
 import { and, asc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { z } from "zod";
-import { courses, db, examVideos, folders, itemFiles, items, javaFiles, mediaAssets, pastExams, questions, quizzes, sections, timestamps, type Tx } from "@/db";
+import { courses, db, examVideos, folders, itemFiles, items, javaFiles, mediaAssets, pastExams, questions, quizzes, sections, studyPlans, timestamps, type Tx } from "@/db";
 import { bad, missing } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { clock, elements, parseClock } from "@/lib/fmt";
 import { cleanCode } from "@/lib/java";
+import { BADGE_KEYS, EXAM_FOLDERS, EXAM_KINDS } from "@/lib/labels";
 import { deleteAsset, finishUpload, refreshAsset, startUpload } from "@/lib/media";
 import { regrade } from "@/lib/quiz";
 import { getSettings, saveSetting } from "@/lib/settings";
@@ -37,6 +38,17 @@ export const chapterAdd = action(content, z.object({ courseId: id, title }), asy
     return { id: s.id, title: s.title, folders: tpl.length };
   });
 });
+/** قسم اختبار جديد (بمجلداته الثلاثة) أو قسم إضافي مثل Project، قبل «نهاية المادة» */
+export const sectionAdd = action(content, z.object({ courseId: id, kind: z.enum(["exams", "tutorials"]), title }), async ({ courseId, kind, title }, user) => db.transaction(async (tx) => {
+  await tx.execute(sql`select 1 from courses where id = ${courseId} for update`);
+  const secs = await tx.select().from(sections).where(eq(sections.courseId, courseId)).orderBy(asc(sections.position));
+  const last = secs.findLastIndex((s) => s.kind === kind), end = secs.findIndex((s) => s.kind === "end"), at = last >= 0 ? last + 1 : end >= 0 ? end : secs.length;
+  for (const [i, s] of secs.entries()) await tx.update(sections).set({ position: i >= at ? i + 1 : i }).where(eq(sections.id, s.id));
+  const [s] = await tx.insert(sections).values({ courseId, kind, title, position: at }).returning();
+  if (kind === "exams") await tx.insert(folders).values(EXAM_FOLDERS.map((name, position) => ({ sectionId: s.id, name, position })));
+  await audit(user, "أضاف قسمًا", title, tx);
+  return { id: s.id };
+}));
 export const sectionRename = action(content, z.object({ id, title }), async ({ id, title }, user) => {
   one(await db.update(sections).set({ title }).where(eq(sections.id, id)).returning());
   await audit(user, "أعاد تسمية قسم", title);
@@ -44,7 +56,7 @@ export const sectionRename = action(content, z.object({ id, title }), async ({ i
 });
 export const sectionDelete = action(content, z.object({ id }), async ({ id }, user) => {
   const s = one(await db.select().from(sections).where(eq(sections.id, id)));
-  if (s.kind !== "chapter") throw bad("الأقسام الأساسية ما تنحذف");
+  if (s.kind === "start" || s.kind === "end") throw bad("الأقسام الأساسية ما تنحذف");
   const n = (await db.select({ id: items.id }).from(items).where(eq(items.sectionId, id))).length;
   if (n) throw bad(`القسم فيه ${elements(n)}. انقلها أو احذفها أولًا.`);
   await db.delete(sections).where(eq(sections.id, id));
@@ -86,8 +98,7 @@ export const itemAdd = action(content, z.object({
   status: status.default("draft"), mediaId: id.nullable().default(null),
 }), async (v, user) => {
   const s = one(await db.select().from(sections).where(eq(sections.id, v.sectionId)), "القسم غير موجود");
-  if (v.type === "exam" && s.kind !== "exams") throw bad("حزمة الاختبار السابق تنضاف في قسم بنك الاختبارات");
-  if (s.kind === "exams" && v.type !== "exam") throw bad("قسم بنك الاختبارات يقبل حزم الاختبارات فقط");
+  if (v.type === "exam" && s.kind !== "exams") throw bad("الاختبار السابق ينضاف في أقسام الاختبارات مثل Midterm أو Final");
   if (v.mediaId) {
     const m = one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, v.mediaId)), "الملف غير موجود في المكتبة");
     if (m.kind !== v.type) throw bad("نوع الملف ما يناسب نوع العنصر");
@@ -96,7 +107,7 @@ export const itemAdd = action(content, z.object({
   return db.transaction(async (tx) => {
     const [i] = await tx.insert(items).values({ courseId: s.courseId, sectionId: s.id, folderId: v.folderId, type: v.type, title: v.title, status: v.status, mediaId: v.mediaId, position: await nextPos(tx, s.id) }).returning();
     if (v.type === "quiz") await tx.insert(quizzes).values({ itemId: i.id });
-    if (v.type === "exam") await tx.insert(pastExams).values({ itemId: i.id, kind: "Quiz" });
+    if (v.type === "exam") await tx.insert(pastExams).values({ itemId: i.id, kind: EXAM_KINDS.find((k) => s.title.toLowerCase().startsWith(k.toLowerCase())) ?? "Quiz" });
     await audit(user, "أضاف عنصرًا", i.title, tx);
     return { id: i.id };
   });
@@ -106,11 +117,12 @@ export const itemSave = action(content, z.object({
   id, title: title.optional(), status: status.optional(), publishOn: day.nullable().optional(), isFree: z.boolean().optional(),
   tags: z.array(z.string().trim().min(1).max(40)).max(15).optional(), body: z.string().max(50_000).optional(), code: z.string().max(100_000).optional(),
   allowDownload: z.boolean().optional(), mediaId: id.nullable().optional(), solutionItemId: id.nullable().optional(),
+  badge: z.enum(BADGE_KEYS).nullable().optional(), note: z.string().trim().max(500).optional(),
 }), async ({ id, ...v }, user) => {
   const i = await theItem(id);
   if (v.code !== undefined) v.code = cleanCode(v.code);
   const st = v.status ?? i.status, on = v.publishOn !== undefined ? v.publishOn : i.publishOn;
-  if ((st === "scheduled" || st === "soon") && !on) throw bad("حدد تاريخ النزول");
+  if (st === "scheduled" && !on) throw bad("حدد تاريخ النزول");
   if (st === "published" && i.status !== "published") {
     if (i.type === "video" || i.type === "pdf" || i.type === "html") {
       const [m] = (v.mediaId ?? i.mediaId) ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, (v.mediaId ?? i.mediaId)!)) : [];
@@ -140,7 +152,7 @@ export const itemMove = action(content, z.object({ id, sectionId: id, folderId: 
   const i = await theItem(id);
   const s = one(await db.select().from(sections).where(eq(sections.id, sectionId)));
   if (s.courseId !== i.courseId) throw bad("النقل داخل نفس المادة فقط");
-  if ((s.kind === "exams") !== (i.type === "exam")) throw bad("بنك الاختبارات لحزم الاختبارات فقط");
+  if (i.type === "exam" && s.kind !== "exams") throw bad("الاختبار السابق مكانه أقسام الاختبارات فقط");
   if (folderId) one(await db.select().from(folders).where(and(eq(folders.id, folderId), eq(folders.sectionId, sectionId))), "المجلد غير موجود");
   await db.transaction(async (tx) => {
     await tx.update(items).set({ sectionId, folderId }).where(eq(items.id, id));
@@ -151,11 +163,12 @@ export const itemMove = action(content, z.object({ id, sectionId: id, folderId: 
 });
 export const publishMany = action(content, z.object({ ids: z.array(id).min(1).max(500) }), async ({ ids }, user) => {
   const r = await db.execute<{ id: string }>(sql`
-    update items i set status = 'published' where i.id = any(${sql.raw(`array[${ids.map((x) => `'${x}'::uuid`).join(",")}]`)}) and i.status = 'draft' and (
-      i.type in ('text','survey','exam')
+    update items i set status = 'published' where i.id = any(${sql.raw(`array[${ids.map((x) => `'${x}'::uuid`).join(",")}]`)}) and i.status in ('draft', 'soon') and (
+      i.type in ('text','survey')
+      or (i.type = 'exam' and exists (select 1 from past_exams e where e.item_id = i.id and (e.questions_media_id is not null or e.answers_media_id is not null or exists (select 1 from exam_videos v where v.item_id = i.id))))
       or (i.type = 'code' and exists (select 1 from java_files j where j.item_id = i.id))
       or (i.type = 'quiz' and exists (select 1 from questions q where q.item_id = i.id and q.deleted_at is null))
-      or (i.type in ('video','pdf') and exists (select 1 from media_assets m where m.id = i.media_id and m.status = 'ready')))
+      or (i.type in ('video','pdf','html') and exists (select 1 from media_assets m where m.id = i.media_id and m.status = 'ready')))
     returning i.id`);
   if (r.length) await audit(user, "نشر مجموعة عناصر", elements(r.length));
   return { published: r.length, skipped: ids.length - r.length };
@@ -241,7 +254,7 @@ export const javaDelete = action(content, z.object({ id }), async ({ id }, user)
   return { ok: true };
 });
 export const examSave = action(content, z.object({
-  itemId: id, kind: z.enum(["Quiz", "Lab Exam 1", "Midterm", "Lab Exam 2", "Final"]), termLabel: z.string().trim().max(60), doctor: z.string().trim().max(60),
+  itemId: id, kind: z.enum(EXAM_KINDS), minutes: z.number().int().min(1, "أقل مدة دقيقة").max(300).nullable().default(null), termLabel: z.string().trim().max(60), doctor: z.string().trim().max(60),
   chapters: z.array(z.number().int().min(1).max(40)).max(40), questionsMediaId: id.nullable(), answersMediaId: id.nullable(),
   videos: z.array(z.object({ mediaId: id, title })).max(40),
 }), async ({ itemId, videos, ...v }, user) => {
@@ -268,12 +281,13 @@ export const cloneCourse = action(content, z.object({ courseId: id, label: z.str
   return db.transaction(async (tx) => {
     const secs = await tx.select().from(sections).where(eq(sections.courseId, courseId));
     let n = 0;
-    const map = new Map<string, string>();
+    const map = new Map<string, string>(), secMap = new Map<string, string>();
     const slug = `${c.slug}-${Date.now().toString(36)}`;
     const [{ p }] = await tx.select({ p: max(courses.position) }).from(courses);
-    const [nc] = await tx.insert(courses).values({ slug, name: `${c.name} — ${label}`, nameAr: c.nameAr, code: c.code, description: c.description, price: c.price, groupUrl: "", introMediaId: c.introMediaId, position: (p ?? 0) + 1, hidden: true, clonedFrom: c.id }).returning();
+    const [nc] = await tx.insert(courses).values({ slug, name: `${c.name} — ${label}`, nameAr: c.nameAr, code: c.code, description: c.description, price: c.price, groupPrice: c.groupPrice, groupMin: c.groupMin, groupUrl: "", introMediaId: c.introMediaId, position: (p ?? 0) + 1, hidden: true, clonedFrom: c.id }).returning();
     for (const s of secs) {
       const [ns] = await tx.insert(sections).values({ courseId: nc.id, kind: s.kind, number: s.number, title: s.title, position: s.position }).returning();
+      secMap.set(s.id, ns.id);
       const fm = new Map<string, string>();
       for (const f of await tx.select().from(folders).where(eq(folders.sectionId, s.id))) fm.set(f.id, (await tx.insert(folders).values({ sectionId: ns.id, name: f.name, position: f.position }).returning())[0].id);
       for (const { id: old, createdAt: _c, notifiedAt: _n, ...i } of await tx.select().from(items).where(eq(items.sectionId, s.id))) {
@@ -294,6 +308,7 @@ export const cloneCourse = action(content, z.object({ courseId: id, label: z.str
       const [i] = await tx.select().from(items).where(eq(items.id, now));
       if (i.solutionItemId) await tx.update(items).set({ solutionItemId: map.get(i.solutionItemId) ?? null }).where(eq(items.id, now));
     }
+    for (const { id: _i, createdAt: _c, ...x } of await tx.select().from(studyPlans).where(eq(studyPlans.courseId, courseId))) if (x.sectionId) await tx.insert(studyPlans).values({ ...x, courseId: nc.id, sectionId: secMap.get(x.sectionId), itemIds: x.itemIds.map((k) => map.get(k)).filter((k) => !!k) as string[] });
     await audit(user, "نسخ هيكل المادة", nc.name, tx);
     return { slug, name: nc.name, sections: secs.length, items: n };
   });
@@ -373,6 +388,7 @@ async function checkRows(rows: string[][]) {
     return { n: k + 2, cells: BULK_COLS.map((_, i) => c[i] ?? ""), problems: p } satisfies BulkRow;
   });
 }
+const plain = (t: string) => t.toLowerCase().replace(/[\s()|\-_]+/g, "");
 const matchSection = (s: { title: string; kind: string; number: number | null }, name: string) => {
   const ch = /^chapter\s+(\d+)/i.exec(name);
   return ch ? s.kind === "chapter" && s.number === +ch[1] : s.title.trim() === name.trim();
@@ -411,7 +427,9 @@ export const bulkImport = action(bulk, z.object({ rows: z.array(z.array(z.string
         folderId = fs.find((f) => f.name === folder)?.id ?? (await tx.insert(folders).values({ sectionId: s.id, name: folder, position: fs.length }).returning())[0].id;
       }
       const m = med.find((x) => x.name.toLowerCase() === file.toLowerCase());
-      const [i] = await tx.insert(items).values({ courseId: co.id, sectionId: s.id, folderId, type: m?.kind ?? (/\.pdf$/i.test(file) ? "pdf" : /\.html?$/i.test(file) ? "html" : "video"), title: ttl || "عنصر بدون عنوان", status: "draft", isFree: free === "مجاني", mediaId: m?.id ?? null, position: /^\d+$/.test(pos) ? +pos : await nextPos(tx, s.id) }).returning();
+      // عنوان موجود بدون ملف (من هيكل المادة): نركّب عليه الملف بدل ما نكرره
+      const same = m ? (await tx.select().from(items).where(and(eq(items.sectionId, s.id), isNull(items.mediaId), eq(items.type, m.kind)))).find((x) => plain(x.title) === plain(ttl)) : undefined;
+      const [i] = same ? await tx.update(items).set({ mediaId: m!.id, ...(folderId && { folderId }) }).where(eq(items.id, same.id)).returning() : await tx.insert(items).values({ courseId: co.id, sectionId: s.id, folderId, type: m?.kind ?? (/\.pdf$/i.test(file) ? "pdf" : /\.html?$/i.test(file) ? "html" : "video"), title: ttl || "عنصر بدون عنوان", status: "draft", isFree: free === "مجاني", mediaId: m?.id ?? null, position: /^\d+$/.test(pos) ? +pos : await nextPos(tx, s.id) }).returning();
       if (stamps && !problems.some((p) => p.startsWith("الفواصل"))) {
         const l = parseStamps(stamps, m?.durationSec ?? 0);
         if (l.length) await tx.insert(timestamps).values(l.map((x) => ({ itemId: i.id, ...x })));

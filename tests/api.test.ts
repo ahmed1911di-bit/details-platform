@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { zipSync, strToU8 } from "fflate";
-import { closeDb, courses, db, enrollments, items, notifications, orders, otpCodes, passwords, pendingReviews, progress, questions, rateLimits, users, mediaAssets, sections, attempts, replayEvents, javaFiles } from "../src/db";
+import { closeDb, courses, db, enrollments, items, notifications, orders, otpCodes, passwords, pendingReviews, progress, questions, rateLimits, users, mediaAssets, sections, attempts, replayEvents, javaFiles, studyPlans, itemFiles, folders, examDates } from "../src/db";
 import { hmac } from "../src/lib/crypto";
 import { hashPassword } from "../src/lib/password";
 import { addDays, today } from "../src/lib/fmt";
@@ -75,7 +75,7 @@ test("زائر: لوحة التحكم مقفلة، والمدفوع مرفوض،
   assert.equal((await visitor.fetch(v.body.url.replace(/stream\/(.)/, (_: string, x: string) => `stream/${x === "a" ? "b" : "a"}`))).status, 403);
   assert.equal((await visitor.fetch(v.body.url.replace("playlist.m3u8", "..%2F..%2Fpdf%2Fx.pdf"))).status, 404);
   const html = await visitor.text(`/courses/java-2`);
-  assert.ok(!html.includes("نسبة الإنجاز") && !html.includes("Layout Managers") && html.includes("JFrame Basics"));
+  assert.ok(!html.includes("نسبة الإنجاز") && !html.includes("Chapter 7 (Part 2)") && html.includes("JFrame Basics"));
   assert.ok(await visitor.gone(`/lesson/${draft.id}`));
 });
 test("الأرقام في الرئيسية تطابق صفحة المادة", async () => {
@@ -168,14 +168,14 @@ test("شراء: كوبون خاطئ برسالة عامة، والدفع يفت�
   const bad = await student.call("coupon", { courseId: c2.id, code: "NOPE" }), old = await student.call("coupon", { courseId: c2.id, code: "OLD10" });
   assert.ok(bad.status === 400 && bad.body.error === old.body.error && !/TEST20/.test(JSON.stringify(bad.body)));
   const { total } = (await student.call("coupon", { courseId: c2.id, code: "test20" })).body;
-  assert.equal(total, 15920);
+  assert.equal(total, Math.round(c2.price * 0.8));
   assert.equal((await student.call("checkout", { courseId: c2.id, code: "TEST20", expected: 100 })).status, 409, "ما نقبل سعرًا من المتصفح");
   const o = await buy(student, "TEST20");
-  assert.equal(o.total, 15920);
+  assert.equal(o.total, Math.round(c2.price * 0.8));
   await student.fetch(`/checkout/result?order=${o.id}`);
   assert.equal((await student.call("video", { itemId: paid.id })).status, 403, "رجوع المتصفح ما يفتح المادة");
   assert.equal((await hook(o.raw, "forged")).status, 401);
-  assert.equal((await hook(o.raw.replace("15920", "1"), hmac(o.raw.replace("15920", "1"), "mock-webhook"))).status, 400);
+  assert.equal((await hook(o.raw.replace(String(o.total), "1"), hmac(o.raw.replace(String(o.total), "1"), "mock-webhook"))).status, 400);
   assert.equal((await student.call("video", { itemId: paid.id })).status, 403);
   assert.equal((await hook(o.raw, o.sig)).status, 200);
   assert.equal((await hook(o.raw, o.sig)).status, 200, "تكرار الإشعار آمن");
@@ -321,8 +321,14 @@ test("الرفع الجماعي: معاينة بالمشاكل ثم استيرا
   const r = await admin.call("bulkImport", { rows: p.body.rows.map((x: { cells: string[] }) => x.cells) });
   assert.deepEqual([r.body.imported, r.body.partial, r.body.skipped], [2, 1, 1]);
   const l = await db.select({ i: items }).from(items).innerJoin(sections, eq(sections.id, items.sectionId)).where(and(eq(sections.courseId, c2.id), eq(sections.number, 2)));
-  assert.ok(l.every((x) => x.i.status === "draft") && l.length === 2);
-  for (const x of l) await admin.call("itemDelete", { id: x.i.id });
+  const fresh = l.filter((x) => x.i.status === "draft"); assert.equal(fresh.length, 2);
+  // عنوان موجود من الهيكل بدون ملف: يتركّب عليه الملف وما يتكرر
+  const name = "Chapter 2 ( Part 2 ) | The static Keyword";
+  await admin.call("bulkImport", { rows: [["Java 2", "Chapter 2", "شرح التشابتر", "", "chapter 2 (part 2) the static keyword", "CH1_P1.mp4", "", "مجاني"]] });
+  const st = await db.select().from(items).where(and(eq(items.courseId, c2.id), eq(items.title, name))); assert.ok(st.length === 1 && st[0].mediaId);
+  assert.equal((await db.select().from(items).where(eq(items.title, "chapter 2 (part 2) the static keyword"))).length, 0);
+  await db.update(items).set({ mediaId: null }).where(eq(items.id, st[0].id));
+  for (const x of fresh) await admin.call("itemDelete", { id: x.i.id });
 });
 test("رفع PDF: نتحقق من المحتوى مو الامتداد", async () => {
   const put = async (body: string) => { const s = await admin.call("uploadStart", { kind: "pdf", name: "ملف.pdf", size: body.length }); assert.equal((await visitor.fetch(s.body.url.split("?")[0], { method: "PUT", body, headers: { origin: URL_ } })).status, 403); assert.equal((await admin.fetch(s.body.url, { method: "PUT", body, headers: { origin: URL_ } })).status, 200); return { id: s.body.assetId, r: await admin.call("uploadFinish", { assetId: s.body.assetId }) }; };
@@ -404,4 +410,43 @@ test("تقدم صفحة HTML ينحفظ لكل طالب لوحده", async () =>
   await a.call("htmlSave", { itemId, data: {} });
   assert.equal((await a.call("htmlLoad", { itemId })).body.data, null);
   await admin.call("itemDelete", { id: itemId }); await admin.call("mediaDelete", { id: s.body.assetId });
+});
+test("أسلوب القناة: خطة القسم للمشتركين، والعلامات، والاختبار التجريبي، ورقم الطالب على الملف", async () => {
+  const exams = (await db.select().from(sections).where(and(eq(sections.courseId, c2.id), eq(sections.kind, "exams")))), mid = exams.find((s) => s.title === "Midterm")!;
+  assert.ok(exams.length >= 5 && mid);
+  const [old] = await db.select().from(studyPlans).where(eq(studyPlans.sectionId, mid.id));
+  const word = "زرافة-الخطة", c = new Client(), p = rnd(); await c.login(p);
+  assert.equal((await c.call("sectionPlanSave", { sectionId: mid.id, body: "x", itemIds: [] })).status, 403);
+  assert.equal((await admin.call("sectionPlanSave", { sectionId: mid.id, body: `Chapter 1:\n${word}`, itemIds: [paid.id] })).status, 200);
+  assert.ok(!(await visitor.text("/courses/java-2")).includes(word) && !(await c.text("/courses/java-2")).includes(word), "الخطة ما تنكشف لغير المشترك");
+  const [u] = await db.select().from(users).where(eq(users.phone, p)); await admin.call("grant", { userId: u.id, courseId: c2.id, until: addDays(today(), 3) });
+  assert.ok((await c.text("/courses/java-2")).includes(word));
+  assert.equal((await admin.call("itemSave", { id: paid.id, badge: "must", note: "ملاحظة-فحص" })).status, 200);
+  assert.equal((await admin.call("itemSave", { id: paid.id, badge: "xx" })).status, 400);
+  { const h = await c.text(`/lesson/${paid.id}`); assert.ok(h.includes("مهم جدًا") && h.includes("ملاحظة-فحص")); }
+  // رقم الطالب على ملفه، والمجاني نظيف
+  const [att] = await db.select().from(itemFiles).where(eq(itemFiles.itemId, free.id));
+  const lab = await item("Lab 6 | أسئلة اللاب"), mine = await c.call("file", { itemId: lab.id, mediaId: lab.mediaId, download: true });
+  assert.equal(mine.body.marked, true);
+  const bytes = new Uint8Array(await (await c.fetch(mine.body.url)).arrayBuffer()), orig = await admin.call("file", { itemId: lab.id, mediaId: lab.mediaId });
+  assert.ok(Buffer.from(bytes.slice(0, 5)).toString() === "%PDF-" && !orig.body.marked && bytes.length !== (await (await admin.fetch(orig.body.url)).arrayBuffer()).byteLength);
+  assert.equal((await c.call("file", { itemId: free.id, mediaId: att.mediaId })).body.marked, false);
+  // اختبار تجريبي بمؤقت، والأقسام
+  const m = await admin.call("itemAdd", { sectionId: mid.id, type: "exam", title: "تجريبي فحص" });
+  assert.equal((await admin.call("examSave", { itemId: m.body.id, kind: "Midterm", minutes: 60, termLabel: "", doctor: "", chapters: [1], questionsMediaId: lab.mediaId, answersMediaId: lab.mediaId, videos: [] })).status, 200);
+  await admin.call("itemSave", { id: m.body.id, status: "published" });
+  assert.ok((await c.text("/exams/java-2")).includes("ابدأ الاختبار"));
+  assert.equal((await admin.call("itemAdd", { sectionId: mid.id, type: "text", title: "ورقة تجميعات" })).status, 200);
+  const s = await admin.call("sectionAdd", { courseId: c2.id, kind: "exams", title: "Midterm 2" });
+  assert.equal((await db.select().from(folders).where(eq(folders.sectionId, s.body.id))).length, 3);
+  assert.equal((await admin.call("sectionDelete", { id: s.body.id })).status, 200);
+  // موعد مربوط بخطة القسم: حذف الموعد ما يحذف الخطة
+  await admin.call("planAdd", { courseId: c2.id, examName: "Midterm", day: addDays(today(), 1), title: "", itemIds: [], planId: old?.id ?? (await db.select().from(studyPlans).where(eq(studyPlans.sectionId, mid.id)))[0].id });
+  const [d] = await db.select().from(examDates).where(and(eq(examDates.courseId, c2.id), eq(examDates.day, addDays(today(), 1))));
+  assert.ok(d.planId && !(await visitor.text("/courses/java-2")).includes(word));
+  await admin.call("planDelete", { id: d.id });
+  assert.ok((await db.select().from(studyPlans).where(eq(studyPlans.sectionId, mid.id)))[0]);
+  if (old) await db.update(studyPlans).set({ body: old.body, itemIds: old.itemIds }).where(eq(studyPlans.id, old.id));
+  for (const t of ["تجريبي فحص", "ورقة تجميعات"]) await db.delete(items).where(eq(items.title, t));
+  await db.update(items).set({ badge: null, note: "" }).where(eq(items.id, paid.id));
 });

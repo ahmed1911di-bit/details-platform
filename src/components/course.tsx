@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Course, Item, Section, Tree } from "@/lib/content";
 import { percent, stats } from "@/lib/content";
 import { count, days, daysUntil, duration, elements, fdate, fdateS, sar } from "@/lib/fmt";
-import { Bar, Bd, Ic, shortName, TYPE_LABEL, TypeIcon } from "./ui";
+import { BadgeChip, Bar, Bd, Ic, shortName, TYPE_LABEL, TypeIcon } from "./ui";
 
 export type View = { own: boolean; student: boolean; staff: boolean; done: Set<string> };
 export const canOpen = (i: Item, v: View) => (v.staff && v.own) || (i.live && (i.isFree || v.own));
@@ -12,9 +12,10 @@ export function ItemRow({ i, v, cur }: { i: Item; v: View; cur?: boolean }) {
   if (i.durationSec) meta.push(duration(i.durationSec));
   if (i.type === "exam" && i.videoCount) meta.push(count(i.videoCount, "فيديو حل واحد", "فيديوهان للحل", "فيديوهات حل", "فيديو حل"));
   if (i.type === "code" && i.javaCount) meta.push(count(i.javaCount, "ملف واحد", "ملفان", "ملفات", "ملفًا"));
+  if (i.minutes) meta.push(`تجريبي · ${i.minutes} دقيقة`);
   const inner = (
-    <><TypeIcon t={i.type} /><span className="ti"><b><Bd>{i.title}</Bd></b><span className="xs mut">{meta.map((m, k) => <span key={k}>{k > 0 && " · "}<bdi>{m}</bdi></span>)}</span></span>
-      <span className="st">
+    <><TypeIcon t={i.type} /><span className="ti"><b><Bd>{i.title}</Bd></b><span className="xs mut">{meta.map((m, k) => <span key={k}>{k > 0 && " · "}<bdi>{m}</bdi></span>)}</span>{i.note && <span className="inote"><Bd>{i.note}</Bd></span>}</span>
+      <span className="st"><BadgeChip b={i.badge} />
         {cur && <span className="chip pri">أنت هنا</span>}
         {i.isFree && !i.soon && !v.own && <span className="chip ok">مجاني</span>}
         {i.status === "draft" ? <span className="chip">مسودة</span> : i.soon ? <span className="chip warn"><Ic n="clock" /> قريبًا{i.publishOn ? ` · ${fdateS(i.publishOn)}` : ""}</span> : !open && <span className="chip"><Ic n="lock" /> مقفل</span>}
@@ -58,6 +59,13 @@ export function CourseCard({ c, t, v }: { c: Course; t: Tree; v: View }) {
 export const CourseNumbers = ({ s }: { s: ReturnType<typeof stats> }) => (
   <div className="row sm mut"><span><Ic n="layers" /> {count(s.sections, "قسم واحد", "قسمان", "أقسام", "قسمًا")}</span><span>· {elements(s.items)}</span>{s.seconds > 0 && <span><Ic n="clock" /> {duration(s.seconds)}</span>}{s.soon > 0 && <span>· {s.soon} قريبًا</span>}</div>
 );
+
+/** عرض المجموعات: يفتح واتساب برسالة جاهزة، والمدرس يعطيهم كوبون */
+export function GroupOffer({ c, whatsapp }: { c: Pick<Course, "name" | "groupPrice" | "groupMin">; whatsapp: string }) {
+  if (!c.groupPrice) return null;
+  const msg = `السلام عليكم، ودنا نشترك في ${c.name} كمجموعة من ${c.groupMin} أشخاص أو أكثر`;
+  return <div className="goffer sm"><Ic n="users" /><span><b>{c.groupMin} أشخاص أو أكثر؟</b> {sar(c.groupPrice)} للشخص</span><a className="btn" href={whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(msg)}` : "/contact"} {...(whatsapp ? { target: "_blank", rel: "noopener" } : {})}>اشتركوا كمجموعة</a></div>;
+}
 
 export function Countdown({ e, course, href }: { e: { name: string; day: string; planId: string | null }; course: string; href?: string }) {
   const n = daysUntil(e.day);

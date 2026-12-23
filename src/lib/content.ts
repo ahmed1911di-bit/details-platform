@@ -5,13 +5,14 @@ import {
 } from "@/db";
 import { currentUser, isStaff, type User } from "./auth";
 import { today } from "./fmt";
+import type { Badge } from "./labels";
 import { can } from "./perms";
 
 export type Course = typeof courses.$inferSelect;
 export type Item = {
   id: string; courseId: string; sectionId: string; folderId: string | null; type: typeof items.$inferSelect["type"]; title: string;
   status: typeof items.$inferSelect["status"]; publishOn: string | null; isFree: boolean; position: number; tags: string[];
-  mediaId: string | null; durationSec: number; javaCount: number; videoCount: number; soon: boolean; live: boolean;
+  mediaId: string | null; durationSec: number; javaCount: number; videoCount: number; soon: boolean; live: boolean; badge: Badge | null; note: string; minutes: number | null;
 };
 export type Folder = { id: string; name: string; items: Item[] };
 export type Section = {
@@ -35,7 +36,8 @@ export async function loadTree(course: Course, opts: { drafts?: boolean } = {}):
     db.select({ f: folders }).from(folders).innerJoin(sections, eq(sections.id, folders.sectionId)).where(eq(sections.courseId, course.id)).orderBy(asc(folders.position)),
     db.select({
       id: items.id, courseId: items.courseId, sectionId: items.sectionId, folderId: items.folderId, type: items.type, title: items.title, status: items.status,
-      publishOn: items.publishOn, isFree: items.isFree, position: items.position, tags: items.tags, mediaId: items.mediaId,
+      publishOn: items.publishOn, isFree: items.isFree, position: items.position, tags: items.tags, mediaId: items.mediaId, badge: items.badge, note: items.note,
+      minutes: sql<number | null>`(select e.minutes from past_exams e where e.item_id = items.id)`,
       durationSec: sql<number>`coalesce((select m.duration_sec from media_assets m where m.id = items.media_id and m.kind = 'video'), 0) + coalesce((select sum(m.duration_sec)::int from exam_videos v join media_assets m on m.id = v.media_id where v.item_id = items.id), 0)`,
       javaCount: sql<number>`(select count(*)::int from java_files j where j.item_id = items.id)`,
       videoCount: sql<number>`(select count(*)::int from exam_videos v where v.item_id = items.id)`,
@@ -117,6 +119,10 @@ export async function currentPlan(courseId: string) {
   return e[0] ? { ...e[0].p, day: e[0].day } : null;
 }
 
+/** خطط أقسام الاختبارات: لكل قسم خطة وحدة */
+export type SecPlan = { id: string; sectionId: string; title: string; body: string; itemIds: string[] };
+export const sectionPlans = async (courseId: string) => (await db.select().from(studyPlans).where(and(eq(studyPlans.courseId, courseId), isNotNull(studyPlans.sectionId)))) as SecPlan[];
+
 /* ---------- تفاصيل الدرس ---------- */
 export async function lessonExtras(i: ItemRow) {
   const codeId = i.type === "code" ? i.id : i.solutionItemId;
@@ -136,7 +142,7 @@ export const quizAttempts = (userId: string, itemId: string) =>
   db.select().from(attempts).where(and(eq(attempts.userId, userId), eq(attempts.itemId, itemId), isNotNull(attempts.submittedAt))).orderBy(desc(attempts.submittedAt));
 
 export async function examCards(courseId: string) {
-  return db.select({ itemId: pastExams.itemId, kind: pastExams.kind, term: pastExams.termLabel, doctor: pastExams.doctor, chapters: pastExams.chapters, q: pastExams.questionsMediaId, a: pastExams.answersMediaId })
+  return db.select({ itemId: pastExams.itemId, kind: pastExams.kind, term: pastExams.termLabel, doctor: pastExams.doctor, chapters: pastExams.chapters, minutes: pastExams.minutes, q: pastExams.questionsMediaId, a: pastExams.answersMediaId })
     .from(pastExams).innerJoin(items, eq(items.id, pastExams.itemId)).where(eq(items.courseId, courseId));
 }
 export const itemsByIds = (ids: string[]) => (ids.length ? db.select({ id: items.id, title: items.title, type: items.type, courseId: items.courseId }).from(items).where(inArray(items.id, ids)) : Promise.resolve([]));

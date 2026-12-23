@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, real, serial, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
+import type { Badge } from "../lib/labels";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const at = (name: string) => timestamp(name, { withTimezone: true });
@@ -112,6 +113,9 @@ export const courses = pgTable("courses", {
   code: text("code").notNull(),
   description: text("description").notNull().default(""),
   price: integer("price").notNull(), // بالهللات
+  /** سعر الشخص ضمن مجموعة (بالهللات)، وأقل عدد للمجموعة. فاضي = ما فيه عرض */
+  groupPrice: integer("group_price"),
+  groupMin: integer("group_min").notNull().default(5),
   groupUrl: text("group_url").notNull().default(""),
   introMediaId: uuid("intro_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
   position: integer("position").notNull().default(0),
@@ -160,6 +164,9 @@ export const items = pgTable("items", {
   code: text("code").notNull().default(""),
   allowDownload: boolean("allow_download").notNull().default(false),
   solutionItemId: uuid("solution_item_id"),
+  /** علامة قصيرة (مهم، نادر يجي…) وملاحظة تظهر للطالب مع العنصر */
+  badge: text("badge").$type<Badge>(),
+  note: text("note").notNull().default(""),
   notifiedAt: at("notified_at"),
   createdAt: created(),
 }, (t) => [index("items_course").on(t.courseId), index("items_section").on(t.sectionId, t.position)]);
@@ -193,6 +200,8 @@ export const pastExams = pgTable("past_exams", {
   kind: text("kind").notNull(),
   termLabel: text("term_label").notNull().default(""),
   doctor: text("doctor").notNull().default(""),
+  /** مكتوبة = اختبار تجريبي بمؤقت، وحله مخفي لين يخلص الطالب */
+  minutes: integer("minutes"),
   chapters: integer("chapters").array().notNull().default(sql`'{}'::integer[]`),
   questionsMediaId: uuid("questions_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
   answersMediaId: uuid("answers_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
@@ -418,6 +427,9 @@ export const studyPlans = pgTable("study_plans", {
   id: id(),
   courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
+  /** خطة ثابتة لقسم اختبار (Midterm مثلًا) تظهر أعلى القسم */
+  sectionId: uuid("section_id").unique().references(() => sections.id, { onDelete: "cascade" }),
+  body: text("body").notNull().default(""),
   itemIds: jsonb("item_ids").$type<string[]>().notNull().default([]),
   createdAt: created(),
 });

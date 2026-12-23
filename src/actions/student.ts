@@ -60,7 +60,9 @@ export const file = action("any", z.object({ itemId: id, mediaId: id, download: 
   const [a] = ok ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, mediaId)) : [];
   if (!a || a.kind === "video" || a.status !== "ready") throw missing("الملف غير متاح");
   if (download && a.kind === "html" && !i.allowDownload) throw new ApiError(403, "تحميل هذا الملف غير متاح");
-  return { url: await fileUrl(a, download) };
+  // نسخة المشترك عليها رقمه. الملف المجاني يبقى نظيف
+  const mark = a.kind === "pdf" && user?.role === "student" && !i.isFree && !i.sectionKindIsStart ? user.phone ?? user.email : null;
+  return { url: await fileUrl(a, download, mark), marked: !!mark };
 });
 
 /** نبضة المشغّل كل 10 ثوانٍ: مكان التوقف + وقت المشاهدة + المقاطع المُعادة (مجهولة) */

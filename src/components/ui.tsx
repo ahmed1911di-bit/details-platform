@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { BADGES, type Badge } from "@/lib/labels";
 import { ICONS, type IconName } from "./icons";
 import { LOGO } from "./logo-svg";
 
@@ -8,6 +9,7 @@ export const Logo = ({ sm }: { sm?: boolean }) => <span className={`logo ${sm ? 
 
 export const TYPE_LABEL = { video: "فيديو", pdf: "ملف PDF", text: "شرح نصي", quiz: "اختبار قصير", exam: "حزمة اختبار سابق", code: "حل Java", survey: "استبيان", html: "صفحة تفاعلية" } as const;
 export type ItemKind = keyof typeof TYPE_LABEL;
+export const BadgeChip = ({ b }: { b: Badge | null }) => (b && BADGES[b] ? <span className={`chip ${BADGES[b].cls}`}>{BADGES[b].label}</span> : null);
 export const TypeIcon = ({ t }: { t: ItemKind }) => <span className={`tic t-${t}`}><Ic n={t} /></span>;
 
 /** يعزل النص الإنجليزي والأرقام داخل العربي عشان ما تنقلب الأقواس: Chapter 7 (Part 3) | Processing Arrays */

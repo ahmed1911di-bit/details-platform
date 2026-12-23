@@ -400,3 +400,11 @@ textarea:not(.mono):not(.qtext){font-variant-ligatures:normal!important;font-fea
 .btn:disabled{cursor:not-allowed}
 .ava{flex:none;width:44px;height:44px;border-radius:50%;background:var(--pri2);color:var(--prit);display:grid;place-items:center;font-weight:700;font-size:19px}
 .pop button.it{width:100%;border:0;background:none;font:inherit;text-align:start}.pop .it{min-height:48px}
+.inote{display:block;font-size:13px;color:var(--mut);margin-top:3px;line-height:1.6}
+.sgroup{font-size:17px;margin:22px 0 10px;color:var(--mut)}#secs>.sgroup:first-child{margin-top:0}
+.planb{background:var(--acc2);border-radius:14px;padding:12px 14px;margin:10px 12px}.planb>summary{display:flex;gap:8px;align-items:center;cursor:pointer;list-style:none;min-height:36px}.planb>summary::-webkit-details-marker{display:none}.planb[open]>summary .chev{transform:rotate(180deg)}
+.planb ol{margin:10px 0 0;padding-inline-start:22px}.planb li{padding:4px 0}
+.ptext{margin-top:8px;line-height:1.9;font-size:15px}.ptext p{margin:0}.ptext b{display:block;margin-top:4px}.ptext .gap{height:10px}
+.goffer{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:10px 14px;border:1px dashed var(--line);border-radius:14px;width:fit-content}
+.mock p{margin:6px 0 12px}.mclock{text-align:center;font-size:clamp(44px,12vw,72px);font-weight:700;line-height:1.2}.mclock.hot{color:var(--bad)}
+.tabs a,.tabs button{flex:none}.sec{scroll-margin-top:76px}

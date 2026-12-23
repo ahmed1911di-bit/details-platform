@@ -1,7 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
-  announcements, coupons, courses, db, enrollments, examDates, items, mediaAssets, pendingReviews, questions, sessions, staffPermissions, studyPlans, surveyQuestions, terms, testimonials, users,
+  announcements, coupons, courses, db, enrollments, examDates, items, mediaAssets, pendingReviews, questions, sections, sessions, staffPermissions, studyPlans, surveyQuestions, terms, testimonials, users,
 } from "@/db";
 import { bad, missing } from "@/lib/api";
 import { audit } from "@/lib/audit";
@@ -45,14 +45,14 @@ export const annDelete = action(p("announcements"), z.object({ id }), async ({ i
 });
 
 /* ---------- خطط المذاكرة ومواعيد الاختبارات ---------- */
-export const planAdd = action(p("plans"), z.object({ courseId: id, examName: line("اكتب اسم الاختبار", 80), day, title: z.string().trim().max(200), itemIds: z.array(id).max(300) }), async ({ courseId, examName, day, title, itemIds }, user) => {
+export const planAdd = action(p("plans"), z.object({ courseId: id, examName: line("اكتب اسم الاختبار", 80), day, title: z.string().trim().max(200), itemIds: z.array(id).max(300), planId: id.nullable().default(null) }), async ({ courseId, examName, day, title, itemIds, planId }, user) => {
   if (day < today()) throw bad("تاريخ الاختبار لازم يكون قادم");
   const own = new Set((await db.select({ id: items.id }).from(items).where(eq(items.courseId, courseId))).map((i) => i.id));
   if (itemIds.some((i) => !own.has(i))) throw bad("فيه عنصر من مادة ثانية");
   await db.transaction(async (tx) => {
-    const [plan] = itemIds.length ? await tx.insert(studyPlans).values({ courseId, title: title || `خطة المذاكرة: ${examName}`, itemIds }).returning() : [];
+    const [plan] = planId ? await tx.select().from(studyPlans).where(and(eq(studyPlans.id, planId), eq(studyPlans.courseId, courseId))) : itemIds.length ? await tx.insert(studyPlans).values({ courseId, title: title || `خطة المذاكرة: ${examName}`, itemIds }).returning() : [];
     await tx.insert(examDates).values({ courseId, name: examName, day, planId: plan?.id });
-    await audit(user, itemIds.length ? "أضاف خطة مذاكرة" : "أضاف موعد اختبار", `${examName} — ${fdate(day)}`, tx);
+    await audit(user, plan ? "أضاف خطة مذاكرة" : "أضاف موعد اختبار", `${examName} — ${fdate(day)}`, tx);
   });
   return ok;
 });
@@ -63,8 +63,19 @@ export const examDay = action(p("plans"), z.object({ id, day }), async ({ id, da
 });
 export const planDelete = action(p("plans"), z.object({ id }), async ({ id }, user) => {
   const e = one(await db.delete(examDates).where(eq(examDates.id, id)).returning());
-  if (e.planId) await db.delete(studyPlans).where(eq(studyPlans.id, e.planId));
+  if (e.planId) await db.delete(studyPlans).where(and(eq(studyPlans.id, e.planId), isNull(studyPlans.sectionId))); // خطة القسم تبقى
   await audit(user, "حذف موعد اختبار", e.name);
+  return ok;
+});
+
+/** خطة قسم الاختبار: نص المدرس + دروس يأشر عليها الطالب */
+export const sectionPlanSave = action(p("plans"), z.object({ sectionId: id, body: z.string().trim().max(10_000), itemIds: z.array(id).max(300) }), async ({ sectionId, body, itemIds }, user) => {
+  const s = one(await db.select().from(sections).where(eq(sections.id, sectionId)), "القسم غير موجود");
+  const own = new Set((await db.select({ id: items.id }).from(items).where(eq(items.courseId, s.courseId))).map((i) => i.id));
+  if (itemIds.some((i) => !own.has(i))) throw bad("فيه عنصر من مادة ثانية");
+  const title = `خطة ${s.title}`;
+  await db.insert(studyPlans).values({ courseId: s.courseId, sectionId, title, body, itemIds }).onConflictDoUpdate({ target: studyPlans.sectionId, set: { title, body, itemIds } });
+  await audit(user, "عدّل خطة اختبار", s.title);
   return ok;
 });
 
@@ -256,11 +267,11 @@ export const siteSave = action(cfg, z.object({
   await audit(user, "عدّل بيانات الموقع");
   return ok;
 });
-export const courseSave = action(cfg, z.object({ id, description: opt(600), price: z.number().min(0).max(10_000), groupUrl: http, introMediaId: id.nullable() }), async ({ id, price, ...v }, user) => {
+export const courseSave = action(cfg, z.object({ id, description: opt(600), price: z.number().min(0).max(10_000), groupUrl: http, introMediaId: id.nullable(), groupPrice: z.number().min(1, "أقل سعر ريال واحد").max(10_000).nullable().default(null), groupMin: z.number().int().min(2, "المجموعة من شخصين وأكثر").max(50).default(5) }), async ({ id, price, groupPrice, ...v }, user) => {
   await checkVideo(v.introMediaId);
   const old = await theCourse(id), halalas = Math.round(price * 100);
   if (halalas > 0 && halalas < 100) throw bad("أقل سعر ريال واحد");
-  await db.update(courses).set({ ...v, price: halalas }).where(eq(courses.id, id));
+  await db.update(courses).set({ ...v, price: halalas, groupPrice: groupPrice === null ? null : Math.round(groupPrice * 100) }).where(eq(courses.id, id));
   await audit(user, old.price !== halalas ? `غيّر السعر من ${old.price / 100} إلى ${price} ر.س` : "عدّل بيانات مادة", old.name);
   return ok;
 });

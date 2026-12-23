@@ -2,14 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { and, desc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
-import { Countdown, CourseNumbers } from "@/components/course";
-import { CourseSearch, OpenAll } from "@/components/course-client";
+import { Countdown, CourseNumbers, GroupOffer } from "@/components/course";
+import { CourseSearch, Jump, OpenAll } from "@/components/course-client";
 import { SectionList } from "@/components/sections";
+import { PlanText } from "@/components/plan";
 import { Player } from "@/components/player";
 import { Bar, Bd, CourseTabs, Ic, Ring } from "@/components/ui";
 import { announcements, db, mediaAssets, progress } from "@/db";
-import { allCourses, courseBySlug, currentPlan, itemsByIds, nextExam, percent, publicTree, stats, viewer } from "@/lib/content";
+import { allCourses, courseBySlug, currentPlan, itemsByIds, nextExam, percent, publicTree, sectionPlans, stats, viewer } from "@/lib/content";
 import { fdate, sar } from "@/lib/fmt";
+import { getSettings } from "@/lib/settings";
 
 type P = { params: Promise<{ slug: string }>; searchParams: Promise<{ q?: string }> };
 export async function generateMetadata({ params }: P): Promise<Metadata> {
@@ -23,11 +25,14 @@ export default async function CoursePage({ params, searchParams }: P) {
   const q = ((await searchParams).q ?? "").trim().slice(0, 60);
   const v = await viewer(c.id);
   if (c.hidden && !v.own) notFound();
-  const [t, tabs, exam, plan, pins, intro] = await Promise.all([
+  const [t, tabs, exam, plan, pins, intro, plans, { site }] = await Promise.all([
     publicTree(c), allCourses(), nextExam(c.id), currentPlan(c.id),
     db.select().from(announcements).where(and(eq(announcements.courseId, c.id), eq(announcements.pinned, true))).orderBy(desc(announcements.createdAt)).limit(1),
     c.introMediaId ? db.select().from(mediaAssets).where(eq(mediaAssets.id, c.introMediaId)) : [],
+    sectionPlans(c.id), getSettings(),
   ]);
+  const exams = t.sections.filter((x) => x.kind === "exams"), firstCh = t.sections.find((x) => x.kind === "chapter");
+  const jump = exams.length > 1 ? [...(firstCh ? [{ id: firstCh.id, label: "التشابترز" }] : []), ...t.sections.filter((x) => x.kind === "exams" || x.kind === "tutorials").map((x) => ({ id: x.id, label: x.title }))] : [];
   const s = stats(t), p = percent(t.items, v.done), live = t.items.filter((i) => i.live), pin = pins[0];
   const planItems = plan ? await itemsByIds(plan.itemIds) : [];
   const ordered = plan ? plan.itemIds.map((id) => planItems.find((i) => i.id === id)).filter((x) => !!x) : [];
@@ -44,18 +49,21 @@ export default async function CoursePage({ params, searchParams }: P) {
           <CourseNumbers s={s} />
           {v.own ? <div className="row" style={{ marginTop: 14 }}>{v.student ? <span className="sm">صلاحيتك حتى <b>{fdate(v.expiry!)}</b></span> : <span className="chip pri">عرض الإدارة: كل المحتوى مفتوح</span>}{c.groupUrl && <a className="btn soft" href={c.groupUrl} target="_blank" rel="noopener"><Ic n="users" /> قروب المادة</a>}</div>
             : !v.staff && <div className="row" style={{ marginTop: 14 }}><span className="price">{sar(c.price)}</span><span className="sm mut">· صلاحية حتى نهاية الفصل الدراسي</span><Link className="btn pri hide-m" href={`/checkout/${c.slug}`}>اشترك الآن</Link></div>}
+          {!v.own && !v.staff && <GroupOffer c={c} whatsapp={site.whatsapp} />}
         </div>{hasIntro && <Player source={{ introId: intro[0].id }} title={`تعريف بمادة ${c.name}`} duration={intro[0].durationSec} />}</div>
       </div></section>
       <section className="wrap stackg">
         {exam && <Countdown e={exam} course={c.name} href="#plan" />}
         {plan ? <div className="plan" id="plan"><div className="row"><b style={{ fontSize: 17 }}><Ic n="pin" /> <Bd>{plan.title}</Bd></b><span className="sp" /><span className="chip">{fdate(plan.day)}</span></div>
+          {plan.body && (v.own ? <PlanText text={plan.body} /> : <p className="sm mut" style={{ margin: "6px 0 0" }}>تفاصيل الخطة للمشتركين في المادة.</p>)}
           <ol>{ordered.map((i) => <li key={i.id}><Link href={`/lesson/${i.id}`} style={{ display: "inline-flex", minHeight: 36, alignItems: "center" }}><span><Bd>{i.title}</Bd></span></Link> {v.done.has(i.id) && <Ic n="check" c="donec" />}</li>)}</ol></div>
           : pin && <div className="plan"><b><Ic n="pin" /> <Bd>{pin.title}</Bd></b>{!pin.membersOnly || v.own ? <p className="sm" style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}><Bd>{pin.body}</Bd></p> : <p className="sm mut" style={{ margin: "6px 0 0" }}>التفاصيل للمشتركين في المادة.</p>}</div>}
         {v.student ? <div className="card"><div className="row"><Ring p={p} /><div><b>نسبة الإنجاز</b><div className="sm mut">{live.filter((i) => v.done.has(i.id)).length} من {live.length} عنصر</div></div><span className="sp" />{last && <Link className="btn pri" href={`/lesson/${last.itemId}`}><Ic n="play" /> أكمل من حيث وقفت</Link>}</div>
           <div className="grid g4" style={{ marginTop: 14 }}>{t.sections.filter((x) => x.kind === "chapter").map((x) => { const y = percent(x.items, v.done); return <div key={x.id}><div className="row xs"><Bd>{`Chapter ${x.number}`}</Bd><span className="sp" /><b>{y}%</b></div><Bar p={y} /></div>; })}</div></div>
           : !v.own && <div className="alert info"><Ic n="lock" /> المحتوى المجاني مفتوح للجميع. اشترك وتنفتح لك كل الدروس وتتابع تقدّمك.</div>}
         <div className="row"><CourseSearch q={q} /><Link className="btn" href={`/exams/${c.slug}`}><Ic n="exam" /> بنك الاختبارات</Link><OpenAll /></div>
-        <SectionList t={t} v={v} q={q} />
+        {!q && jump.length > 0 && <Jump list={jump} />}
+        <SectionList t={t} v={v} q={q} plans={plans} />
       </section>
       {!v.own && !v.staff && <><div className="buybar" style={{ zIndex: 60 }}><div><b className="price" style={{ fontSize: 18 }}>{sar(c.price)}</b><div className="xs mut">حتى نهاية الفصل</div></div><span className="sp" /><Link className="btn pri big" href={`/checkout/${c.slug}`}>اشترك الآن</Link></div><BuyBarOn /></>}
     </>

@@ -1,0 +1,76 @@
+/** يطبّق هيكل القنوات على المواد مرة وحدة. يضيف الناقص فقط: ما يحذف محتوى ولا يغيّر عنوانًا عدّله المدير. */
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { courses, db, folders, items, pastExams, sections, settings, studyPlans, type Tx } from "../src/db";
+import { EXAM_FOLDERS, EXAM_KINDS } from "../src/lib/labels";
+import type { Faq } from "../src/lib/settings";
+import { DATA, type Exam, type Row } from "./structure-data";
+
+const KEY = "channelStructure", OLD_PRICE = 19900, PRICE = 20000, GROUP = 15000;
+export async function applyStructure() {
+  if ((await db.select().from(settings).where(eq(settings.key, KEY)))[0]) return;
+  await db.transaction(async (tx) => {
+    for (const [slug, d] of Object.entries(DATA)) {
+      const [c] = await tx.select().from(courses).where(eq(courses.slug, slug));
+      if (!c) continue;
+      await tx.update(courses).set({ ...(c.price === OLD_PRICE && { price: PRICE }), ...(c.groupPrice === null && { groupPrice: GROUP }) }).where(eq(courses.id, c.id));
+      const secs = await tx.select().from(sections).where(eq(sections.courseId, c.id)).orderBy(asc(sections.position));
+      const have = new Set((await tx.select({ t: items.title }).from(items).where(eq(items.courseId, c.id))).map((x) => x.t));
+      const add = async (sectionId: string, folderId: string | null, rows: Row[], pos: number, free = false) => {
+        const list = rows.filter((r) => !have.has(r.title));
+        if (list.length) await tx.insert(items).values(list.map((r, i) => ({ courseId: c.id, sectionId, folderId, type: r.t, title: r.title, note: r.note ?? "", badge: r.badge ?? null, body: r.body ?? "", status: r.draft ? "draft" as const : "soon" as const, isFree: free, position: pos + i })));
+        return pos + rows.length;
+      };
+      const start = secs.find((s) => s.kind === "start"), order: string[] = start ? [start.id] : [];
+      if (start) await add(start.id, null, d.start, 100);
+      for (const ch of d.chapters) {
+        let s = secs.find((x) => x.kind === "chapter" && x.number === ch.n);
+        const title = `Chapter ${ch.n} | ${ch.title}`;
+        if (!s) [s] = await tx.insert(sections).values({ courseId: c.id, kind: "chapter", number: ch.n, title }).returning();
+        else if (ch.old && s.title === `Chapter ${ch.n} | ${ch.old}`) await tx.update(sections).set({ title }).where(eq(sections.id, s.id));
+        order.push(s.id);
+        const fs = await tx.select().from(folders).where(eq(folders.sectionId, s.id)).orderBy(asc(folders.position));
+        const third = ["التيوتوريال", "التتوريال"], ren: Record<string, string> = { "اللاب": "اللابات", ...Object.fromEntries(third.map((k) => [k, d.third])) };
+        for (const f of fs) if (ren[f.name]) { f.name = ren[f.name]; await tx.update(folders).set({ name: f.name }).where(eq(folders.id, f.id)); }
+        let pos = 100, fp = fs.length;
+        for (const [name, rows] of Object.entries(ch.folders)) {
+          const f = fs.find((x) => x.name === name) ?? (await tx.insert(folders).values({ sectionId: s.id, name, position: fp++ }).returning())[0];
+          pos = await add(s.id, f.id, rows, pos, ch.n <= 2);
+        }
+        // مجلدات القالب اللي ما لها محتوى في هذا التشابتر
+        for (const f of fs) if (!ch.folders[f.name] && [d.third, "اللابات"].includes(f.name) && !(await tx.select({ id: items.id }).from(items).where(eq(items.folderId, f.id)).limit(1)).length) await tx.delete(folders).where(eq(folders.id, f.id));
+      }
+      for (const s of secs.filter((x) => x.kind === "chapter" && !order.includes(x.id))) order.push(s.id);
+      const bank = secs.filter((s) => s.kind === "exams");
+      for (const e of d.exams) {
+        const s = bank.find((x) => x.title === e.title) ?? (await tx.insert(sections).values({ courseId: c.id, kind: "exams", title: e.title }).returning())[0];
+        order.push(s.id);
+        const fs = await tx.insert(folders).values(EXAM_FOLDERS.map((name, position) => ({ sectionId: s.id, name, position }))).returning();
+        const kind = EXAM_KINDS.find((k) => k === e.title)!;
+        // الاختبارات المضافة من قبل في «بنك الاختبارات» تنتقل لقسمها
+        const old = bank.length ? await tx.select({ id: items.id }).from(items).innerJoin(pastExams, eq(pastExams.itemId, items.id)).where(and(inArray(items.sectionId, bank.map((b) => b.id)), isNull(items.folderId), eq(pastExams.kind, kind))) : [];
+        if (old.length) await tx.update(items).set({ sectionId: s.id, folderId: fs[1].id }).where(inArray(items.id, old.map((x) => x.id)));
+        let pos = await add(s.id, fs[0].id, e.drills ?? [], 0);
+        const packs = async (list: Exam[], folderId: string) => { for (const x of list) if (!have.has(x.title)) {
+          const [i] = await tx.insert(items).values({ courseId: c.id, sectionId: s.id, folderId, type: "exam", title: x.title, status: "soon", badge: x.badge ?? null, note: x.note ?? "", position: 200 + pos++ }).returning();
+          await tx.insert(pastExams).values({ itemId: i.id, kind: EXAM_KINDS.find((k) => x.title.startsWith(k)) ?? kind, termLabel: x.term ?? "", chapters: x.ch ?? [], minutes: x.min ?? null });
+        } };
+        await packs(e.past ?? [], fs[1].id); await packs(e.mock ?? [], fs[2].id);
+        for (const [k, l] of [e.drills, [...old, ...(e.past ?? [])], e.mock].entries()) if (!l?.length) await tx.delete(folders).where(eq(folders.id, fs[k].id));
+        if (e.plan) await tx.insert(studyPlans).values({ courseId: c.id, sectionId: s.id, title: `خطة ${e.title}`, body: e.plan.replace(/^خطة[^\n]*:\n+/, "") }).onConflictDoNothing();
+      }
+      for (const b of bank) if (!order.includes(b.id)) { if (await empty(tx, b.id)) await tx.delete(sections).where(eq(sections.id, b.id)); else order.push(b.id); }
+      for (const x of d.extra) {
+        const s = secs.find((y) => y.title === x.title) ?? (await tx.insert(sections).values({ courseId: c.id, kind: "tutorials", title: x.title }).returning())[0];
+        order.push(s.id); await add(s.id, null, x.rows ?? [], 0);
+      }
+      for (const t of secs.filter((s) => s.kind === "tutorials" && !order.includes(s.id))) { if (await empty(tx, t.id)) await tx.delete(sections).where(eq(sections.id, t.id)); else order.push(t.id); }
+      order.push(...secs.filter((s) => s.kind === "end").map((s) => s.id));
+      for (const [position, id] of order.entries()) await tx.update(sections).set({ position }).where(eq(sections.id, id));
+    }
+    const [f] = await tx.select().from(settings).where(eq(settings.key, "faq")), faq = (f?.value ?? []) as Faq;
+    if (f && !faq.some((x) => x.q.includes("مجموع"))) await tx.update(settings).set({ value: [...faq, { q: "فيه سعر للمجموعات؟", a: "نعم. إذا كنتم 5 أشخاص أو أكثر يصير الاشتراك 150 ر.س للشخص. تواصلوا معنا ونعطيكم كوبون المجموعة." }] }).where(eq(settings.key, "faq"));
+    await tx.insert(settings).values({ key: KEY, value: 1 });
+  });
+  console.log("انطبق هيكل القنوات على المواد");
+}
+const empty = async (tx: Tx, sectionId: string) => !(await tx.select({ id: items.id }).from(items).where(eq(items.sectionId, sectionId)).limit(1)).length && !(await tx.select({ id: folders.id }).from(folders).where(eq(folders.sectionId, sectionId)).limit(1)).length;

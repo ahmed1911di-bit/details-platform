@@ -36,6 +36,13 @@
       "when": 1798033954446,
       "tag": "0004_passwords",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798038629971,
+      "tag": "0005_channel_style",
+      "breakpoints": true
     }
   ]
 }

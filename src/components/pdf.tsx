@@ -87,9 +87,9 @@ function PdfPages({ itemId, mediaId, title, zoom, onPage }: { itemId: string; me
 
 async function downloadFile(itemId: string, mediaId: string) {
   try {
-    const { url } = await call("file", { itemId, mediaId, download: true });
+    const { url, marked } = await call("file", { itemId, mediaId, download: true });
     window.location.href = url;
-    toast("بدأ التحميل");
+    toast(marked ? "بدأ التحميل. النسخة باسمك وعليها رقمك" : "بدأ التحميل");
   } catch (e) { toast((e as Error).message, true); }
 }
 

@@ -1,3 +1,4 @@
+import { PageTop } from "@/components/pagetop";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CourseIcon } from "@/components/cover";
@@ -9,9 +10,9 @@ export const metadata: Metadata = { title: "من أنا", description: "تعري
 export default async function About() {
   const [{ site }, courses] = await Promise.all([getSettings(), currentUser().then(coursesFor)]);
   return (
-    <section className="band"><div className="wrap about">
-      <div><h1>{site.teacher ? `أهلًا، أنا ${site.teacher}` : "من أنا"}</h1><Sections>{site.bio || "أشرح مواد Java لطلاب كلية الحاسب في جامعة الإمام."}</Sections></div>
+    <><PageTop tone={0} art="code" title={site.teacher ? `أهلًا، أنا ${site.teacher}` : "من أنا"} sub={site.aboutShort} /><section className="band"><div className="wrap about">
+      <div><Sections>{site.bio || "أشرح مواد Java لطلاب كلية الحاسب في جامعة الإمام."}</Sections></div>
       <aside><h2>{courses.length > 1 ? "المواد اللي أدرّسها" : "مادتك"}</h2>{courses.map((c) => <Link key={c.id} className="crow" href={`/courses/${c.slug}`}><CourseIcon c={c} /><span><b><Bd>{c.name}</Bd></b><small>{c.nameAr}</small></span><Ic n="next" /></Link>)}
-        <Link className="btn" href="/contact">تواصل معي</Link></aside></div></section>
+        <Link className="btn" href="/contact">تواصل معي</Link></aside></div></section></>
   );
 }

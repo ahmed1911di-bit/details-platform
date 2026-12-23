@@ -1,3 +1,4 @@
+import { PageTop } from "@/components/pagetop";
 import type { Metadata } from "next";
 import { FileButton } from "@/components/pdf";
 import Link from "next/link";
@@ -25,8 +26,8 @@ export default async function Exams({ params, searchParams }: P) {
   const list = all.filter(({ e }) => (!f.kind || e.kind === f.kind) && (!f.term || e.term === f.term) && (!f.doctor || e.doctor === f.doctor) && (!f.ch || e.chapters.includes(+f.ch)));
   const chs = t.sections.filter((s) => s.kind === "chapter").map((s) => [String(s.number), `Chapter ${s.number}`] as [string, string]);
   return (
+    <><PageTop tone={1} art="check" title="بنك الاختبارات" sub="كل اختبار سابق في بطاقة واحدة: ورقة الأسئلة، ونموذج الإجابة، وفيديوهات الحل." />
     <section className="band"><div className="wrap stackg">
-      <div><h1>بنك الاختبارات</h1><p className="mut">كل اختبار سابق في بطاقة واحدة: ورقة الأسئلة، ونموذج الإجابة، وفيديوهات الحل.</p></div>
       <CourseTabs list={tabs} cur={c.slug} base="/exams" />
       {all.length > 0 && <Filters defs={[{ key: "kind", label: "النوع", value: f.kind ?? "", options: uniq(EXAM_KINDS.filter((k) => all.some((x) => x.e.kind === k))) }, { key: "term", label: "الفصل الدراسي", value: f.term ?? "", options: uniq(all.map((x) => x.e.term)) }, { key: "doctor", label: "الدكتور أو الشعبة", value: f.doctor ?? "", options: uniq(all.map((x) => x.e.doctor)) }, { key: "ch", label: "Chapter", value: f.ch ?? "", options: chs }]} />}
       {all.length > 0 && <p className="mut" style={{ margin: 0 }} aria-live="polite">{results(list.length)}</p>}
@@ -36,6 +37,6 @@ export default async function Exams({ params, searchParams }: P) {
           {!i.soon && e.minutes ? <Link className={`btn ${open ? "pri" : ""}`} href={`/lesson/${i.id}`}>{open ? `ابدأ الاختبار · ${e.minutes} دقيقة` : "للمشتركين"}</Link> : !i.soon && <div className="grid" style={{ gap: 8 }}>{e.q && <FileButton itemId={i.id} mediaId={e.q} label="ورقة الأسئلة" sub="PDF" open={open} />}{e.a && <FileButton itemId={i.id} mediaId={e.a} label="نموذج الإجابة" sub="PDF" open={open} />}
             {i.videoCount > 0 && <Link className="file" href={`/lesson/${i.id}`} style={{ color: "var(--ink)" }}><TypeIcon t="video" /><span style={{ flex: 1 }}>فيديوهات الحل<span className="xs mut" style={{ display: "block" }}>{i.videoCount} · {duration(i.durationSec)}</span></span><Ic n={open ? "next" : "lock"} c={open ? "" : "lockico"} /></Link>}</div>}</article>); })}</div>
       {!list.length && <Empty>{all.length ? "ما فيه اختبارات تطابق الفلاتر." : "ما نزلت اختبارات لهذه المادة للحين."}</Empty>}
-    </div></section>
+    </div></section></>
   );
 }

@@ -4,7 +4,7 @@ import { desc, eq } from "drizzle-orm";
 import { CourseCard } from "@/components/course";
 import { Player } from "@/components/player";
 import { Says } from "@/components/says";
-import { Reveal } from "@/components/reveal";
+import { Pixels } from "@/components/pagetop";
 import { Scene } from "@/components/scene";
 import { Bd, TypeIcon, type ItemKind } from "@/components/ui";
 import { db, mediaAssets, testimonials } from "@/db";
@@ -21,6 +21,8 @@ const PATH: [ItemKind, string, string][] = [
   ["pdf", "تدريبات", "أسئلة على الأفكار اللي ما تغطيها اللابات."],
   ["exam", "اختبارات سابقة", "أسئلة من اختبارات سابقة ومعها حلها."],
 ];
+/** كيف تذاكر معنا */
+const STEPS = [["شوف شرح الدرس", "مقاطع مقسّمة، وكل مقطع يشرح فكرة على كود."], ["تدرّب بالكويز", "أسئلة تكشف لك وش اللي ما ثبت."], ["حل اللاب بنفسك", "وبعدها شف فيديو الحل وقارن."], ["راجع أخطاءك", "كل سؤال غلطت فيه ينحفظ لك في «أخطائي»."]];
 const JOIN = [["سجّل", "باسمك وجوالك وبريدك."], ["ادفع", "بمدى أو Apple Pay أو البطاقة، لوحدك أو مع مجموعة بسعر أقل."], ["ابدأ", "تنفتح لك المادة، وتكمل من أي جهاز من نفس الدقيقة."]];
 /** نماذج واضحة أنها نماذج: تظهر في نسخة التجربة لين تنضاف أول آراء حقيقية */
 const SAMPLE = ["هنا يطلع رأي الطالب. هذا نص مؤقت.", "الرأي القصير يطلع بهالشكل.", "والرأي الطويل يطلع كذا: سطرين أو ثلاثة عن الشرح أو اللابات أو الاختبارات. تختفي هالنماذج أول ما تنضاف آراء حقيقية."];
@@ -36,8 +38,8 @@ export default async function Home() {
   const free = cards.flatMap((x) => x.t.items).find((i) => i.live && i.isFree && i.type === "video") ?? cards.flatMap((x) => x.t.items).find((i) => i.live && i.isFree);
   const sample = !says.length && !isProd(), list = sample ? SAMPLE : says.map((s) => s.text);
   return (
-    <><Reveal />
-      <section className="hero3"><div className="wrap">
+    <>
+      <section className="hero3"><Pixels /><div className="wrap">
         <div><h1>{(site.heroTitle || HERO.title).split("\n").filter(Boolean).map((l, k) => <span key={k} className={k ? "hl" : ""}><Bd>{l}</Bd></span>)}</h1><p className="lead"><Bd>{site.heroText || HERO.text}</Bd></p>
           <div className="row">{member ? <Link className="btn pri big" href="/my">أكمل مذاكرتك</Link> : <a className="btn pri big" href="#courses">شوف المواد</a>}{free && !member && <Link className="btn big" href={`/lesson/${free.id}`}>جرّب درس مجاني</Link>}</div>
           <p className="for">لطلاب كلية الحاسب في جامعة الإمام</p></div>
@@ -48,10 +50,12 @@ export default async function Home() {
 
       <section className="hsec" id="courses"><div className="wrap"><h2>{member ? "مادتك" : "المواد"}</h2><div className="grid g3">{cards.map((x) => <CourseCard key={x.c.id} {...x} />)}</div></div></section>
 
+      <section className="hsec steps"><div className="wrap"><h2>كيف تذاكر معنا</h2><ol>{STEPS.map(([t, d], k) => <li key={t}><span className={`stn n${k}`}>{k + 1}</span><h3>{t}</h3><p>{d}</p></li>)}</ol></div></section>
+
       {site.showPath && <section className="hsec path"><div className="wrap"><h2>وش تلقى في المواد</h2>
         <ul>{PATH.map(([t, h, d]) => <li key={h}><TypeIcon t={t} /><div><h3>{h}</h3><p>{d}</p></div></li>)}</ul></div></section>}
 
-      {site.aboutShort && <section className="hsec"><div className="wrap meet"><h2>{site.teacher ? `مين ${site.teacher}؟` : "مين يشرح؟"}</h2><p><Bd>{site.aboutShort}</Bd></p><Link className="btn" href="/about">اقرأ أكثر</Link></div></section>}
+      {site.aboutShort && <section className="hsec abt"><div className="wrap meet"><h2>{site.teacher ? `مين ${site.teacher}؟` : "مين يشرح؟"}</h2><p><Bd>{site.aboutShort}</Bd></p><Link className="btn" href="/about">اقرأ أكثر</Link></div></section>}
 
       <section className="hsec"><div className="wrap joinf">
         {!member && <div><h2>كيف تشترك</h2><ol className="join">{JOIN.map(([t, d]) => <li key={t}><b>{t}</b> <Bd>{d}</Bd></li>)}</ol></div>}
@@ -59,6 +63,8 @@ export default async function Home() {
       </div></section>
 
       {more.length > 0 && <section className="hsec"><div className="wrap"><h2>مواد ثانية</h2><div className="grid g3">{more.map((x) => <CourseCard key={x.c.id} {...x} />)}</div></div></section>}
+
+      {!member && <section className="hsec last"><div className="wrap"><div className="fin"><Pixels /><h2>جاهز تبدأ؟</h2><p>اختر مادتك، وابدأ من أول درس.</p><a className="btn big" href="#courses">شوف المواد</a></div></div></section>}
     </>
   );
 }

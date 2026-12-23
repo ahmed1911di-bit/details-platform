@@ -1,3 +1,4 @@
+import { PageTop } from "@/components/pagetop";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
@@ -30,9 +31,8 @@ export default async function My() {
   const favItems = favs.map((f) => flat.get(f.id)).filter((x) => !!x), lastCourse = last ? await courseById(last.courseId) : null;
   const v = { own: true, student: true, staff: false, done };
   return (
-    <section className="band"><div className="wrap stackg">
+    <><PageTop tone={0} art="play" title={<>أهلًا {user.name ?? ""}</>} sub={term?.name} /><section className="band"><div className="wrap stackg">
       {mine.filter((m) => daysUntil(m.e.expiresOn) <= 7).map((m) => { const n = daysUntil(m.e.expiresOn); return <div className="alert warn" key={m.c.id} role="alert"><Ic n="clock" /><span><b>{n === 0 ? "اليوم آخر يوم" : `باقي ${days(n)}`}</b> على انتهاء صلاحية <Bd>{m.c.name}</Bd>.</span></div>; })}
-      <div><h1 style={{ margin: 0 }}>أهلًا {user.name ?? ""}</h1>{term && <p className="mut" style={{ margin: 0 }}>{term.name}</p>}</div>
       {waits.map((g) => <GroupWait key={g.code} g={g} />)}
       {last && <Link className="card" href={`/lesson/${last.id}`} style={{ display: "flex", gap: 16, alignItems: "center", background: "var(--pri)", color: "var(--on)", border: 0, padding: 22 }}><span style={{ width: 58, height: 58, borderRadius: "50%", background: "rgba(255,255,255,.28)", display: "grid", placeItems: "center", flex: "none" }}><Ic n="play" /></span><span style={{ flex: 1 }}><b style={{ fontSize: 20, display: "block" }}>أكمل من حيث وقفت</b><span style={{ display: "block" }}><Bd>{lastCourse?.name}</Bd> · <Bd>{splitTitle(last.title).title}</Bd></span>{last.type === "video" && last.pos > 0 && <span>عند <bdi dir="ltr">{clock(last.pos)}</bdi></span>}</span><Ic n="next" /></Link>}
       {mine.map((m) => m.exam && <Countdown key={m.c.id} e={m.exam} course={m.c.name} href={`/courses/${m.c.slug}#plan`} />)}
@@ -45,6 +45,6 @@ export default async function My() {
         <div className="card"><h3>المفضلة</h3>{favItems.length ? <div style={{ marginInline: -16 }}>{favItems.map((i) => <ItemRow key={i.id} full i={i} v={v} />)}</div> : <p className="mut sm">اضغط «المفضلة» في أي درس ويطلع لك هنا.</p>}</div></div>
       {others.length > 0 && <div><h2>{mine.length ? "مواد ثانية" : "المواد"}</h2><div className="grid g2">{others.map((c) => <div className="card row" key={c.id} style={{ borderStyle: "dashed" }}><div style={{ flex: 1 }}><b><Bd>{c.name}</Bd></b><div className="sm mut">{c.nameAr}</div></div><Link className="btn soft" href={`/checkout/${c.slug}`}>اشترك</Link></div>)}</div></div>}
       {!mine.length && !waits.length && <Empty>ما اشتركت في أي مادة للحين. جرّب المحتوى المجاني داخل كل مادة قبل ما تشترك.</Empty>}
-    </div></section>
+    </div></section></>
   );
 }

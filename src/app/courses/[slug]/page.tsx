@@ -1,3 +1,5 @@
+import { CourseArt, coverOf } from "@/components/cover";
+import { Pixels } from "@/components/pagetop";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, desc, eq } from "drizzle-orm";
@@ -41,17 +43,16 @@ export default async function CoursePage({ params, searchParams }: P) {
   const hasIntro = intro[0]?.status === "ready";
   return (
     <>
-      <section className="band" style={{ paddingBottom: 20 }}><div className="wrap">
-        {tabs.some((x) => x.slug !== c.slug) && <div style={{ marginBottom: 18 }}><CourseTabs list={tabs} cur={c.slug} base="/courses" /></div>}
-        <div className={hasIntro ? "chead" : ""}><div>
-          <div className="row" style={{ marginBottom: 6 }}><bdi className="chip mono">{c.code}</bdi>{v.student && <span className="chip ok">مشترك</span>}{c.hidden && <span className="chip warn">غير ظاهرة للطلاب</span>}</div>
-          <h1><Bd>{c.name}</Bd> <span className="mut" style={{ fontWeight: 500 }}>— {c.nameAr}</span></h1><p className="mut" style={{ maxWidth: "60ch" }}><Bd>{c.description}</Bd></p>
+      <section className={`ptop crs tn${coverOf(c)}`}><Pixels /><div className="wrap"><div className="pt-t">
+        {tabs.some((x) => x.slug !== c.slug) && <div style={{ marginBottom: 22 }}><CourseTabs list={tabs} cur={c.slug} base="/courses" /></div>}
+                  <div className="row" style={{ marginBottom: 6 }}><bdi className="chip mono">{c.code}</bdi>{v.student && <span className="chip ok">مشترك</span>}{c.hidden && <span className="chip warn">غير ظاهرة للطلاب</span>}</div>
+          <h1><Bd>{c.name}</Bd><small>{c.nameAr}</small></h1><p><Bd>{c.description}</Bd></p>
           {waiting ? null : v.own ? <div className="row" style={{ marginTop: 14 }}>{v.student ? <span className="sm">صلاحية الاشتراك حتى <b>{fdate(v.expiry!)}</b></span> : <span className="chip pri">عرض الإدارة: كل المحتوى مفتوح</span>}{c.groupUrl && <a className="btn soft" href={c.groupUrl} target="_blank" rel="noopener"><Ic n="users" /> قروب المادة</a>}</div>
             : !v.staff && <div className="row" style={{ marginTop: 14 }}><span className="price">{sar(c.price)}</span><span className="sm mut">· صلاحية حتى نهاية الفصل الدراسي</span><Link className="btn pri hide-m" href={`/checkout/${c.slug}`}>اشترك الآن</Link></div>}
           {!v.own && !v.staff && (waiting ? <GroupWait g={waiting} /> : <GroupOffer c={c} />)}
-        </div>{hasIntro && <Player source={{ introId: intro[0].id }} title={`تعريف بمادة ${c.name}`} duration={intro[0].durationSec} />}</div>
+        </div>{hasIntro ? <div className="pt-v"><Player source={{ introId: intro[0].id }} title={`تعريف بمادة ${c.name}`} duration={intro[0].durationSec} /></div> : <CourseArt k={coverOf(c)} />}
       </div></section>
-      <section className="wrap stackg">
+      <section className="wrap stackg" style={{ paddingTop: 28 }}>
         {exam && <Countdown e={exam} course={c.name} href="#plan" />}
         {plan ? <div className="plan" id="plan"><div className="row"><b style={{ fontSize: 17 }}><Ic n="pin" /> <Bd>{plan.title}</Bd></b><span className="sp" /><span className="chip">{fdate(plan.day)}</span></div>
           {plan.body && (v.own ? <PlanText text={plan.body} /> : <p className="sm mut" style={{ margin: "6px 0 0" }}>تفاصيل الخطة للمشتركين في المادة.</p>)}

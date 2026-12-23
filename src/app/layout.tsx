@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Toaster } from "@/components/client";
 import { Header, NavProgress } from "@/components/shell";
+import { Reveal } from "@/components/reveal";
 import { Ic, Logo } from "@/components/ui";
 import { db, notifications } from "@/db";
 import { currentUser } from "@/lib/auth";
@@ -51,6 +52,7 @@ export default async function Root({ children }: { children: ReactNode }) {
           <nav className="row" aria-label="روابط الموقع">{[["/about", "من أنا"], ["/contact", "تواصل"], ["/legal/terms", "الشروط والأحكام"], ["/legal/privacy", "سياسة الخصوصية"], ["/legal/refund", "سياسة الاسترجاع"]].map(([h, l]) => <Link key={h} href={h} style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>{l}</Link>)}</nav>
         </div></div></footer>
         {site.whatsapp && <a className="fab" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener" aria-label="تواصل واتساب"><Ic n="wa" /></a>}
+        <Reveal />
         <NavProgress />
         <Toaster />
       </body>

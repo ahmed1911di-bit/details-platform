@@ -1,3 +1,4 @@
+import { PageTop } from "@/components/pagetop";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -17,8 +18,8 @@ export default async function Legal({ params }: P) {
   const k = doc as keyof typeof DOCS, [{ legal }, user] = await Promise.all([getSettings(), currentUser()]);
   const show = legal[k] && (legal.approved || !isProd() || isStaff(user));
   return (
-    <section className="band"><div className="wrap" style={{ maxWidth: 860 }}><div className="tabs" style={{ marginBottom: 16 }}>{Object.entries(DOCS).map(([x, l]) => <Link key={x} href={`/legal/${x}`} className={x === k ? "on" : ""}>{l}</Link>)}</div><h1>{DOCS[k]}</h1>
+    <><PageTop tone={2} art="doc" title={DOCS[k]} /><section className="band"><div className="wrap" style={{ maxWidth: 860 }}><div className="tabs" style={{ marginBottom: 16 }}>{Object.entries(DOCS).map(([x, l]) => <Link key={x} href={`/legal/${x}`} className={x === k ? "on" : ""}>{l}</Link>)}</div>
       {show && !legal.approved && <div className="alert warn" style={{ marginBottom: 14 }}>نسخة أولية قيد المراجعة، ممكن تتعدل قبل الافتتاح.</div>}
-      {show ? <Sections>{legal[k]}</Sections> : <Empty>النص قيد المراجعة وينزل قبل فتح التسجيل.</Empty>}</div></section>
+      {show ? <Sections>{legal[k]}</Sections> : <Empty>النص قيد المراجعة وينزل قبل فتح التسجيل.</Empty>}</div></section></>
   );
 }

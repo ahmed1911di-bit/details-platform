@@ -71,7 +71,7 @@ export function CourseCard({ c, t, v, contact }: { c: Course; t: Tree; v: View; 
 export function Ready({ t }: { t: Tree }) {
   const { live, total, full } = readiness(t);
   if (full) return null;
-  return <div className="cin"><Ic n="layers" /><div><b>{live ? `نزل ${live} من ${count(total, "درس واحد", "درسين", "دروس", "درسًا")}` : "ما نزلت دروس هذه المادة للحين"}</b><div className="xs mut">الباقي مكتوب عليه «قريبًا»، وينزل خلال الفصل.</div>{live > 0 && <Bar p={Math.max(1, Math.round((live / total) * 100))} label="المحتوى اللي نزل" />}</div></div>;
+  return <div className="cin"><Ic n="layers" /><div><b>{live ? `نزل ${live} من ${count(total, "درس واحد", "درسين", "دروس", "درسًا")}` : "ما نزلت دروس هذه المادة للحين"}</b><div className="xs mut">{live ? "الباقي مكتوب عليه «قريبًا»، وينزل خلال الفصل." : "تقدر تشوف التشابترز اللي بتغطيها المادة تحت."}</div>{live > 0 && <Bar p={Math.max(1, Math.round((live / total) * 100))} label="المحتوى اللي نزل" />}</div></div>;
 }
 /** قروبات المادة: للمشترك فقط، واللي ما له رابط ما يظهر */
 export function CourseGroups({ c, center }: { c: Pick<Course, "groupUrl" | "alertsUrl">; center?: boolean }) {

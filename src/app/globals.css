@@ -671,3 +671,4 @@ main{overflow-x:clip}
 .cvbody pre{overflow:visible}.cvbody .src{flex:1 0 auto}.cvbody .lnum{z-index:1}@media(max-width:760px){.cv:not(.mini) .cvbody{max-height:none;overflow-y:visible;overflow-y:clip}}
 .cprog{display:flex;align-items:center;gap:10px;margin-top:7px;font-size:13px;font-weight:400;color:var(--mut)}.cprog .prog{flex:1;max-width:260px;height:6px}
 .cvbody .lnum{flex:none}
+@media(max-width:600px){.fhd{flex-wrap:wrap}.fhd>b{flex:1 1 55%!important;min-width:0;overflow-wrap:anywhere}}

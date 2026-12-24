@@ -6,7 +6,9 @@ const EASE = "cubic-bezier(.25,.75,.25,1)", DOWN = "cubic-bezier(.35,.15,.2,1)";
 const LIVE = new WeakMap<HTMLDetailsElement, Animation>();
 /** يفتح أو يقفل بارتفاع يتغير بنعومة: المحتوى ثابت مكانه والقسم ينزل لتحت، والقفل نفس الحركة بالعكس. نستخدم سكربت لأن متصفح الآيفون ما يدعم هالحركة من الستايل */
 export function slideTo(d: HTMLDetailsElement, open: boolean) {
-  if (calm() || !d.offsetParent) { d.open = open; return; }
+  // إذا انقفل القسم يتقفل معه كل اللي مفتوح داخله، بعد ما تخلص الحركة عشان ما ينط
+  const inner = () => d.querySelectorAll<HTMLDetailsElement>("details[open]").forEach((x) => { x.open = false; });
+  if (calm() || !d.offsetParent) { d.open = open; if (!open) inner(); return; }
   const from = d.offsetHeight;
   LIVE.get(d)?.cancel();
   d.classList.toggle("closing", !open);
@@ -17,7 +19,7 @@ export function slideTo(d: HTMLDetailsElement, open: boolean) {
   d.style.overflow = "hidden"; d.style.boxSizing = "border-box";
   const a = d.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: Math.min(open ? 460 : 380, 260 + dist * 0.35), easing: open ? DOWN : EASE });
   LIVE.set(d, a);
-  a.onfinish = () => { if (!open) d.open = false; d.classList.remove("closing"); d.style.overflow = ""; d.style.boxSizing = ""; LIVE.delete(d); };
+  a.onfinish = () => { if (!open) { d.open = false; inner(); } d.classList.remove("closing"); d.style.overflow = ""; d.style.boxSizing = ""; LIVE.delete(d); };
 }
 /** كل الأقسام القابلة للفتح في الموقع تستخدم نفس الحركة */
 export function Folds() {

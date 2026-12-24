@@ -27,14 +27,14 @@ export function CodeView({ files, download, by = "" }: { files: JFile[]; downloa
           {files.length > 1 && <button onClick={() => copyText(files.map((x) => `// ===== ${x.name} =====\n${x.code}`).join("\n\n"), "تم نسخ كل الملفات")}>نسخ الكل</button>}
           {download && <button onClick={save} aria-label={`تحميل ${f.name}`}><Ic n="dl" /></button>}
           <button onClick={() => setSize((s) => Math.min(24, s + 2))} aria-label="تكبير الخط">A+</button><button onClick={() => setSize((s) => Math.max(10, s - 2))} aria-label="تصغير الخط">A−</button></div></div>
-      <div className="cvbody" style={{ fontSize: size }} tabIndex={0} role="tabpanel" aria-label={f.name}><Lines n={n} /><pre className="src"><code dangerouslySetInnerHTML={{ __html: html }} /></pre></div>
+      <div className="cvbody" style={{ fontSize: size }} tabIndex={0} role="tabpanel" aria-label={f.name}><Lines n={n} /><pre className="src" tabIndex={0}><code dangerouslySetInnerHTML={{ __html: html }} /></pre></div>
       <div className="cvfoot" dir="rtl"><span><bdi>{f.name}</bdi> · {n} سطر</span>{f.exercise && <span>مرتبط بـ <bdi>{f.exercise}</bdi> في فيديو الحل</span>}</div>
     </div>
   );
 }
 export function CodeBlock({ code }: { code: string }) {
-  return <div className="code"><button className="cp" onClick={() => copyText(code, "تم نسخ الكود")}>نسخ</button><pre><code dangerouslySetInnerHTML={{ __html: highlight(code) }} /></pre></div>;
+  return <div className="code"><button className="cp" onClick={() => copyText(code, "تم نسخ الكود")}>نسخ</button><pre tabIndex={0}><code dangerouslySetInnerHTML={{ __html: highlight(code) }} /></pre></div>;
 }
 export function Numbered({ code }: { code: string }) {
-  return <div className="cv mini" dir="ltr"><div className="cvbody" tabIndex={0} role="region" aria-label="كود السؤال"><Lines n={lineCount(code)} /><pre className="src"><code dangerouslySetInnerHTML={{ __html: highlight(code) }} /></pre></div></div>;
+  return <div className="cv mini" dir="ltr"><div className="cvbody" tabIndex={0} role="region" aria-label="كود السؤال"><Lines n={lineCount(code)} /><pre className="src" tabIndex={0}><code dangerouslySetInnerHTML={{ __html: highlight(code) }} /></pre></div></div>;
 }

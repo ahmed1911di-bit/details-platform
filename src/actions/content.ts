@@ -349,7 +349,8 @@ export const assetStatus = action(media, z.object({ ids: z.array(id).max(50) }),
   return db.select({ id: mediaAssets.id, status: mediaAssets.status, durationSec: mediaAssets.durationSec, error: mediaAssets.error }).from(mediaAssets).where(inArray(mediaAssets.id, ids));
 });
 export const mediaRename = action(media, z.object({ id, name: title }), async ({ id, name }) => {
-  one(await db.update(mediaAssets).set({ name }).where(eq(mediaAssets.id, id)).returning());
+  const a = one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, id))), ext = /\.\w{2,4}$/.exec(a.name)?.[0] ?? "";
+  await db.update(mediaAssets).set({ name: ext && !name.toLowerCase().endsWith(ext.toLowerCase()) ? name + ext : name }).where(eq(mediaAssets.id, id));
   return { ok: true };
 });
 export const mediaDelete = action(media, z.object({ id }), async ({ id }, user) => {

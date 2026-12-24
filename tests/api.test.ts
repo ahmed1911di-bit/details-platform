@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { zipSync, strToU8 } from "fflate";
-import { closeDb, courses, db, enrollments, items, notifications, orders, otpCodes, passwords, pendingReviews, progress, questions, rateLimits, users, mediaAssets, sections, attempts, replayEvents, javaFiles, studyPlans, itemFiles, folders, examDates, groups, lessonQuestions } from "../src/db";
+import { closeDb, courses, db, enrollments, items, notifications, orders, otpCodes, passwords, pendingReviews, progress, questions, rateLimits, users, mediaAssets, sections, attempts, replayEvents, javaFiles, studyPlans, itemFiles, folders, examDates, groups, lessonQuestions, notes, devices, announcements, timestamps, surveyQuestions, terms, coupons, settings, testimonials } from "../src/db";
 import { hmac } from "../src/lib/crypto";
 import { hashPassword } from "../src/lib/password";
 import { addDays, today } from "../src/lib/fmt";
@@ -681,4 +681,114 @@ test("أقسام المادة: المدرس يضيف العناوين ويعدل
   const s = await admin.call("sectionAdd", { courseId: c2.id, kind: "tutorials", title: `قسم-${mark}` }); l = await secs(); assert.equal(l.at(-1)!.id, s.body.id);
   assert.equal((await admin.call("sectionDelete", { id: s.body.id })).status, 200);
   assert.deepEqual((await secs()).map((x) => x.id), was.map((x) => x.id));
+});
+
+/* ---------- فحص شامل ---------- */
+/** النص اللي يشوفه الشخص بدون وسوم */
+const see = async (c: Client, u: string) => (await c.text(u)).replace(/<script[^]*?<\/script>/g, "").replace(/<[^>]+>/g, "");
+const NEEDS = await (async () => {
+  const { readFile } = await import("node:fs/promises"), out: { name: string; need: string }[] = [];
+  for (const f of ["admin", "auth", "content", "student"]) for (const m of (await readFile(`src/actions/${f}.ts`, "utf8")).matchAll(/export const (\w+) = action\((?:"(\w+)"|([\w(]+))/g)) out.push({ name: m[1], need: m[2] ?? "staff" });
+  return out;
+})();
+test("كل عملية بالموقع: الزائر والطالب والمساعد بدون صلاحية ما يوصلون لشيء مو لهم", async () => {
+  assert.ok(NEEDS.length > 110);
+  const st = new Client(), helper = new Client(), ph = rnd(); await st.login(rnd()); await helper.login(ph);
+  await db.update(users).set({ role: "assistant" }).where(eq(users.phone, ph));
+  for (const { name, need } of NEEDS) {
+    if (need !== "any") assert.equal((await visitor.call(name)).status, 401, `زائر ${name}`);
+    if (need === "staff") assert.equal((await st.call(name)).status, 403, `طالب ${name}`);
+    if (need === "staff" && !["seen", "undo"].includes(name)) assert.equal((await helper.call(name)).status, 403, `مساعد ${name}`);
+    if (need === "student") assert.equal((await admin.call(name)).status, 403, `مدير ${name}`);
+    // بيانات غلط ما تطيّح السيرفر
+    if (!["logout", "notifsRead"].includes(name)) for (const x of [null, [], "x", { id: "x", itemId: 5, ids: {} }]) { const r = await (need === "student" ? st : admin).call(name, x); assert.ok(r.status < 500, `${name} ${r.status}`); }
+  }
+});
+test("طالب ما يوصل لشيء يخص طالب ثاني", async () => {
+  const a = new Client(), b = new Client(), pa = rnd(); await a.login(pa); await b.login(rnd());
+  const n = (await a.call("noteAdd", { itemId: free.id, sec: 3, text: "ملاحظتي" })).body.id;
+  assert.equal((await b.call("noteEdit", { id: n, text: "x" })).status, 404); await b.call("noteDelete", { id: n });
+  const [row] = await db.select().from(notes).where(eq(notes.id, n)); assert.equal(row.text, "ملاحظتي");
+  assert.equal((await a.call("noteEdit", { id: n, text: "معدلة" })).status, 200); assert.ok((await see(a, "/notes")).includes("معدلة")); assert.ok(!(await see(b, "/notes")).includes("معدلة"));
+  const o = await buy(a); assert.equal((await b.call("orderStatus", { orderId: o.id })).status, 404); assert.equal((await a.call("orderStatus", { orderId: o.id })).body.status, "pending");
+  await hook(o.raw, o.sig); assert.equal((await a.call("orderStatus", { orderId: o.id })).body.status, "paid");
+  const [{ number }] = await db.select().from(orders).where(eq(orders.id, o.id)); assert.ok(!(await see(b, `/invoice/${o.id}`)).includes(String(number))); assert.ok((await see(a, `/invoice/${o.id}`)).includes(String(number)));
+  assert.equal((await a.call("quizStart", { itemId: quiz.id })).status, 200); const [ua] = await db.select().from(users).where(eq(users.phone, pa)), [t] = await db.select().from(attempts).where(eq(attempts.userId, ua.id));
+  assert.equal((await b.call("quizSave", { attemptId: t.id, answers: {} })).status, 404); assert.equal((await b.call("quizSubmit", { attemptId: t.id, answers: {}, force: true })).status, 404);
+  const [d] = await db.select().from(devices).where(eq(devices.userId, ua.id));
+  assert.equal((await b.call("deviceRemove", { id: d.id })).status, 404); assert.equal((await a.call("deviceRemove", { id: d.id })).status, 400, "جهازي الحالي");
+});
+test("المادة المخفية ما تنشرى", async () => {
+  const st = new Client(); await st.login(rnd());
+  const cl = await admin.call("cloneCourse", { courseId: c2.id, label: "تجربة" }), [n] = await db.select().from(courses).where(eq(courses.slug, cl.body.slug));
+  assert.equal((await st.call("checkout", { courseId: n.id, code: "", expected: n.price })).status, 404);
+  assert.equal((await st.call("coupon", { courseId: n.id, code: "X" })).status, 400);
+  assert.equal((await admin.call("cloneDelete", { courseId: n.id })).status, 200);
+});
+test("رسائل الرمز لها حد يومي", async () => {
+  const p = rnd(); await db.insert(rateLimits).values({ key: `otp-day:${p}`, count: 10, resetAt: new Date(Date.now() + 864e5) });
+  assert.equal((await new Client().call("forgotSend", { id: p })).status, 429);
+});
+test("لوحة التحكم: كل الأزرار الباقية تشتغل وأثرها يوصل", async () => {
+  const m = crypto.randomUUID().slice(0, 8), ok = async (n: string, x: unknown) => { const r = await admin.call(n, x); assert.equal(r.status, 200, `${n}: ${JSON.stringify(r.body)}`); return r.body; };
+  const st = new Client(), ph = rnd(); await st.login(ph); const [u] = await db.select().from(users).where(eq(users.phone, ph));
+  await ok("grant", { userId: u.id, courseId: c2.id, until: addDays(today(), 9) });
+  // إعلان
+  await ok("annAdd", { courseId: c2.id, title: `إعلان-${m}`, body: `تفاصيل-${m}`, pinned: false, membersOnly: true, notify: true }); const [an] = await db.select().from(announcements).where(eq(announcements.title, `إعلان-${m}`));
+  assert.ok((await see(st, "/announcements")).includes(`تفاصيل-${m}`)); assert.ok(!(await visitor.text("/announcements")).includes(`تفاصيل-${m}`), "للمشتركين فقط"); assert.ok((await see(st, "/notifications")).includes(`إعلان-${m}`));
+  await ok("annSave", { id: an.id, pinned: true }); await ok("annDelete", { id: an.id }); assert.ok(!(await see(st, "/announcements")).includes(`إعلان-${m}`));
+  assert.equal((await st.call("notifsRead", {})).status, 200); assert.equal((await db.select().from(notifications).where(and(eq(notifications.userId, u.id), isNull(notifications.readAt)))).length, 0);
+  // أقسام ومجلدات
+  const s = await ok("sectionAdd", { courseId: c2.id, kind: "tutorials", title: `ق-${m}` }); await ok("folderAdd", { sectionId: s.id, name: "أ" }); await ok("folderAdd", { sectionId: s.id, name: "ب" });
+  let fs = await db.select().from(folders).where(eq(folders.sectionId, s.id)); await ok("folderRename", { id: fs[0].id, name: "ج" }); await ok("folderOrder", { sectionId: s.id, ids: fs.map((f) => f.id).reverse() });
+  fs = await db.select().from(folders).where(eq(folders.sectionId, s.id)).orderBy(folders.position); assert.deepEqual(fs.map((f) => f.name), ["ب", "ج"]);
+  const order = (await db.select().from(sections).where(eq(sections.courseId, c2.id)).orderBy(sections.position)).map((x) => x.id); await ok("sectionOrder", { courseId: c2.id, ids: [...order].reverse() });
+  assert.deepEqual((await db.select().from(sections).where(eq(sections.courseId, c2.id)).orderBy(sections.position)).map((x) => x.id), [...order].reverse()); await ok("sectionOrder", { courseId: c2.id, ids: order });
+  // نص، وكود، وملفاته، ونشر جماعي
+  const tx = await ok("itemAdd", { sectionId: s.id, folderId: fs[0].id, type: "text", title: `نص-${m}` }), cd = await ok("itemAdd", { sectionId: s.id, type: "code", title: `كود-${m}` });
+  await ok("itemSave", { id: tx.id, body: "شرح" }); await ok("javaUpload", { itemId: cd.id, files: ["A", "B"].map((n) => ({ name: `${n}.java`, b64: Buffer.from(`class ${n} {}`).toString("base64") })) });
+  let js = await db.select().from(javaFiles).where(eq(javaFiles.itemId, cd.id)).orderBy(javaFiles.position); await ok("javaSave", { id: js[0].id, exercise: "Ex9" }); await ok("javaOrder", { itemId: cd.id, ids: js.map((j) => j.id).reverse() }); await ok("javaDelete", { id: js[1].id });
+  js = await db.select().from(javaFiles).where(eq(javaFiles.itemId, cd.id)); assert.deepEqual(js.map((j) => [j.name, j.exercise]), [["A.java", "Ex9"]]);
+  assert.deepEqual(await ok("publishMany", { ids: [tx.id, cd.id, draft.id] }), { published: 2, skipped: 1 }); assert.ok((await see(st, "/courses/java-2")).includes(`كود-${m}`)); assert.ok((await see(st, `/lesson/${cd.id}`)).includes("A.java"));
+  await ok("itemSave", { id: tx.id, solutionItemId: cd.id }); await st.call("favorite", { itemId: tx.id, on: true }); await st.call("opened", { itemId: tx.id }); assert.ok((await see(st, "/my")).includes(`نص-${m}`), "المفضلة وآخر درس"); await st.call("favorite", { itemId: tx.id, on: false });
+  // فواصل وملفات مرفقة
+  const [sv] = await db.select().from(timestamps).where(eq(timestamps.itemId, free.id)).limit(1), oldStamps = await db.select().from(timestamps).where(eq(timestamps.itemId, free.id)).orderBy(timestamps.sec);
+  assert.deepEqual(await ok("stampsSave", { itemId: free.id, text: "00:01 أول\n00:03 ثاني" }), { count: 2 }); assert.ok((await see(visitor, `/lesson/${free.id}`)).includes("ثاني")); assert.equal((await admin.call("stampsSave", { itemId: free.id, text: "غلط" })).status, 400);
+  await ok("undo", { id: (await db.execute<{ id: string }>(sql`select id from undo_ops where undone_at is null order by created_at desc limit 1`))[0].id }); assert.deepEqual((await db.select().from(timestamps).where(eq(timestamps.itemId, free.id)).orderBy(timestamps.sec)).map((x) => x.label), oldStamps.map((x) => x.label)); void sv;
+  const [pdf] = await db.select().from(mediaAssets).where(and(eq(mediaAssets.kind, "pdf"), eq(mediaAssets.status, "ready"))).limit(1); await ok("filesSave", { itemId: tx.id, files: [{ mediaId: pdf.id, label: `مرفق-${m}` }] }); assert.ok((await see(st, `/lesson/${tx.id}`)).includes(`مرفق-${m}`));
+  assert.equal((await st.call("file", { itemId: tx.id, mediaId: pdf.id })).status, 200); assert.equal((await visitor.call("file", { itemId: tx.id, mediaId: pdf.id })).status, 403);
+  await ok("mediaRename", { id: pdf.id, name: `${m}.pdf` }); await ok("mediaRename", { id: pdf.id, name: pdf.name }); assert.ok(Array.isArray(await ok("assetStatus", { ids: [pdf.id] })));
+  // استبيان
+  await ok("surveyAdd", { courseId: c2.id, type: "text", prompt: `س-${m}`, options: [] }); const [sq] = await db.select().from(surveyQuestions).where(eq(surveyQuestions.prompt, `س-${m}`)); await ok("surveyEdit", { id: sq.id, prompt: `ص-${m}` });
+  const [sit] = await db.select().from(items).where(and(eq(items.courseId, c2.id), eq(items.type, "survey"))); assert.ok((await see(st, `/lesson/${sit.id}`)).includes(`ص-${m}`));
+  const all = await db.select().from(surveyQuestions).where(and(eq(surveyQuestions.courseId, c2.id), isNull(surveyQuestions.deletedAt))), ans = Object.fromEntries(all.map((x) => [x.id, x.type === "rating" ? "5" : x.type === "choice" ? x.options[0] : `رد-${m}`]));
+  assert.equal((await st.call("survey", { itemId: sit.id, answers: ans })).status, 200); assert.equal((await st.call("survey", { itemId: sit.id, answers: ans })).status, 400, "مرة وحدة"); assert.ok((await see(admin, "/admin/surveys?course=java-2")).includes(`رد-${m}`)); assert.ok((await admin.text("/api/export/survey?course=java-2")).includes(`رد-${m}`)); await ok("surveyDelete", { id: sq.id });
+  // موعد وخطة
+  await ok("planAdd", { courseId: c2.id, examName: `خ-${m}`, day: addDays(today(), 40), title: "", itemIds: [free.id] }); const [e] = await db.select().from(examDates).where(eq(examDates.name, `خ-${m}`)); await ok("examDay", { id: e.id, day: addDays(today(), 41) }); await ok("planDelete", { id: e.id });
+  // الفصول والتمديد
+  await ok("termAdd", { name: `ف-${m}`, startsOn: addDays(today(), 300), endsOn: addDays(today(), 400) }); const [t] = await db.select().from(terms).where(eq(terms.name, `ف-${m}`)); await ok("termSave", { id: t.id, name: `ف2-${m}`, startsOn: t.startsOn, endsOn: addDays(today(), 401) }); await db.delete(terms).where(eq(terms.id, t.id));
+  await ok("extendOne", { contact: ph, courseId: c2.id, until: addDays(today(), 20) }); assert.equal((await db.select().from(enrollments).where(eq(enrollments.userId, u.id)))[0].expiresOn, addDays(today(), 20));
+  // كوبون
+  await ok("couponAdd", { code: `Z${m}`, type: "amt", value: 10, expiresOn: addDays(today(), 3), maxUses: 1, marketer: "" }); const [cp] = await db.select().from(coupons).where(eq(coupons.code, `Z${m}`.toUpperCase())), b = new Client(); await b.login(rnd());
+  assert.equal((await b.call("coupon", { courseId: c2.id, code: `z${m}` })).body.discount, 1000); await ok("couponToggle", { id: cp.id, active: false }); assert.equal((await b.call("coupon", { courseId: c2.id, code: `z${m}` })).status, 400); await db.delete(coupons).where(eq(coupons.id, cp.id));
+  // مساعد وصلاحياته
+  const hp = rnd(), h = new Client(); await ok("assistantAdd", { name: "مساعد", contact: hp, perms: ["announcements"] }); await h.login(hp); const [hu] = await db.select().from(users).where(eq(users.phone, hp));
+  assert.ok(!(await see(h, "/admin/announcements")).includes("ما عندك صلاحية")); assert.equal((await h.call("surveyEdit", { id: sq.id, prompt: "x" })).status, 403); await ok("assistantPerms", { userId: hu.id, perms: ["surveys"] }); assert.equal((await h.call("surveyEdit", { id: sq.id, prompt: "x" })).status, 200); assert.equal((await h.call("annDelete", { id: an.id })).status, 403); await ok("assistantRemove", { userId: hu.id }); assert.equal((await h.call("surveyEdit", { id: sq.id, prompt: "x" })).status, 401);
+  // الطالب: تنبيه وخروج وسحب
+  await db.update(users).set({ flagReason: "تجربة" }).where(eq(users.id, u.id)); await ok("clearFlag", { userId: u.id }); assert.equal((await db.select().from(users).where(eq(users.id, u.id)))[0].flagReason, null);
+  await ok("revoke", { userId: u.id, courseId: c2.id }); assert.equal((await st.call("video", { itemId: paid.id })).status, 403); await ok("logoutAll", { userId: u.id }); assert.equal((await st.call("notifsRead", {})).status, 401);
+  await db.delete(items).where(eq(items.sectionId, s.id)); await ok("sectionDelete", { id: s.id });
+});
+test("إعدادات الموقع: كل خانة تنحفظ وتظهر للزائر، وترجع مثل ما كانت", async () => {
+  const m = crypto.randomUUID().slice(0, 8), was = await db.select().from(settings), v = (k: string) => was.find((x) => x.key === k)?.value as never;
+  const ok = async (n: string, x: unknown) => { const r = await admin.call(n, x); assert.equal(r.status, 200, `${n}: ${JSON.stringify(r.body)}`); };
+  const site = { heroTitle: `عنوان-${m}`, heroText: `نص-${m}`, showPath: false, teacher: `اسم-${m}`, bio: `سيرة-${m}`, aboutShort: `نبذة-${m}`, introMediaId: null, whatsapp: "0512345678", askWhatsapp: "0512345679", email: `${m}@example.com`, telegram: "https://t.me/x", x: "" };
+  try {
+    await ok("siteSave", site); const home = await see(visitor, "/"); assert.ok(home.includes(`عنوان-${m}`) && home.includes(`نص-${m}`) && !home.includes("وش تلقى في المواد")); assert.ok((await see(visitor, "/about")).includes(`سيرة-${m}`)); const ct = await visitor.text("/contact"); assert.ok(ct.includes("966512345678") && ct.includes(`${m}@example.com`));
+    assert.equal((await admin.call("siteSave", { ...site, telegram: "javascript:alert(1)" })).status, 400);
+    await ok("faqSave", { faq: [{ q: `سؤال-${m}`, a: "جواب" }] }); assert.ok((await see(visitor, "/")).includes(`سؤال-${m}`));
+    await ok("legalSave", { terms: `شرط-${m}`, privacy: "خ", refund: "س", approved: true }); assert.ok((await see(visitor, "/legal/terms")).includes(`شرط-${m}`));
+    await ok("testimonialAdd", { text: `رأي-${m}` }); assert.ok((await see(visitor, "/")).includes(`رأي-${m}`)); const [t] = await db.select().from(testimonials).where(eq(testimonials.text, `رأي-${m}`)); await ok("testimonialDelete", { id: t.id }); assert.ok(!(await see(visitor, "/")).includes(`رأي-${m}`));
+    await ok("templateSave", { names: ["أ", "ب"] });
+  } finally { for (const k of ["site", "faq", "legal", "folderTemplate"]) if (v(k) === undefined) await db.delete(settings).where(eq(settings.key, k)); else await db.update(settings).set({ value: v(k) }).where(eq(settings.key, k)); }
 });

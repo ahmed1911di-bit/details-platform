@@ -7,7 +7,7 @@ import {
 import { joinable, openGroup, pendingGroups } from "@/lib/groups";
 import { ApiError, bad, forbidden, missing } from "@/lib/api";
 import { HTML_STATE_MAX } from "@/lib/html";
-import { endSession, type User } from "@/lib/auth";
+import { clientInfo, endSession, type User } from "@/lib/auth";
 import { accessTo, activeEnrollments, currentTerm, getItem, owns } from "@/lib/content";
 import { env } from "@/lib/env";
 import { clock, today } from "@/lib/fmt";
@@ -53,6 +53,8 @@ export const introVideo = action("any", z.object({ mediaId: id }), async ({ medi
 });
 
 export const file = action("any", z.object({ itemId: id, mediaId: id, download: z.boolean().default(false) }), async ({ itemId, mediaId, download }, user) => {
+  // كتابة الاسم على الملف تاخذ من جهد السيرفر، فلها حد معقول لكل طالب
+  await limit(`file:${user?.id ?? (await clientInfo()).ip}`, user ? 120 : 300, 600);
   const i = await openItem(user, itemId);
   let ok = i.mediaId === mediaId;
   if (!ok) ok = !!(await db.select().from(itemFiles).where(and(eq(itemFiles.itemId, itemId), eq(itemFiles.mediaId, mediaId))))[0];
@@ -279,14 +281,14 @@ export const coupon = action("student", z.object({ courseId: id, code: z.string(
   await limit(`coupon:${user.id}`, 15, 600);
   const [c] = await db.select().from(courses).where(eq(courses.id, courseId));
   const k = await findCoupon(code, today());
-  if (!c || !k) throw bad(COUPON_BAD);
+  if (!c || c.hidden || !k) throw bad(COUPON_BAD);
   const price = priceNow(c), discount = discountOf(price, k);
   return { code: k.code, discount, total: price - discount };
 });
 export const checkout = action("student", z.object({ courseId: id, code: z.string().trim().max(40).default(""), expected: z.number().int(), group: z.string().max(20).default("") }), async ({ courseId, code, expected, group }, user) => {
   await limit(`checkout:${user.id}`, 12, 600);
   const [c] = await db.select().from(courses).where(eq(courses.id, courseId));
-  if (!c) throw missing();
+  if (!c || c.hidden) throw missing("المادة غير متاحة للاشتراك");
   if ((await activeEnrollments(user.id)).some((e) => e.courseId === c.id)) throw bad("أنت مشترك في هذه المادة");
   const term = await currentTerm();
   if (!term) throw bad("التسجيل مقفل لين يبدأ الفصل الجاي");

@@ -42,6 +42,7 @@ async function sendCode(purpose: Purpose, via: Via, value: string, deliver = tru
   const { ip } = await clientInfo();
   await limit(`otp-gap:${purpose}:${value}`, 1, GAP, "أرسلنا لك رمزًا قبل شوي. انتظر دقيقة وحاول مرة ثانية.");
   await limit(`otp-target:${value}`, 5, 3600, "وصلت حد الرسائل. حاول بعد ساعة.");
+  await limit(`otp-day:${value}`, 10, 86400, "وصلت حد الرسائل اليوم. حاول بكرة أو تواصل معنا.");
   await limit(`otp-ip:${ip}`, 30, 3600);
   const code = otpCode();
   await db.update(otpCodes).set({ consumedAt: new Date() }).where(and(eq(otpCodes.target, value), isNull(otpCodes.consumedAt)));

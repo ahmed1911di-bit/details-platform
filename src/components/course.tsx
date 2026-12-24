@@ -63,6 +63,12 @@ export function CourseCard({ c, t, v }: { c: Course; t: Tree; v: View }) {
     </div>
   );
 }
+/** قروبات المادة: للمشترك فقط، واللي ما له رابط ما يظهر */
+export function CourseGroups({ c, center }: { c: Pick<Course, "groupUrl" | "alertsUrl">; center?: boolean }) {
+  if (!c.groupUrl && !c.alertsUrl) return null;
+  const go = (href: string, icon: "users" | "mega", t: string) => href && <a className="btn soft" href={href} target="_blank" rel="noopener noreferrer"><Ic n={icon} /> {t}</a>;
+  return <div className="row" style={{ marginTop: 14, justifyContent: center ? "center" : undefined }}>{go(c.groupUrl, "users", "قروب المناقشة")}{go(c.alertsUrl, "mega", "قروب التنبيهات")}</div>;
+}
 /** عرض المجموعات: يوديه لصفحة إنشاء الرابط */
 export function GroupOffer({ c }: { c: Pick<Course, "slug" | "price" | "salePrice" | "saleUntil" | "groupPrice" | "groupMin"> }) {
   if (!c.groupPrice || c.groupPrice >= priceNow(c)) return null;

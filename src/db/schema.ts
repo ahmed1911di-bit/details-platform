@@ -121,7 +121,9 @@ export const courses = pgTable("courses", {
   /** سعر الشخص ضمن مجموعة (بالهللات)، وأقل عدد للمجموعة. فاضي = ما فيه عرض */
   groupPrice: integer("group_price"),
   groupMin: integer("group_min").notNull().default(5),
+  /** قروب المناقشة وقروب التنبيهات: للمشتركين فقط */
   groupUrl: text("group_url").notNull().default(""),
+  alertsUrl: text("alerts_url").notNull().default(""),
   introMediaId: uuid("intro_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
   position: integer("position").notNull().default(0),
   hidden: boolean("hidden").notNull().default(false), // نسخة الفصل القادم قبل اعتمادها، أو نسخة سابقة

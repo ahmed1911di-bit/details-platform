@@ -14,7 +14,7 @@ import { library } from "@/lib/library";
 import { can } from "@/lib/perms";
 import { getSettings } from "@/lib/settings";
 export const metadata = { title: "المواد والمحتوى" };
-const lite = (c: Course): CourseLite => ({ id: c.id, name: c.name, nameAr: c.nameAr, code: c.code, description: c.description, price: c.price, groupUrl: c.groupUrl, introMediaId: c.introMediaId, groupPrice: c.groupPrice, groupMin: c.groupMin, salePrice: c.salePrice, saleUntil: c.saleUntil });
+const lite = (c: Course): CourseLite => ({ id: c.id, name: c.name, nameAr: c.nameAr, code: c.code, description: c.description, price: c.price, groupUrl: c.groupUrl, alertsUrl: c.alertsUrl, introMediaId: c.introMediaId, groupPrice: c.groupPrice, groupMin: c.groupMin, salePrice: c.salePrice, saleUntil: c.saleUntil });
 export default async function Page({ searchParams }: { searchParams: Promise<{ course?: string }> }) {
   const u = await guard("content");
   if (!u) return <Denied />;

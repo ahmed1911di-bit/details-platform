@@ -392,7 +392,7 @@ export const courseDelete = action(cfg, z.object({ id }), async ({ id }, user) =
   await audit(user, "حذف مادة", c.name);
   return ok;
 });
-export const courseSave = action(cfg, z.object({ id, name: courseBits.name.optional(), nameAr: courseBits.nameAr.optional(), code: courseBits.code.optional(), description: opt(600), price: z.number().min(0).max(10_000), groupUrl: http, introMediaId: id.nullable(), groupPrice: z.number().min(1, "أقل سعر ريال واحد").max(10_000).nullable().default(null), groupMin: z.number().int().min(2, "المجموعة من شخصين وأكثر").max(50).default(5), salePrice: z.number().min(1, "أقل سعر ريال واحد").max(10_000).nullable().default(null), saleUntil: z.iso.date("اختر تاريخًا صحيحًا").nullable().default(null) }), async ({ id, price, groupPrice, salePrice, saleUntil, ...v }, user) => {
+export const courseSave = action(cfg, z.object({ id, name: courseBits.name.optional(), nameAr: courseBits.nameAr.optional(), code: courseBits.code.optional(), description: opt(600), price: z.number().min(0).max(10_000), groupUrl: http, alertsUrl: http.optional(), introMediaId: id.nullable(), groupPrice: z.number().min(1, "أقل سعر ريال واحد").max(10_000).nullable().default(null), groupMin: z.number().int().min(2, "المجموعة من شخصين وأكثر").max(50).default(5), salePrice: z.number().min(1, "أقل سعر ريال واحد").max(10_000).nullable().default(null), saleUntil: z.iso.date("اختر تاريخًا صحيحًا").nullable().default(null) }), async ({ id, price, groupPrice, salePrice, saleUntil, ...v }, user) => {
   await checkVideo(v.introMediaId);
   const old = await theCourse(id), halalas = Math.round(price * 100);
   if (halalas > 0 && halalas < 100) throw bad("أقل سعر ريال واحد");

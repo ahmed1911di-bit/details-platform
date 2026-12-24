@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { closeDb, courses, db, enrollments, items, notifications, orders, otpCodes, passwords, pendingReviews, progress, questions, rateLimits, users, mediaAssets, sections, attempts, replayEvents, javaFiles, studyPlans, itemFiles, folders, examDates, groups, lessonQuestions, notes, devices, announcements, timestamps, surveyQuestions, terms, coupons, settings, testimonials } from "../src/db";
+import { closeDb, courses, db, enrollments, items, notifications, orders, otpCodes, passwords, pastExams, pendingReviews, progress, questions, rateLimits, users, mediaAssets, sections, attempts, replayEvents, javaFiles, studyPlans, itemFiles, folders, examDates, groups, lessonQuestions, notes, devices, announcements, timestamps, surveyQuestions, terms, coupons, settings, testimonials } from "../src/db";
 import { hmac } from "../src/lib/crypto";
 import { hashPassword } from "../src/lib/password";
 import { addDays, today } from "../src/lib/fmt";
@@ -434,9 +434,11 @@ test("أسلوب القناة: خطة القسم للمشتركين، والعل
   assert.equal((await c.call("file", { itemId: free.id, mediaId: att.mediaId })).body.marked, true, "المجاني كذلك");
   // اختبار تجريبي بمؤقت، والأقسام
   const m = await admin.call("itemAdd", { sectionId: mid.id, type: "exam", title: "تجريبي فحص" });
-  assert.equal((await admin.call("examSave", { itemId: m.body.id, kind: "Midterm", minutes: 60, termLabel: "", doctor: "", chapters: [1], questionsMediaId: lab.mediaId, answersMediaId: lab.mediaId, videos: [] })).status, 200);
+  assert.equal((await admin.call("examSave", { itemId: m.body.id, kind: "Midterm", minutes: 60, termLabel: "", doctor: "د. فلان", chapters: [1], questionsMediaId: lab.mediaId, answersMediaId: lab.mediaId, videos: [] })).status, 200);
+  assert.equal((await db.select().from(pastExams).where(eq(pastExams.itemId, m.body.id)))[0].doctor, "", "الدكتور للكويز بس");
   await admin.call("itemSave", { id: m.body.id, status: "published" });
   assert.ok((await c.text("/exams/java-2")).includes("ابدأ الاختبار"));
+  assert.ok(!(await c.text("/exams/java-2")).includes("الشعبة"));
   assert.equal((await admin.call("itemAdd", { sectionId: mid.id, type: "text", title: "ورقة تجميعات" })).status, 200);
   const s = await admin.call("sectionAdd", { courseId: c2.id, kind: "exams", title: "Midterm 2" });
   assert.equal((await db.select().from(folders).where(eq(folders.sectionId, s.body.id))).length, 3);
@@ -892,4 +894,16 @@ test("ملف واحد لأكثر من مادة، وقسم جديد في تبوي
   const r = await admin.call("mediaPlace", { files: [{ id: f.id, title: `درس-${m}` }], courseIds: [c1.id, c2.id], spots: [{ sectionId: s.body.id }] }); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.added, 1);
   const [it] = await db.select().from(items).where(eq(items.title, `درس-${m}`)); assert.equal(it.status, "draft"); assert.equal(it.mediaId, f.id); assert.deepEqual([...(await db.select().from(mediaAssets).where(eq(mediaAssets.id, f.id)))[0].courseIds].sort(), [c1.id, c2.id].sort());
   await db.delete(items).where(eq(items.id, it.id)); await db.delete(sections).where(inArray(sections.id, l.slice(-2).map((x) => x.id))); await db.update(mediaAssets).set({ courseIds: was }).where(eq(mediaAssets.id, f.id));
+});
+test("قروب المناقشة وقروب التنبيهات يطلعون للمشترك بس", async () => {
+  const [c1] = await db.select().from(courses).where(eq(courses.slug, "java-1")), m = crypto.randomUUID().slice(0, 6), st = new Client(), no = new Client(), ph = rnd(); await st.login(ph); await no.login(rnd());
+  const save = (o: object) => admin.call("courseSave", { id: c1.id, description: c1.description, price: c1.price / 100, groupUrl: c1.groupUrl, introMediaId: c1.introMediaId, groupPrice: c1.groupPrice && c1.groupPrice / 100, groupMin: c1.groupMin, ...o });
+  try {
+    assert.equal((await save({ alertsUrl: "javascript:alert(1)" })).status, 400);
+    assert.equal((await save({ groupUrl: `https://t.me/d${m}`, alertsUrl: `https://t.me/a${m}` })).status, 200);
+    const [u] = await db.select().from(users).where(eq(users.phone, ph)); await db.insert(enrollments).values({ userId: u.id, courseId: c1.id, source: "grant", expiresOn: addDays(today(), 3) });
+    const mine = await st.text("/courses/java-1"); assert.ok(mine.includes(`/d${m}`) && mine.includes(`/a${m}`) && mine.includes("قروب التنبيهات"));
+    for (const x of [visitor, no]) for (const p of ["/courses/java-1", "/checkout/java-1", "/"]) { const t = await x.text(p); assert.ok(!t.includes(`/d${m}`) && !t.includes(`/a${m}`), p); }
+    await db.update(enrollments).set({ expiresOn: addDays(today(), -1) }).where(eq(enrollments.userId, u.id)); assert.ok(!(await st.text("/courses/java-1")).includes(`/a${m}`), "انتهى اشتراكه");
+  } finally { await db.update(courses).set({ groupUrl: c1.groupUrl, alertsUrl: c1.alertsUrl }).where(eq(courses.id, c1.id)); }
 });

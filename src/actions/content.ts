@@ -266,6 +266,7 @@ export const examSave = action(content, z.object({
 }), async ({ itemId, videos, ...v }, user) => {
   const i = await theItem(itemId);
   if (i.type !== "exam") throw bad("هذا العنصر مو حزمة اختبار");
+  if (v.kind !== "Quiz") v.doctor = ""; // الاختبارات موحدة، والكويز بس يختلف من دكتور لدكتور
   await db.transaction(async (tx) => {
     await tx.update(pastExams).set({ ...v, chapters: [...new Set(v.chapters)].sort((a, b) => a - b) }).where(eq(pastExams.itemId, itemId));
     await tx.delete(examVideos).where(eq(examVideos.itemId, itemId));
@@ -285,7 +286,7 @@ export const cloneCourse = action(content, z.object({ courseId: id, label: z.str
     const map = new Map<string, string>(), secMap = new Map<string, string>();
     const slug = `${c.slug}-${Date.now().toString(36)}`;
     const [{ p }] = await tx.select({ p: max(courses.position) }).from(courses);
-    const [nc] = await tx.insert(courses).values({ slug, name: `${c.name} — ${label}`, nameAr: c.nameAr, code: c.code, description: c.description, price: c.price, groupPrice: c.groupPrice, groupMin: c.groupMin, groupUrl: "", introMediaId: c.introMediaId, position: (p ?? 0) + 1, hidden: true, clonedFrom: c.id }).returning();
+    const [nc] = await tx.insert(courses).values({ slug, name: `${c.name} — ${label}`, nameAr: c.nameAr, code: c.code, description: c.description, price: c.price, groupPrice: c.groupPrice, groupMin: c.groupMin, groupUrl: "", alertsUrl: "", introMediaId: c.introMediaId, position: (p ?? 0) + 1, hidden: true, clonedFrom: c.id }).returning();
     for (const s of secs) {
       const [ns] = await tx.insert(sections).values({ courseId: nc.id, kind: s.kind, number: s.number, title: s.title, position: s.position }).returning();
       secMap.set(s.id, ns.id);
@@ -323,7 +324,7 @@ export const cloneActivate = action(content, z.object({ courseId: id }), async (
   if (o.hidden) throw bad("المادة الأصلية انتقلت من قبل");
   await db.transaction(async (tx) => {
     await tx.update(courses).set({ slug: `${o.slug}-old-${Date.now().toString(36)}`, name: `${o.name} (نسخة سابقة)`, hidden: true, clonedFrom: null }).where(eq(courses.id, o.id));
-    await tx.update(courses).set({ slug: o.slug, name: o.name, price: o.price, salePrice: o.salePrice, saleUntil: o.saleUntil, position: o.position, hidden: false, clonedFrom: null, groupUrl: n.groupUrl || o.groupUrl }).where(eq(courses.id, n.id));
+    await tx.update(courses).set({ slug: o.slug, name: o.name, price: o.price, salePrice: o.salePrice, saleUntil: o.saleUntil, position: o.position, hidden: false, clonedFrom: null, groupUrl: n.groupUrl || o.groupUrl, alertsUrl: n.alertsUrl || o.alertsUrl }).where(eq(courses.id, n.id));
     await audit(user, "اعتمد نسخة الفصل القادم", o.name, tx);
   });
   return { slug: o.slug };

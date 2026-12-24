@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { and, desc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
-import { Countdown, GroupOffer, GroupWait, ItemRow } from "@/components/course";
+import { Countdown, CourseGroups, GroupOffer, GroupWait, ItemRow } from "@/components/course";
 import { CourseSearch, OpenAt } from "@/components/course-client";
 import { SectionList } from "@/components/sections";
 import { Player } from "@/components/player";
@@ -44,8 +44,9 @@ export default async function CoursePage({ params, searchParams }: P) {
         {tabs.some((x) => x.slug !== c.slug) && <div style={{ marginBottom: 22 }}><CourseTabs list={tabs} cur={c.slug} base="/courses" /></div>}
                   <div className="row" style={{ marginBottom: 6 }}><bdi className="chip mono">{c.code}</bdi>{v.student && <span className="chip ok">مشترك</span>}{c.hidden && <span className="chip warn">غير ظاهرة للطلاب</span>}</div>
           <h1><Bd>{c.name}</Bd><small>{c.nameAr}</small></h1><p><Bd>{c.description}</Bd></p>
-          {waiting ? null : v.own ? <div className="row" style={{ marginTop: 14 }}>{v.student ? <span className="sm">صلاحية الاشتراك حتى <b>{fdate(v.expiry!)}</b></span> : <span className="chip pri">عرض الإدارة: كل المحتوى مفتوح</span>}{c.groupUrl && <a className="btn soft" href={c.groupUrl} target="_blank" rel="noopener"><Ic n="users" /> قروب المادة</a>}</div>
+          {waiting ? null : v.own ? <div className="row" style={{ marginTop: 14 }}>{v.student ? <span className="sm">صلاحية الاشتراك حتى <b>{fdate(v.expiry!)}</b></span> : <span className="chip pri">عرض الإدارة: كل المحتوى مفتوح</span>}</div>
             : !v.staff && <div className="row" style={{ marginTop: 14 }}><span className="price"><Price c={c} until /></span><span className="sm mut">صلاحية حتى نهاية الفصل الدراسي</span><Link className="btn pri hide-m" href={`/checkout/${c.slug}`}>اشترك الآن</Link></div>}
+          {!waiting && v.own && <CourseGroups c={c} />}
           {!v.own && !v.staff && (waiting ? <GroupWait g={waiting} /> : <GroupOffer c={c} />)}
         </div>{hasIntro ? <div className="pt-v"><Player source={{ introId: intro[0].id }} title={`تعريف بمادة ${c.name}`} duration={intro[0].durationSec} /></div> : <span className={`ctile cv${coverOf(c)}`}><CourseArt k={coverOf(c)} /></span>}
       </div></section>

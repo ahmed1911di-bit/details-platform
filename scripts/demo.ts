@@ -69,7 +69,7 @@ await add({ sectionId: S("chapter", 7).id, folderId: await fold(S("chapter", 7).
 await add({ sectionId: S("chapter", 7).id, folderId: await fold(S("chapter", 7).id, 0), type: "video", title: "Chapter 7 (Part 2) | Layout Managers", status: "draft" });
 for (const [t, free, kind, ch] of [["Quiz | الفصل الأول 2025", true, "Quiz", [1, 2]], ["Midterm | الفصل الأول 2025", false, "Midterm", [1, 2, 3, 4]], ["Midterm | الفصل الثاني 2025", false, "Midterm", [1, 2, 3, 4]]] as const) {
   const e = await add({ sectionId: S("exams").id, type: "exam", title: t, isFree: free });
-  await db.insert(pastExams).values({ itemId: e, kind, termLabel: t.split("| ")[1], doctor: "شعبة 171", chapters: [...ch], questionsMediaId: sheet, answersMediaId: model });
+  await db.insert(pastExams).values({ itemId: e, kind, termLabel: t.split("| ")[1], doctor: kind === "Quiz" ? "دكتور تجريبي" : "", chapters: [...ch], questionsMediaId: sheet, answersMediaId: model });
   await db.insert(examVideos).values([{ itemId: e, mediaId: v3, title: "حل السؤال الأول", position: 0 }, { itemId: e, mediaId: v2, title: "حل السؤال الثاني", position: 1 }]);
 }
 await db.insert(terms).values({ name: "فصل تجريبي", startsOn: addDays(today(), -60), endsOn: addDays(today(), 90) });

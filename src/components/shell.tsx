@@ -7,6 +7,7 @@ import { ago } from "@/lib/fmt";
 import { call } from "./client";
 import type { IconName } from "./icons";
 import { ADMIN_GROUPS } from "@/lib/perms";
+import { useGlide } from "./glide";
 import { PreviewBtn } from "./preview";
 import { Bd, Ic, Logo } from "./ui";
 
@@ -27,25 +28,31 @@ const out = async () => { await call("logout"); window.location.replace("/"); };
 type L = [href: string, icon: IconName, label: string];
 /** قائمة الثلاث خطوط: مقسّمة أقسام. للإدارة تبويبين: لوحة التحكم، والموقع */
 function Menu({ me, admin, courses, bank, path, onClose }: { me: Me; admin: AdminNav | null; courses: { slug: string; name: string; tone: number }[]; bank: string; path: string; onClose: () => void }) {
-  const [adm, setAdm] = useState(!!admin && path.startsWith("/admin")), box = useRef<HTMLElement>(null), cur = path.split("/")[2] ?? "home";
-  // تفتح عند المكان اللي أنت فيه
-  useLayoutEffect(() => { const b = box.current, a = b?.querySelector<HTMLElement>("[aria-current]"); if (b) b.scrollTop = a ? Math.max(0, a.offsetTop - b.clientHeight / 2) : 0; }, [adm]);
+  const [adm, setAdm] = useState(!!admin && path.startsWith("/admin")), box = useRef<HTMLDivElement>(null), [to, setTo] = useState(path), [gone, setGone] = useState(false);
+  const at = useRef(0), from = useRef(path), end = useRef(0), done = useRef(onClose); done.current = onClose;
+  const shut = (wait = 0) => { clearTimeout(end.current); end.current = window.setTimeout(() => { setGone(true); end.current = window.setTimeout(() => done.current(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 190); }, wait); };
+  // الضغطة: شريط التحديد يروح للصفحة أول، ثم تتقفل القائمة على الصفحة الجديدة
+  const pick = (h: string) => (e: React.MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; if (e.defaultPrevented) return shut(); setTo(h); at.current = performance.now(); shut(1100); };
+  useEffect(() => { if (from.current === path) return; from.current = path; shut(Math.max(0, 340 - (performance.now() - at.current))); }, [path]);
+  useEffect(() => () => clearTimeout(end.current), []);
+  useGlide(box, `${adm}${to}`);
   useEffect(() => { const w = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = w; }; }, []);
-  const on = (h: string) => (h === "/" ? path === "/" : path === h || path.startsWith(h + "/"));
-  const link = ([h, i, l]: L) => <Link key={h + l} href={h} onClick={onClose} aria-current={on(h) ? "page" : undefined}><Ic n={i} /><span><Bd>{l}</Bd></span></Link>;
+  const on = (h: string, p = path) => (h === "/" || h === "/admin" ? p === h : p === h || p.startsWith(h + "/"));
+  const row = (h: string) => ({ href: h, onClick: pick(h), className: on(h, to) ? "on" : "", "aria-current": on(h) ? "page" as const : undefined });
+  const link = ([h, i, l]: L) => <Link key={h + l} {...row(h)}><Ic n={i} /><span><Bd>{l}</Bd></span></Link>;
   const group = (t: string, l: React.ReactNode) => <section key={t}>{t && <h3>{t}</h3>}{l}</section>;
   const exams: L[] = [[bank, "exam", "بنك الاختبارات"], ["/announcements", "mega", "الإعلانات"]];
   const mine: L[] = [["/my", "home", "لوحتي"], ["/mistakes", "repeat", "أخطائي"], ["/notes", "note", "ملاحظاتي"]];
   return (
-    <div className="drawer open"><div className="bk" onClick={onClose} /><nav className="pn" aria-label="القائمة">
-      <div className="mnh"><Logo sm /><span className="sp" /><button className="btn icon" onClick={onClose} aria-label="إغلاق" autoFocus><Ic n="x" /></button></div>
+    <div className={`drawer open ${gone ? "out" : ""}`}><div className="bk" onClick={() => shut()} /><nav className="pn" aria-label="القائمة">
+      <div className="mnh"><Logo sm /><span className="sp" /><button className="btn icon" onClick={() => shut()} aria-label="إغلاق" autoFocus><Ic n="x" /></button></div>
       {admin && <div className="seg" role="group" aria-label="القائمة المعروضة"><button aria-pressed={adm} onClick={() => setAdm(true)}>لوحة التحكم</button><button aria-pressed={!adm} onClick={() => setAdm(false)}>الموقع</button></div>}
-      <div className="mnb" ref={box as React.RefObject<HTMLDivElement>}>
-        {adm && admin ? <>{ADMIN_GROUPS.map(([t, keys]) => { const l = keys.flatMap((k) => admin.find((x) => x.key === k) ?? []); return l.length > 0 && group(t, l.map((x) => <Link key={x.key} href={x.key === "home" ? "/admin" : `/admin/${x.key}`} onClick={onClose} aria-current={path.startsWith("/admin") && cur === x.key ? "page" : undefined}><Ic n={x.icon} /><span>{x.label}</span>{x.n > 0 && <em className="badge">{x.n}</em>}</Link>)); })}
+      <div className="mnb" ref={box}><i className="glide" aria-hidden="true" />
+        {adm && admin ? <>{ADMIN_GROUPS.map(([t, keys]) => { const l = keys.flatMap((k) => admin.find((x) => x.key === k) ?? []); return l.length > 0 && group(t, l.map((x) => <Link key={x.key} {...row(x.key === "home" ? "/admin" : `/admin/${x.key}`)}><Ic n={x.icon} /><span>{x.label}</span>{x.n > 0 && <em className="badge">{x.n}</em>}</Link>)); })}
           {group("شوف الموقع بعين الطالب", <><PreviewBtn to="/my" cls="mnp">كطالب مشترك</PreviewBtn><PreviewBtn to="/" mode="visitor" cls="mnp">كزائر</PreviewBtn></>)}</>
           : <>{group("", link(["/", "home", "الرئيسية"]))}
             {me?.role === "student" && group("مذاكرتي", mine.map(link))}
-            {group(me?.role === "student" ? "موادي" : "المواد", courses.map((c) => <Link key={c.slug} href={`/courses/${c.slug}`} onClick={onClose} aria-current={on(`/courses/${c.slug}`) ? "page" : undefined}><i className={`mdot cv${c.tone}`}><Ic n="code" /></i><span><Bd>{c.name}</Bd></span></Link>))}
+            {group(me?.role === "student" ? "موادي" : "المواد", courses.map((c) => <Link key={c.slug} {...row(`/courses/${c.slug}`)}><i className={`mdot cv${c.tone}`}><Ic n="code" /></i><span><Bd>{c.name}</Bd></span></Link>))}
             {group("اختبارات وأخبار", exams.map(link))}
             {me ? group("حسابي", <>{link(["/account", "user", "بيانات حسابي"])}<button onClick={() => void out()}><Ic n="logout" /><span>تسجيل خروج</span></button></>) : <Link className="btn pri" href="/login" onClick={onClose}>تسجيل / دخول</Link>}</>}
       </div>
@@ -58,7 +65,7 @@ export function Header({ me, admin, unread, notifs, courses }: { admin: AdminNav
   useEffect(() => setSeen(false), [unread]);
   const openBell = () => { setBell(!bell); setAcc(false); if (!bell && unread && !seen) { setSeen(true); void call("notifsRead").catch(() => setSeen(false)); } }, fresh = seen ? 0 : unread, news = admin?.reduce((a, x) => a + x.n, 0) ?? 0;
   const first = courses[1]?.slug ?? courses[0]?.slug ?? "java-1";
-  useEffect(() => { setOpen(false); setBell(false); setAcc(false); }, [path]);
+  useEffect(() => { setBell(false); setAcc(false); }, [path]); // القائمة تقفل نفسها بعد ما يوصل شريط التحديد
   useEffect(() => {
     const f = () => setOff(!navigator.onLine);
     f();

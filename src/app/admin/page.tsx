@@ -30,7 +30,7 @@ export default async function Home() {
   const setup = u.role !== "admin" ? [] : ([
     [!!term, "عرّف الفصل الدراسي الحالي عشان ينفتح الشراء", "/admin/terms"], [!!st.site.teacher, "اكتب اسمك ونبذة «من أنا»", "/admin/settings"], [!!(st.site.whatsapp || st.site.email), "أضف حسابات التواصل الحقيقية", "/admin/settings?t=me"],
     [!!st.site.introMediaId, "ارفع المقطع التعريفي للصفحة الرئيسية", "/admin/settings?t=home"], [!!(st.site.askWhatsapp || st.site.whatsapp), "أضف رقم واتساب أسئلة الطلاب", "/admin/settings"],
-    [items > 4, "ارفع المحتوى وانشره", "/admin/content"], [st.legal.approved, "راجع النصوص القانونية واعتمدها", "/admin/settings?t=legal"], [cs.every((c) => c.groupUrl), "أضف رابط قروب كل مادة", "/admin/content"],
+    [items > 4, "ارفع المحتوى وانشره", "/admin/content"], [st.legal.approved, "راجع النصوص القانونية واعتمدها", "/admin/settings?t=legal"], [cs.every((c) => c.groupUrl && c.alertsUrl), "أضف روابط قروبات كل مادة", "/admin/content"],
     [env.payment() === "moyasar", "اربط بوابة الدفع الحقيقية (متغيرات البيئة)", ""], [env.sms() === "taqnyat", "اربط مزوّد رسائل الجوال (متغيرات البيئة)", ""],
   ] as [boolean, string, string][]).filter((x) => !x[0]);
   return (

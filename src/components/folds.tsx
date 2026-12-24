@@ -4,11 +4,6 @@ import { useEffect } from "react";
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const EASE = "cubic-bezier(.25,.75,.25,1)", DOWN = "cubic-bezier(.35,.15,.2,1)";
 const LIVE = new WeakMap<HTMLDetailsElement, Animation>();
-/** عناصر التبويب تطلع وحدة ورا الثانية */
-export const stagger = (l: HTMLElement[], step: number, x: number) => {
-  if (calm()) return;
-  l.forEach((e, i) => e.animate([{ opacity: 0, transform: `translate(${x}px,14px)` }, { opacity: 1, transform: "none" }], { duration: 460, delay: i * step, easing: "cubic-bezier(.2,.75,.2,1)", fill: "backwards" }));
-};
 /** يفتح أو يقفل بارتفاع يتغير بنعومة: المحتوى ثابت مكانه والقسم ينزل لتحت، والقفل نفس الحركة بالعكس. نستخدم سكربت لأن متصفح الآيفون ما يدعم هالحركة من الستايل */
 export function slideTo(d: HTMLDetailsElement, open: boolean) {
   if (calm() || !d.offsetParent) { d.open = open; return; }

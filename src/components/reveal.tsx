@@ -3,7 +3,7 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 
 /** كل جزء يظهر لما توصله وأنت نازل، والعناصر جنب بعض تطلع وحدة ورا الثانية. الدرس والدفع ولوحة التحكم ثابتة عشان التركيز */
-const PICK = ["h2", ".card", ".sec", ".crow", ".steps li", ".path li", ".join li", ".faq", ".meet p", ".meet .btn", ".mq", ".fin", ".doc section"].map((x) => `#main ${x}`).join(",");
+const PICK = ["h2", ".card", ".crow", ".steps li", ".path li", ".join li", ".faq", ".meet p", ".meet .btn", ".mq", ".fin", ".doc section"].map((x) => `#main ${x}`).join(",");
 const OFF = /^\/(admin|lesson|quiz|pay|checkout|login|invoice|mistakes)(\/|$)/;
 /** نزول ناعم يبدأ بهدوء ويوقف بهدوء، وينلغي لو سحب المستخدم بنفسه */
 function glide(to: HTMLElement) {

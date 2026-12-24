@@ -71,11 +71,11 @@ export default async function Lesson({ params, searchParams }: P) {
     : i.type === "exam" && vid ? <Player key={vid.id} source={{ itemId: id, mediaId: vid.mediaId }} title={`${i.title} — ${vid.title}`} duration={vid.durationSec} />
       : i.type === "pdf" ? (i.mediaId ? <PdfView itemId={id} mediaId={i.mediaId} title={i.title} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
         : i.type === "html" ? (i.mediaId ? <HtmlView key={i.mediaId} itemId={id} mediaId={i.mediaId} title={i.title} download={i.allowDownload} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
-        : i.type === "code" ? <CodeView files={x.code} by={by} download={i.allowDownload} />
+        : i.type === "code" ? <CodeView files={x.code} groups={i.codeGroups} by={by} download={i.allowDownload} />
           : i.type === "text" ? <div className="card"><Prose>{i.body}</Prose>{i.code && <CodeBlock code={i.code} />}</div>
             : i.type === "quiz" ? <QuizPanel id={id} user={user} r={sp.r} />
               : i.type === "survey" ? (sent[0] ? <div className="card" style={{ textAlign: "center", padding: 30 }}><Ic n="check" c="donec" /><h2>شكرًا لك!</h2><p className="mut">وصلتنا إجاباتك، وبتساعدنا نحسّن المادة.</p></div> : student && v.own ? <SurveyForm itemId={id} qs={survey} /> : <div className="card"><p className="mut">يظهر للمشتركين في المادة.</p><ol>{survey.map((q) => <li key={q.id}><Bd>{q.prompt}</Bd></li>)}</ol></div>) : null;
-  const p = percent(t.items, v.done);
+  const p = percent(t.items, v.done), sol = i.type === "video" && i.solutionItemId ? await getItem(i.solutionItemId) : null;
   const index = (
     <><div className="imap-h"><div className="row"><b style={{ flex: 1 }}><Bd>{c.name}</Bd>: كل المحتوى</b>{v.student && <span className="xs mut">{p}%</span>}</div>{v.student && <div style={{ marginTop: 8 }}><Bar p={p} /></div>}<HereButton><Bd>{sec.title.split("|")[0].trim()}</Bd>{folder && <> › {folder.name}</>}</HereButton></div>
       {t.sections.filter((s) => s.items.length).map((s) => { const cur = s.id === sec.id, y = percent(s.items, v.done); return (
@@ -101,8 +101,8 @@ export default async function Lesson({ params, searchParams }: P) {
         {i.type === "exam" && x.exam?.questionsMediaId && <FileButton itemId={id} mediaId={x.exam.questionsMediaId} label="ورقة الأسئلة" sub="PDF" open />}
         {i.type === "exam" && x.exam && !x.vids.length && !x.exam.questionsMediaId && !x.exam.answersMediaId && <div className="card empty">ما انرفعت ملفات الاختبار للحين.</div>}
         {i.type === "exam" && x.exam && (mock ? <MockExam id={id} minutes={mock}>{solution}</MockExam> : solution)}
-        {x.stamps.length > 0 && <div><h3>الفواصل الزمنية</h3><Stamps list={x.stamps} files={x.code.map((f) => f.exercise)} /></div>}
-        {i.type === "video" && x.code.length > 0 && <div><h3><Ic n="code" /> ملفات الحل</h3><CodeView files={x.code} by={by} download={(await getItem(i.solutionItemId!))?.allowDownload ?? false} /></div>}
+        {x.stamps.length > 0 && <div><h3>الفواصل الزمنية</h3><Stamps list={x.stamps} files={x.code.flatMap((f) => f.exercises)} /></div>}
+        {i.type === "video" && x.code.length > 0 && <div><h3><Ic n="code" /> ملفات الحل</h3><CodeView files={x.code} groups={sol?.codeGroups} by={by} download={sol?.allowDownload ?? false} /></div>}
         {i.type === "video" && (i.body || i.code) && <div className="card">{i.body && <Prose>{i.body}</Prose>}{i.code && <CodeBlock code={i.code} />}</div>}
         <LessonFaq list={faqs} />
         {student && i.type !== "survey" && <AskBox key={`a${id}`} itemId={id} course={c.name} section={sec.title} lesson={i.title} video={i.type === "video"} whatsapp={site.askWhatsapp || site.whatsapp} />}

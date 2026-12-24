@@ -19,7 +19,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     <><nav className="crumbs"><Link href={`/admin/content?course=${c!.slug}`}>المحتوى: <Bd>{c!.name}</Bd></Link></nav><Title t="تعديل عنصر"><PreviewBtn to={`/lesson/${i.id}`}>معاينة كطالب</PreviewBtn>{i.type === "quiz" && <Link className="btn pri" href={`/admin/quizzes/${i.id}`}>أسئلة الاختبار</Link>}</Title>
       <ItemEditor key={i.id} assets={lib.map(({ createdAt: _a, error: _e, ...a }) => a)} codes={codes} back={`/admin/content?course=${c!.slug}`}
         item={{ id: i.id, type: i.type, title: i.title, status: i.status, publishOn: i.publishOn, isFree: i.isFree, tags: i.tags, mediaId: i.mediaId, body: i.body, code: i.code, allowDownload: i.allowDownload, solutionItemId: i.solutionItemId, badge: i.badge, note: i.note }}
-        stamps={x.stamps.map((s) => `${clock(s.sec)} ${s.label}`).join("\n")} files={x.files.map((f) => ({ mediaId: f.mediaId, label: f.label }))} java={i.type === "code" ? x.code.map((j) => ({ id: j.id, name: j.name, exercise: j.exercise, code: j.code })) : []}
+        stamps={x.stamps.map((s) => `${clock(s.sec)} ${s.label}`).join("\n")} files={x.files.map((f) => ({ mediaId: f.mediaId, label: f.label }))} java={i.type === "code" ? x.code.map((j) => ({ id: j.id, name: j.name, exercises: j.exercises, code: j.code })) : []} groups={i.codeGroups}
         exam={x.exam && { kind: x.exam.kind, minutes: x.exam.minutes, termLabel: x.exam.termLabel, doctor: x.exam.doctor, chapters: x.exam.chapters, questionsMediaId: x.exam.questionsMediaId, answersMediaId: x.exam.answersMediaId, videos: x.vids.map((v) => ({ mediaId: v.mediaId, title: v.title })) }} /></>
   );
 }

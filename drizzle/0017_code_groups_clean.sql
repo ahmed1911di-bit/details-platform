@@ -1,0 +1,1 @@
+ALTER TABLE "java_files" DROP COLUMN "exercise";

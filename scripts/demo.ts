@@ -60,8 +60,8 @@ const qz = await add({ sectionId: c6, folderId: await fold(c6, 0), type: "quiz",
 await db.insert(quizzes).values({ itemId: qz, minutes: 10 });
 await db.insert(questions).values(data.quiz.map((q: object, position: number) => ({ ...q, itemId: qz, position, lessonItemId: g })));
 await add({ sectionId: c6, folderId: await fold(c6, 1), type: "pdf", title: "Lab 6 | أسئلة اللاب", mediaId: q6, tags: ["Lab"] });
-const code = await add({ sectionId: c6, folderId: await fold(c6, 1), type: "code", title: "Lab 6 | ملفات حل Java", tags: ["Lab"] });
-await db.insert(javaFiles).values(data.lab6.map((f: { name: string; exercise: string; code: string }, position: number) => ({ ...f, position, itemId: code })));
+const code = await add({ sectionId: c6, folderId: await fold(c6, 1), type: "code", title: "Lab 6 | ملفات حل Java", codeGroups: ["Ex1", "Ex2", "Ex3"], tags: ["Lab"] });
+await db.insert(javaFiles).values(data.lab6.map((f: { name: string; exercise: string; code: string }, position: number) => ({ name: f.name, code: f.code, exercises: f.exercise ? [f.exercise] : [], position, itemId: code })));
 const lab = await add({ sectionId: c6, folderId: await fold(c6, 1), type: "video", title: "Lab 6 | فيديو الحل", mediaId: v4, solutionItemId: code, tags: ["Lab", "Generics"] });
 await db.insert(timestamps).values([{ itemId: lab, sec: 0, label: "Ex1" }, { itemId: lab, sec: 35, label: "Ex2" }, { itemId: lab, sec: 70, label: "Ex3" }, { itemId: p1, sec: 0, label: "المقدمة" }, { itemId: p1, sec: 30, label: "مثال 1" }]);
 await db.insert(itemFiles).values({ itemId: p1, mediaId: q6, label: "ورقة العمل.pdf" });

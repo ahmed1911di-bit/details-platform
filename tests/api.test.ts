@@ -753,8 +753,8 @@ test("لوحة التحكم: كل الأزرار الباقية تشتغل وأ�
   // نص، وكود، وملفاته، ونشر جماعي
   const tx = await ok("itemAdd", { sectionId: s.id, folderId: fs[0].id, type: "text", title: `نص-${m}` }), cd = await ok("itemAdd", { sectionId: s.id, type: "code", title: `كود-${m}` });
   await ok("itemSave", { id: tx.id, body: "شرح" }); await ok("javaUpload", { itemId: cd.id, files: ["A", "B"].map((n) => ({ name: `${n}.java`, b64: Buffer.from(`class ${n} {}`).toString("base64") })) });
-  let js = await db.select().from(javaFiles).where(eq(javaFiles.itemId, cd.id)).orderBy(javaFiles.position); await ok("javaSave", { id: js[0].id, exercise: "Ex9" }); await ok("javaOrder", { itemId: cd.id, ids: js.map((j) => j.id).reverse() }); await ok("javaDelete", { id: js[1].id });
-  js = await db.select().from(javaFiles).where(eq(javaFiles.itemId, cd.id)); assert.deepEqual(js.map((j) => [j.name, j.exercise]), [["A.java", "Ex9"]]);
+  let js = await db.select().from(javaFiles).where(eq(javaFiles.itemId, cd.id)).orderBy(javaFiles.position); await ok("javaSave", { id: js[0].id, exercises: ["Ex9"] }); await ok("javaOrder", { itemId: cd.id, ids: js.map((j) => j.id).reverse() }); await ok("javaDelete", { id: js[1].id });
+  js = await db.select().from(javaFiles).where(eq(javaFiles.itemId, cd.id)); assert.deepEqual(js.map((j) => [j.name, j.exercises]), [["A.java", ["Ex9"]]]);
   assert.deepEqual(await ok("publishMany", { ids: [tx.id, cd.id, draft.id] }), { published: 2, skipped: 1 }); assert.ok((await see(st, "/courses/java-2")).includes(`كود-${m}`)); assert.ok((await see(st, `/lesson/${cd.id}`)).includes("A.java"));
   await ok("itemSave", { id: tx.id, solutionItemId: cd.id }); await st.call("favorite", { itemId: tx.id, on: true }); await st.call("opened", { itemId: tx.id }); assert.ok((await see(st, "/my")).includes(`نص-${m}`), "المفضلة وآخر درس"); await st.call("favorite", { itemId: tx.id, on: false });
   // فواصل وملفات مرفقة
@@ -906,4 +906,18 @@ test("قروب المناقشة وقروب التنبيهات يطلعون لل�
     for (const x of [visitor, no]) for (const p of ["/courses/java-1", "/checkout/java-1", "/"]) { const t = await x.text(p); assert.ok(!t.includes(`/d${m}`) && !t.includes(`/a${m}`), p); }
     await db.update(enrollments).set({ expiresOn: addDays(today(), -1) }).where(eq(enrollments.userId, u.id)); assert.ok(!(await st.text("/courses/java-1")).includes(`/a${m}`), "انتهى اشتراكه");
   } finally { await db.update(courses).set({ groupUrl: c1.groupUrl, alertsUrl: c1.alertsUrl }).where(eq(courses.id, c1.id)); }
+});
+test("ملفات الحل: كل اكسرسايز لحاله بمجموعته، أو كلها مع بعض", async () => {
+  const [sec] = await db.select().from(sections).where(eq(sections.courseId, c2.id)).limit(1), it = (await admin.call("itemAdd", { sectionId: sec.id, type: "code", title: "حل-فحص" })).body.id as string;
+  const f = (name: string, code: string) => ({ name, b64: Buffer.from(code).toString("base64") }), up = (exercise: string | undefined, ...files: object[]) => admin.call("javaUpload", { itemId: it, exercise, files }), all = () => db.select().from(javaFiles).where(eq(javaFiles.itemId, it)).orderBy(javaFiles.position);
+  const grp = (groups: string[] | null, rename?: object) => admin.call("codeGroupsSave", { itemId: it, groups, rename });
+  assert.equal((await up("Ex1", f("Main.java", "1"))).status, 400, "ما فيه تقسيم للحين"); assert.equal((await grp(["Ex1", "Ex1"])).status, 400); assert.equal((await grp(["Ex1", "Ex2"])).status, 200);
+  assert.equal((await up("Ex1", f("Main.java", "1"), f("Pair.java", "p"))).body.added, 2); assert.equal((await up("Ex2", f("Main.java", "2"))).body.added, 1, "نفس الاسم في اكسرسايز ثاني ملف مستقل");
+  assert.equal((await up("Ex1", f("Main.java", "1b"))).body.replaced, 1); let l = await all(); assert.deepEqual(l.map((x) => [x.name, x.code, x.exercises.join()]), [["Main.java", "1b", "Ex1"], ["Pair.java", "p", "Ex1"], ["Main.java", "2", "Ex2"]]);
+  assert.equal((await admin.call("javaSave", { id: l[0].id, exercises: ["Ex1", "Ex2"] })).status, 400, "اسم مكرر"); assert.equal((await admin.call("javaSave", { id: l[1].id, exercises: ["Ex1", "Ex2"] })).status, 200);
+  assert.equal((await up("Ex2", f("Pair.java", "p2"))).body.added, 1, "المشترك ما يتغير في الاكسرسايز الثاني"); l = await all(); assert.deepEqual(l.filter((x) => x.name === "Pair.java").map((x) => [x.code, x.exercises.join()]), [["p", "Ex1"], ["p2", "Ex2"]]);
+  assert.equal((await grp(["Ex1", "Lab"], { from: "Ex2", to: "Lab" })).status, 200); assert.equal((await all()).filter((x) => x.exercises.includes("Lab")).length, 2);
+  await admin.call("itemSave", { id: it, status: "published" }); const page = await admin.text(`/lesson/${it}`); assert.ok(page.includes('aria-label="الاكسرسايزات"') && page.includes("<bdi>Lab</bdi>"));
+  assert.equal((await grp(["Ex1"])).status, 200); assert.deepEqual((await all()).map((x) => x.name), ["Main.java", "Pair.java"]);
+  assert.equal((await grp(null)).status, 200); assert.ok(!(await admin.text(`/lesson/${it}`)).includes('aria-label="الاكسرسايزات"')); await db.delete(items).where(eq(items.id, it));
 });

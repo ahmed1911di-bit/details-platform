@@ -171,6 +171,8 @@ export const items = pgTable("items", {
   code: text("code").notNull().default(""),
   allowDownload: boolean("allow_download").notNull().default(false),
   solutionItemId: uuid("solution_item_id"),
+  /** ملفات الحل: مكتوبة = كل اكسرسايز لحاله بهذا الترتيب، فاضية = كلها جنب بعض */
+  codeGroups: jsonb("code_groups").$type<string[]>(),
   /** علامة قصيرة (مهم، نادر يجي…) وملاحظة تظهر للطالب مع العنصر */
   badge: text("badge").$type<Badge>(),
   note: text("note").notNull().default(""),
@@ -197,10 +199,11 @@ export const javaFiles = pgTable("java_files", {
   id: id(),
   itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
-  exercise: text("exercise").notNull().default(""),
+  /** الاكسرسايزات اللي يطلع فيها. فاضي = مشترك بينها كلها */
+  exercises: text("exercises").array().notNull().default(sql`'{}'::text[]`),
   code: text("code").notNull(),
   position: integer("position").notNull().default(0),
-}, (t) => [uniqueIndex("java_files_name").on(t.itemId, t.name)]);
+}, (t) => [index("java_files_item").on(t.itemId, t.position)]);
 
 export const pastExams = pgTable("past_exams", {
   itemId: uuid("item_id").primaryKey().references(() => items.id, { onDelete: "cascade" }),

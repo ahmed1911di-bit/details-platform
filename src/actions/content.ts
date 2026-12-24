@@ -217,7 +217,8 @@ export const filesSave = action(content, z.object({ itemId: id, files: z.array(z
 });
 
 /* ---------- ملفات Java ---------- */
-export const javaUpload = action(content, z.object({ itemId: id, files: z.array(z.object({ name: z.string().max(200), b64: z.string().max(6_000_000) })).min(1).max(60) }), async ({ itemId, files }, user) => {
+const exName = z.string().trim().min(1, "اكتب اسم الاكسرسايز").max(40);
+export const javaUpload = action(content, z.object({ itemId: id, files: z.array(z.object({ name: z.string().max(200), b64: z.string().max(6_000_000) })).min(1).max(60), exercise: exName.nullable().optional() }), async ({ itemId, files, exercise }, user) => {
   const i = await theItem(itemId);
   if (i.type !== "code") throw bad("هذا العنصر مو لملفات Java");
   const found: { name: string; code: string }[] = [];
@@ -235,19 +236,48 @@ export const javaUpload = action(content, z.object({ itemId: id, files: z.array(
     else throw bad("ارفع ملفات .java أو ZIP فقط");
   }
   if (!found.length) throw bad("ما لقينا ملفات .java");
-  const names = new Set((await db.select({ n: javaFiles.name }).from(javaFiles).where(eq(javaFiles.itemId, itemId))).map((x) => x.n));
-  let pos = names.size, added = 0, replaced = 0;
+  if (exercise && !i.codeGroups?.includes(exercise)) throw bad("هذا الاكسرسايز ما عاد موجود. حدّث الصفحة.");
+  const now = await db.select({ id: javaFiles.id, name: javaFiles.name, ex: javaFiles.exercises }).from(javaFiles).where(eq(javaFiles.itemId, itemId));
+  let pos = now.length, added = 0, replaced = 0;
   await db.transaction(async (tx) => {
     for (const f of found) {
-      if (names.has(f.name)) { await tx.update(javaFiles).set({ code: f.code }).where(and(eq(javaFiles.itemId, itemId), eq(javaFiles.name, f.name))); replaced++; }
-      else { const ex = /ex(?:ercise)?_?(\d+)/i.exec(f.name)?.[1]; await tx.insert(javaFiles).values({ itemId, ...f, exercise: ex ? `Ex${ex}` : "", position: pos++ }); names.add(f.name); added++; }
+      const same = now.filter((x) => x.name === f.name), hit = exercise ? same.find((x) => x.ex.includes(exercise)) : same.find((x) => !x.ex.length) ?? (same.length === 1 ? same[0] : undefined);
+      if (hit && (!exercise || hit.ex.length === 1)) { await tx.update(javaFiles).set({ code: f.code }).where(eq(javaFiles.id, hit.id)); replaced++; continue; }
+      // الملف مشترك مع اكسرسايز ثاني: نترك نسخته القديمة هناك، والجديدة لهذا بس
+      if (hit) { hit.ex = hit.ex.filter((x) => x !== exercise); await tx.update(javaFiles).set({ exercises: hit.ex }).where(eq(javaFiles.id, hit.id)); }
+      const no = /ex(?:ercise)?_?(\d+)/i.exec(f.name)?.[1], ex = exercise ? [exercise] : no && !i.codeGroups ? [`Ex${no}`] : [];
+      const [n] = await tx.insert(javaFiles).values({ itemId, ...f, exercises: ex, position: pos++ }).returning({ id: javaFiles.id }); now.push({ id: n.id, name: f.name, ex }); added++;
     }
-    await audit(user, "رفع ملفات حل", i.title, tx);
+    await audit(user, exercise ? `رفع ملفات حل ${exercise}` : "رفع ملفات حل", i.title, tx);
   });
   return { added, replaced };
 });
-export const javaSave = action(content, z.object({ id, exercise: z.string().trim().max(40) }), async ({ id, ...v }) => {
-  one(await db.update(javaFiles).set(v).where(eq(javaFiles.id, id)).returning());
+/** في أي اكسرسايز يطلع الملف. نفس الاسم ما يتكرر داخل الاكسرسايز الواحد */
+export const javaSave = action(content, z.object({ id, exercises: z.array(exName).max(20) }), async ({ id, exercises }) => {
+  const f = one(await db.select().from(javaFiles).where(eq(javaFiles.id, id))), ex = [...new Set(exercises)];
+  for (const o of await db.select().from(javaFiles).where(and(eq(javaFiles.itemId, f.itemId), eq(javaFiles.name, f.name)))) {
+    const k = o.id !== id && ex.find((x) => o.exercises.includes(x));
+    if (k) throw bad(`فيه ملف ثاني اسمه ${f.name} في ${k}`);
+  }
+  await db.update(javaFiles).set({ exercises: ex }).where(eq(javaFiles.id, id));
+  return { ok: true };
+});
+/** كل اكسرسايز لحاله أو كلها مع بعض، وإضافة اكسرسايز وتسميته وحذفه */
+export const codeGroupsSave = action(content, z.object({ itemId: id, groups: z.array(exName).min(1).max(20).nullable(), rename: z.object({ from: exName, to: exName }).optional() }), async ({ itemId, groups, rename }, user) => {
+  const i = await theItem(itemId);
+  if (i.type !== "code") throw bad("هذا العنصر مو لملفات Java");
+  if (groups && new Set(groups).size !== groups.length) throw bad("فيه اكسرسايز بنفس الاسم");
+  if (rename && (!i.codeGroups?.includes(rename.from) || !groups?.includes(rename.to) || groups.includes(rename.from))) throw bad("حدّث الصفحة وحاول مرة ثانية");
+  await db.transaction(async (tx) => {
+    await tx.update(items).set({ codeGroups: groups }).where(eq(items.id, itemId));
+    const gone = groups && i.codeGroups ? i.codeGroups.filter((x) => !groups.includes(x) && x !== rename?.from) : [];
+    if (rename || gone.length) for (const f of await tx.select().from(javaFiles).where(eq(javaFiles.itemId, itemId))) {
+      const ex = f.exercises.filter((x) => !gone.includes(x)).map((x) => (x === rename?.from ? rename.to : x));
+      if (f.exercises.length && !ex.length) await tx.delete(javaFiles).where(eq(javaFiles.id, f.id)); // كان لهذا الاكسرسايز بس
+      else if (ex.join() !== f.exercises.join()) await tx.update(javaFiles).set({ exercises: ex }).where(eq(javaFiles.id, f.id));
+    }
+    await audit(user, !groups ? "جمع ملفات الحل مع بعض" : !i.codeGroups ? "قسّم ملفات الحل حسب الاكسرسايز" : gone.length ? `حذف ${gone.join("، ")} من ملفات الحل` : "عدّل اكسرسايزات ملفات الحل", i.title, tx);
+  });
   return { ok: true };
 });
 export const javaOrder = action(content, z.object({ itemId: id, ids: z.array(id).max(200) }), async ({ itemId, ids }) => {

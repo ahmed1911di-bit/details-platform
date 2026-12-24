@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { stagger } from "./folds";
+import { enter } from "./motion";
 import { intoView } from "./tabs";
 
 /** أقسام المادة جنب بعض: كل زر يعرض اللي يخصه بس. إذا كثرت ينسحب الشريط، وتقدر تسحب المحتوى نفسه يمين ويسار */
@@ -18,10 +18,10 @@ export function Parts({ list, start }: { list: { label: string; icon: ReactNode;
   useLayoutEffect(() => {
     const e = box.current!; intoView(e.querySelector<HTMLElement>("[role=tab][aria-selected=true]"), was.current !== at);
     if (was.current === at) return;
-    const x = at > was.current ? -26 : 26; was.current = at;
+    was.current = at;
     const panel = e.querySelector<HTMLElement>(`#pp${at}`)!, l = [...panel.children] as HTMLElement[];
     l.forEach((c) => c.classList.contains("rv") && c.classList.add("in", "still"));
-    stagger(l.slice(0, 10), 75, x);
+    enter(l); // كلها مع بعض وبدون حركة مكان
     // كان نازل تحت والقسم الجديد أقصر: نرجع لأول القائمة بدل ما تطلع له مساحة فاضية
     const top = e.getBoundingClientRect().top; if (top < 0) window.scrollTo({ top: scrollY + top - 84, behavior: "auto" });
   }, [at]);

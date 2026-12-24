@@ -6,33 +6,46 @@ import { enter } from "./motion";
 import { Ic } from "./ui";
 
 const Lines = ({ n }: { n: number }) => <pre className="lnum" aria-hidden="true">{Array.from({ length: n }, (_, i) => i + 1).join("\n")}</pre>;
-export type JFile = { id: string; name: string; exercise: string; code: string };
+export type JFile = { id: string; name: string; exercises: string[]; code: string };
+/** ملفات اكسرسايز واحد: الخاصة فيه، ومعها المشتركة */
+export const ofGroup = (files: JFile[], g: string) => files.filter((f) => !f.exercises.length || f.exercises.includes(g));
 
-/** عارض ملفات Java بألوان VS Code: تبويب لكل ملف، نسخ، تكبير، وتحميل إذا سمح المدرّس */
-export function CodeView({ files, download, by = "" }: { files: JFile[]; download: boolean; by?: string }) {
-  const [tab, setTab] = useState(0), [size, setSize] = useState(14);
+/** عارض ملفات Java بألوان VS Code: تبويب لكل ملف، نسخ، تكبير، وتحميل إذا سمح المدرّس. groups: كل اكسرسايز لحاله */
+export function CodeView({ files: every, groups, download, by = "" }: { files: JFile[]; groups?: string[] | null; download: boolean; by?: string }) {
+  const sets = useMemo(() => (groups ?? []).filter((g) => every.some((f) => f.exercises.includes(g))), [groups, every]);
+  const [ex, setEx] = useState(0), [tab, setTab] = useState(0), [size, setSize] = useState(14);
+  const g = sets[Math.min(ex, sets.length - 1)], files = useMemo(() => (g ? ofGroup(every, g) : every), [every, g]);
   useEffect(() => {
-    const f = (e: Event) => { const k = files.findIndex((x) => x.exercise === (e as CustomEvent).detail); if (k >= 0) { setTab(k); toast(`فتحنا ${files[k].name}`); } };
+    const f = (e: Event) => {
+      const want = (e as CustomEvent<string>).detail, s = sets.indexOf(want);
+      if (s >= 0) { setEx(s); setTab(0); return toast(`فتحنا حل ${want}`); }
+      const k = files.findIndex((x) => x.exercises.includes(want)); if (k >= 0) { setTab(k); toast(`فتحنا ${files[k].name}`); }
+    };
     window.addEventListener("java-file", f);
     return () => window.removeEventListener("java-file", f);
-  }, [files]);
+  }, [files, sets]);
   const f = files[Math.min(tab, files.length - 1)];
-  const body = useRef<HTMLDivElement>(null), was = useRef(tab);
-  useLayoutEffect(() => { if (was.current === tab) return; const d = tab > was.current ? 24 : -24; was.current = tab; if (body.current) { body.current.scrollTop = 0; enter(body.current.children, d); } }, [tab]);
+  const body = useRef<HTMLDivElement>(null), key = `${g}/${f?.id}`, was = useRef({ key, tab, ex });
+  useLayoutEffect(() => {
+    const w = was.current; if (w.key === key) return; was.current = { key, tab, ex };
+    const d = w.ex === ex ? (tab > w.tab ? 24 : -24) : ex > w.ex ? -24 : 24;
+    if (body.current) { body.current.scrollTop = 0; enter(body.current.children, d); }
+  }, [key, tab, ex]);
   const html = useMemo(() => (f ? highlight(f.code) : ""), [f]);
   if (!f) return <div className="empty card">ما فيه ملفات منشورة للحين.</div>;
   const n = lineCount(f.code);
   const save = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([by ? `// ${by}\n${f.code}` : f.code], { type: "text/x-java;charset=utf-8" })); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   return (
+    <>{sets.length > 0 && <div className="tabs exs" role="group" aria-label="الاكسرسايزات">{sets.map((x, i) => <button key={x} type="button" className={x === g ? "on" : ""} aria-pressed={x === g} onClick={() => { setEx(i); setTab(0); }}><bdi>{x}</bdi></button>)}</div>}
     <div className="cv" dir="ltr">
       <div className="cvbar"><div className="cvtabs" role="tablist" aria-label="ملفات الحل">{files.map((x, i) => <button key={x.id} role="tab" aria-selected={x === f} className={x === f ? "on" : ""} onClick={() => setTab(i)}><Ic n="code" />{x.name}</button>)}</div>
         <div className="cvtools" dir="rtl"><button className="pri" onClick={() => copyText(f.code, `تم نسخ ${f.name}`)}><Ic n="copy" /> نسخ</button>
-          {files.length > 1 && <button onClick={() => copyText(files.map((x) => `// ===== ${x.name} =====\n${x.code}`).join("\n\n"), "تم نسخ كل الملفات")}>نسخ الكل</button>}
+          {files.length > 1 && <button onClick={() => copyText(files.map((x) => `// ===== ${x.name} =====\n${x.code}`).join("\n\n"), g ? `تم نسخ ملفات ${g}` : "تم نسخ كل الملفات")}>نسخ الكل</button>}
           {download && <button onClick={save} aria-label={`تحميل ${f.name}`}><Ic n="dl" /></button>}
           <button onClick={() => setSize((s) => Math.min(24, s + 2))} aria-label="تكبير الخط">A+</button><button onClick={() => setSize((s) => Math.max(10, s - 2))} aria-label="تصغير الخط">A−</button></div></div>
       <div className="cvbody" ref={body} style={{ fontSize: size }} tabIndex={0} role="tabpanel" aria-label={f.name}><Lines n={n} /><pre className="src" tabIndex={0}><code dangerouslySetInnerHTML={{ __html: html }} /></pre></div>
-      <div className="cvfoot" dir="rtl"><span><bdi>{f.name}</bdi> · {n} سطر</span>{f.exercise && <span>مرتبط بـ <bdi>{f.exercise}</bdi> في فيديو الحل</span>}</div>
-    </div>
+      <div className="cvfoot" dir="rtl"><span><bdi>{f.name}</bdi> · {n} سطر</span>{g ? !f.exercises.length && <span>مشترك بين الاكسرسايزات</span> : f.exercises.length > 0 && <span>حل <bdi>{f.exercises.join("، ")}</bdi></span>}</div>
+    </div></>
   );
 }
 export function CodeBlock({ code }: { code: string }) {

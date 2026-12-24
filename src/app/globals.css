@@ -504,7 +504,7 @@ body:has(.abar) .toasts{bottom:100px}body:has(.abar) .fab{display:none}@media(ma
 .rv.in .stn{animation:pop .45s cubic-bezier(.3,1.5,.5,1) calc(var(--d,0ms) + 200ms) backwards}
 @media(max-width:860px){.steps ol{grid-template-columns:minmax(0,1fr);gap:26px}.steps li{padding-inline-start:80px;min-height:64px}.stn{position:absolute;inset-inline-start:0;top:0;width:56px;height:56px;border-radius:16px;font-size:24px}.steps h3{margin-top:2px}.steps li:not(:last-child)::before{inset-inline:26px auto;top:60px;bottom:-22px;width:4px;height:auto;background:repeating-linear-gradient(0deg,var(--line) 0 8px,transparent 8px 14px)}}
 main>.hsec.last{background:var(--bg);border:0}main>.hsec.abt{background:light-dark(#e6eeff,#15224a);border:0}
-.fin{position:relative;overflow:hidden;background:#07825a;color:#fff;border-radius:28px;padding:clamp(40px,6vw,76px) 24px;text-align:center}.fin h2{color:#fff;margin:0 0 .3em!important;font-size:clamp(30px,4.4vw,50px)!important}.fin p{margin:0 0 24px;font-size:18px;color:#e2f8ee}.fin .btn{position:relative;background:#fff;border-color:#fff;color:#0b1020}
+.fin{position:relative;overflow:hidden;background:#07825a;color:#fff;border-radius:28px;padding:clamp(40px,6vw,76px) 24px;text-align:center}.fin h2{color:#fff;margin:0 0 .3em!important;font-size:clamp(30px,4.4vw,50px)!important}.fin p{margin:0 0 24px;font-size:18px;color:#fff}.fin .btn{position:relative;background:#fff;border-color:#fff;color:#0b1020}
 /* رقم التشابتر */
 .secn{background:var(--card2);color:var(--ink);flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-weight:700;font-size:17px}.secn svg.i{width:20px;height:20px}
 /* دخول الصفحات */

@@ -559,3 +559,7 @@ main p>a:not(.btn){text-decoration:underline;text-underline-offset:3px}
 .jump svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.jump text{fill:currentColor;stroke:none;font:700 7.5px var(--font),sans-serif;text-anchor:middle}
 @media(hover:hover){.player .jump:hover{background:rgba(11,16,32,.8)}}
 @media(max-width:520px){.player:not(:fullscreen) .big{width:60px;height:60px;bottom:72px}.player:not(:fullscreen) .jump{width:48px;height:48px;bottom:72px}}
+.sheet.fit .sbx{height:auto;max-height:min(78dvh,720px)}
+.fpick{display:grid;gap:10px;padding:14px 16px 8px}.fpick a{display:flex;align-items:center;gap:14px;padding:12px 14px;border:1px solid var(--line);border-radius:18px;color:var(--ink);transition:border-color .15s,background .15s}.fpick a:hover,.fpick a:active{background:var(--card2);border-color:var(--pri)}
+.fpick a>span:nth-child(2){flex:1;display:grid;gap:1px}.fpick b{font-size:18px}.fp-n{color:var(--mut)}.fp-n.ok{color:var(--prit);font-weight:700}
+.freebox{scroll-margin-top:96px}.freebox h2{margin:0 0 10px;font-size:20px}

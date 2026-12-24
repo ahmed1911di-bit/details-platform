@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { desc, eq } from "drizzle-orm";
 import { CourseCard } from "@/components/course";
+import { FreePick } from "@/components/free-pick";
 import { Player } from "@/components/player";
 import { Says } from "@/components/says";
 import { Pixels } from "@/components/pagetop";
@@ -11,6 +12,7 @@ import { db, mediaAssets, testimonials } from "@/db";
 import { currentUser } from "@/lib/auth";
 import { allCourses, coursesFor, publicTree, viewer } from "@/lib/content";
 import { isProd } from "@/lib/env";
+import { freeN } from "@/lib/fmt";
 import { HERO } from "@/lib/labels";
 import { getSettings } from "@/lib/settings";
 
@@ -35,13 +37,13 @@ export default async function Home() {
   const more = member ? await Promise.all(all.filter((c) => !own.some((o) => o.id === c.id)).map(card)) : [];
   const [intro] = site.introMediaId ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, site.introMediaId)) : [];
   const video = intro?.status === "ready" ? intro : null;
-  const free = cards.flatMap((x) => x.t.items).find((i) => i.live && i.isFree && i.type === "video") ?? cards.flatMap((x) => x.t.items).find((i) => i.live && i.isFree);
+  const free = cards.map(({ c, t }) => ({ c, n: t.items.filter((i) => i.live && i.isFree).length }));
   const sample = !says.length && !isProd(), list = sample ? SAMPLE : says.map((s) => s.text);
   return (
     <>
       <section className="hero3"><Pixels /><div className="wrap">
         <div><h1>{(site.heroTitle || HERO.title).split("\n").filter(Boolean).map((l, k) => <span key={k} className={k ? "hl" : ""}><Bd>{l}</Bd></span>)}</h1><p className="lead"><Bd>{site.heroText || HERO.text}</Bd></p>
-          <div className="row">{member ? <Link className="btn pri big" href="/my">أكمل مذاكرتك</Link> : <a className="btn pri big" href="#courses">شوف المواد</a>}{free && !member && <Link className="btn big" href={`/lesson/${free.id}`}>جرّب درس مجاني</Link>}</div>
+          <div className="row">{member ? <Link className="btn pri big" href="/my">أكمل مذاكرتك</Link> : <a className="btn pri big" href="#courses">شوف المواد</a>}{!member && free.some((x) => x.n) && <FreePick list={free.map(({ c, n }) => ({ slug: c.slug, position: c.position, name: c.name, nameAr: c.nameAr, note: n ? freeN(n) : "ما نزل درس مجاني للحين", has: n > 0 }))} />}</div>
           <p className="for">لطلاب كلية الحاسب في جامعة الإمام</p></div>
         {video ? <div className="hvid"><Player source={{ introId: video.id }} title="مقطع تعريفي" duration={video.durationSec} /></div> : <Scene />}
       </div></section>

@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { and, desc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
-import { Countdown, GroupOffer, GroupWait } from "@/components/course";
+import { Countdown, GroupOffer, GroupWait, ItemRow } from "@/components/course";
 import { CourseSearch, Jump, OpenAll } from "@/components/course-client";
 import { SectionList } from "@/components/sections";
 import { PlanText } from "@/components/plan";
@@ -15,7 +15,7 @@ import { courseBySlug, coursesFor, currentPlan, itemsByIds, nextExam, percent, p
 import { fdate, sar } from "@/lib/fmt";
 import { pendingGroups } from "@/lib/groups";
 
-type P = { params: Promise<{ slug: string }>; searchParams: Promise<{ q?: string }> };
+type P = { params: Promise<{ slug: string }>; searchParams: Promise<{ q?: string; free?: string }> };
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const c = await courseBySlug((await params).slug);
   return c ? { title: `${c.name} (${c.code}) ${c.nameAr}`, description: c.description, alternates: { canonical: `/courses/${c.slug}` }, robots: c.hidden ? { index: false } : undefined } : {};
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
 export default async function CoursePage({ params, searchParams }: P) {
   const c = await courseBySlug(decodeURIComponent((await params).slug));
   if (!c) notFound();
-  const q = ((await searchParams).q ?? "").trim().slice(0, 60);
+  const sp = await searchParams, q = (sp.q ?? "").trim().slice(0, 60);
   const v = await viewer(c.id), waiting = v.user && !v.own && !v.staff ? (await pendingGroups(v.user.id)).find((g) => g.courseId === c.id) : undefined;
   if (c.hidden && !v.own) notFound();
   const [t, tabs, exam, plan, pins, intro, plans] = await Promise.all([
@@ -39,6 +39,7 @@ export default async function CoursePage({ params, searchParams }: P) {
   const ordered = plan ? plan.itemIds.map((id) => planItems.find((i) => i.id === id)).filter((x) => !!x) : [];
   const ids = new Set(t.items.map((i) => i.id));
   const last = v.student ? (await db.select().from(progress).where(eq(progress.userId, v.user!.id)).orderBy(desc(progress.openedAt)).limit(40)).find((r) => ids.has(r.itemId)) : null;
+  const free = sp.free && !v.own && !q ? t.items.filter((i) => i.isFree && i.live) : null; // جاي من «جرّب درس مجاني»
   const hasIntro = intro[0]?.status === "ready";
   return (
     <>
@@ -52,6 +53,7 @@ export default async function CoursePage({ params, searchParams }: P) {
         </div>{hasIntro ? <div className="pt-v"><Player source={{ introId: intro[0].id }} title={`تعريف بمادة ${c.name}`} duration={intro[0].durationSec} /></div> : <span className={`ctile cv${coverOf(c)}`}><CourseArt k={coverOf(c)} /></span>}
       </div></section>
       <section className={`wrap stackg cc${coverOf(c)}`} style={{ paddingTop: 28 }}>
+        {free && <div className="card freebox" id="free"><h2>{free.length ? <>دروس <Bd>{c.name}</Bd> المجانية</> : "ما نزل درس مجاني لهذه المادة للحين"}</h2>{free.length ? free.map((i) => <ItemRow key={i.id} i={i} v={v} full />) : <p className="mut" style={{ margin: 0 }}>تقدر تتصفح محتوى المادة تحت.</p>}</div>}
         {exam && <Countdown e={exam} course={c.name} href="#plan" />}
         {plan ? <div className="plan" id="plan"><div className="row"><b style={{ fontSize: 17 }}><Ic n="pin" /> <Bd>{plan.title}</Bd></b><span className="sp" /><span className="chip">{fdate(plan.day)}</span></div>
           {plan.body && (v.own ? <PlanText text={plan.body} /> : <p className="sm mut" style={{ margin: "6px 0 0" }}>تفاصيل الخطة للمشتركين في المادة.</p>)}

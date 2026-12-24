@@ -55,3 +55,4 @@ export const days = (n: number) => (n === 1 ? "يوم واحد" : count(n, "يو
 export const questionsN = (n: number) => (n === 1 ? "سؤال واحد" : count(n, "سؤال", "سؤالان", "أسئلة", "سؤالًا"));
 
 export const marks = (n: number) => count(n, "درجة واحدة", "درجتان", "درجات", "درجة");
+export const freeN = (n: number) => (n === 1 ? "درس مجاني واحد" : count(n, "درس مجاني", "درسان مجانيان", "دروس مجانية", "درسًا مجانيًا"));

@@ -1,6 +1,7 @@
-import { and, asc, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, max, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { courses, db, examVideos, folders, itemFiles, items, javaFiles, mediaAssets, pastExams, questions, quizzes, sections, studyPlans, timestamps, type Db, type Tx } from "@/db";
+import { flatFolders } from "@/lib/folders";
 import { bad, forbidden, missing } from "@/lib/api";
 import { can } from "@/lib/perms";
 import { audit } from "@/lib/audit";
@@ -75,15 +76,39 @@ export const sectionOrder = action(content, z.object({ courseId: id, ids: z.arra
 
 /* ---------- المجلدات ---------- */
 const fname = z.string().trim().min(1, "اكتب اسم المجلد").max(60);
-export const folderAdd = action(content, z.object({ sectionId: id, name: fname }), async ({ sectionId, name }, user) => {
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(folders).where(eq(folders.sectionId, sectionId));
-  await db.insert(folders).values({ sectionId, name, position: n });
-  await audit(user, "أضاف مجلدًا", name);
-  return { ok: true };
+/** المجلد الرئيسي في نفس القسم، ومستويين بس */
+const parentOf = async (tx: Db | Tx, sectionId: string, parentId: string | null) => {
+  if (!parentId) return;
+  const p = one(await tx.select().from(folders).where(and(eq(folders.id, parentId), eq(folders.sectionId, sectionId))), "المجلد الرئيسي غير موجود");
+  if (p.parentId) throw bad("المجلدات مستويين بس. اختر مجلد رئيسي.");
+};
+/** مجلد أو أكثر مرة وحدة. subs: مجلدات تنضاف داخل كل واحد منها */
+export const folderAdd = action(content, z.object({ sectionId: id, names: z.array(fname).min(1, "اكتب اسم المجلد").max(20), parentId: id.nullable().default(null), subs: z.array(fname).max(12).default([]) }), async ({ sectionId, names, parentId, subs }, user) => {
+  if (parentId && subs.length) throw bad("المجلدات مستويين بس");
+  return db.transaction(async (tx) => {
+    one(await tx.select({ id: sections.id }).from(sections).where(and(eq(sections.id, sectionId), ne(sections.kind, "head"))), "القسم غير موجود");
+    await parentOf(tx, sectionId, parentId);
+    let [{ position }] = await tx.select({ position: sql<number>`coalesce(max(position), -1)::int + 1` }).from(folders).where(eq(folders.sectionId, sectionId));
+    for (const name of names) {
+      const [f] = await tx.insert(folders).values({ sectionId, name, parentId, position: position++ }).returning();
+      if (subs.length) await tx.insert(folders).values(subs.map((n) => ({ sectionId, name: n, parentId: f.id, position: position++ })));
+    }
+    await audit(user, names.length > 1 ? "أضاف مجلدات" : "أضاف مجلدًا", names.join("، ").slice(0, 200), tx);
+    return { added: names.length * (1 + subs.length) };
+  });
 });
-export const folderRename = action(content, z.object({ id, name: fname }), async ({ id, name }, user) => {
-  one(await db.update(folders).set({ name }).where(eq(folders.id, id)).returning());
-  await audit(user, "أعاد تسمية مجلد", name);
+/** الاسم، والمكان: في القسم مباشرة أو داخل مجلد رئيسي */
+export const folderSave = action(content, z.object({ id, name: fname, parentId: id.nullable() }), async ({ id, name, parentId }, user) => {
+  await db.transaction(async (tx) => {
+    const f = one(await tx.select().from(folders).where(eq(folders.id, id)));
+    if (parentId !== f.parentId) {
+      if (parentId === id) throw bad("ما يصير المجلد داخل نفسه");
+      await parentOf(tx, f.sectionId, parentId);
+      if (parentId && (await tx.select({ id: folders.id }).from(folders).where(eq(folders.parentId, id)).limit(1)).length) throw bad("هذا المجلد داخله مجلدات، فما ينحط داخل مجلد ثاني");
+    }
+    await tx.update(folders).set({ name, parentId }).where(eq(folders.id, id));
+    await audit(user, parentId !== f.parentId ? "نقل مجلدًا" : "أعاد تسمية مجلد", name, tx);
+  });
   return { ok: true };
 });
 export const folderDelete = action(content, z.object({ id }), async ({ id }, user) => {
@@ -91,7 +116,7 @@ export const folderDelete = action(content, z.object({ id }), async ({ id }, use
   await audit(user, "حذف مجلدًا", f.name);
   return { ok: true };
 });
-export const folderOrder = action(content, z.object({ sectionId: id, ids: z.array(id).max(100) }), async ({ sectionId, ids }) => {
+export const folderOrder = action(content, z.object({ sectionId: id, ids: z.array(id).max(200) }), async ({ sectionId, ids }) => {
   await db.transaction(async (tx) => { for (const [position, i] of ids.entries()) await tx.update(folders).set({ position }).where(and(eq(folders.id, i), eq(folders.sectionId, sectionId))); });
   return { ok: true };
 });
@@ -153,6 +178,21 @@ export const itemDelete = action(content, z.object({ id }), async ({ id }, user)
   return { ok: true };
 });
 /** ينقل عنصرًا (سحب وإفلات أو قائمة) ويحفظ ترتيب الوجهة كامل */
+/** ينقل أكثر من عنصر مرة وحدة، بنفس ترتيبهم، لآخر المجلد */
+export const itemsMove = action(content, z.object({ ids: z.array(id).min(1).max(200), sectionId: id, folderId: id.nullable() }), async ({ ids, sectionId, folderId }, user) => {
+  const s = one(await db.select().from(sections).where(eq(sections.id, sectionId)), "القسم غير موجود");
+  if (s.kind === "head") throw bad("هذا عنوان. اختر القسم اللي تحته");
+  if (folderId) one(await db.select().from(folders).where(and(eq(folders.id, folderId), eq(folders.sectionId, sectionId))), "المجلد غير موجود");
+  return db.transaction(async (tx) => {
+    const l = await tx.select().from(items).where(inArray(items.id, ids));
+    if (!l.length || l.some((i) => i.courseId !== s.courseId)) throw bad("العناصر لازم تكون من نفس المادة");
+    if (s.kind !== "exams" && l.some((i) => i.type === "exam")) throw bad("الاختبارات السابقة تنتقل بين أقسام الاختبارات بس");
+    let position = await nextPos(tx, sectionId);
+    for (const x of ids) if (l.some((i) => i.id === x)) await tx.update(items).set({ sectionId, folderId, position: position++ }).where(eq(items.id, x));
+    await audit(user, "نقل عناصر", `${l.length}: ${l.map((i) => i.title).join("، ")}`.slice(0, 200), tx);
+    return { moved: l.length };
+  });
+});
 export const itemMove = action(content, z.object({ id, sectionId: id, folderId: id.nullable(), order: z.array(id).max(1000) }), async ({ id, sectionId, folderId, order }, user) => {
   const i = await theItem(id);
   const s = one(await db.select().from(sections).where(eq(sections.id, sectionId)));
@@ -321,7 +361,7 @@ export const cloneCourse = action(content, z.object({ courseId: id, label: z.str
       const [ns] = await tx.insert(sections).values({ courseId: nc.id, kind: s.kind, number: s.number, title: s.title, position: s.position }).returning();
       secMap.set(s.id, ns.id);
       const fm = new Map<string, string>();
-      for (const f of await tx.select().from(folders).where(eq(folders.sectionId, s.id))) fm.set(f.id, (await tx.insert(folders).values({ sectionId: ns.id, name: f.name, position: f.position }).returning())[0].id);
+      for (const f of flatFolders(await tx.select().from(folders).where(eq(folders.sectionId, s.id)))) fm.set(f.id, (await tx.insert(folders).values({ sectionId: ns.id, name: f.name, parentId: f.parentId ? fm.get(f.parentId) : null, position: f.position }).returning())[0].id);
       for (const { id: old, createdAt: _c, notifiedAt: _n, ...i } of await tx.select().from(items).where(eq(items.sectionId, s.id))) {
         const [ni] = await tx.insert(items).values({ ...i, courseId: nc.id, sectionId: ns.id, folderId: i.folderId ? fm.get(i.folderId) : null, status: "draft", publishOn: null }).returning();
         map.set(old, ni.id);
@@ -480,7 +520,7 @@ export const bulkImport = action(bulk, z.object({ rows: z.array(z.array(z.string
       let folderId: string | null = null;
       if (folder) {
         const fs = await tx.select().from(folders).where(eq(folders.sectionId, s.id));
-        folderId = fs.find((f) => f.name === folder)?.id ?? (await tx.insert(folders).values({ sectionId: s.id, name: folder, position: fs.length }).returning())[0].id;
+        folderId = (fs.find((f) => f.name === folder && !f.parentId) ?? fs.find((f) => f.name === folder))?.id ?? (await tx.insert(folders).values({ sectionId: s.id, name: folder, position: fs.length }).returning())[0].id;
       }
       const m = med.find((x) => x.name.toLowerCase() === file.toLowerCase());
       // عنوان موجود بدون ملف (من هيكل المادة): نركّب عليه الملف بدل ما نكرره

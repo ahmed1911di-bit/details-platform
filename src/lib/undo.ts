@@ -8,7 +8,7 @@ import { audit } from "./audit";
  * عمليات لوحة التحكم اللي لها زر تراجع. ما يدخل فيها: الاسترداد وتفعيل المجموعات (فلوس)،
  * وحذف ملف من المكتبة (الملف نفسه انحذف)، والمساعدون، وتسجيل خروج الأجهزة.
  */
-const UNDOABLE = new Set(`chapterAdd sectionAdd sectionRename sectionDelete sectionOrder folderAdd folderRename folderDelete folderOrder itemAdd itemSave itemDelete itemMove publishMany
+const UNDOABLE = new Set(`chapterAdd sectionAdd sectionRename sectionDelete sectionOrder folderAdd folderSave folderDelete folderOrder itemAdd itemSave itemDelete itemMove itemsMove publishMany
 stampsSave filesSave javaUpload javaSave codeGroupsSave javaOrder javaDelete examSave cloneCourse cloneActivate cloneDelete mediaRename bulkImport quizSettings quizAdd quizPlace questionSave questionDelete questionOrder
 annAdd annSave annDelete planSave planDelete examDateSave examDateDelete askSave askDelete codeGrade answerReject surveyAdd surveyEdit surveyDelete grant revoke suspend termAdd termSave extendAll extendOne
 couponAdd couponToggle couponSave mediaPlace marketerSave marketerDelete questionsImport courseAdd courseShow courseDelete siteSave courseSave faqSave legalSave testimonialAdd testimonialDelete`.split(/\s+/));

@@ -672,3 +672,6 @@ main{overflow-x:clip}
 .cprog{display:flex;align-items:center;gap:10px;margin-top:7px;font-size:13px;font-weight:400;color:var(--mut)}.cprog .prog{flex:1;max-width:260px;height:6px}
 .cvbody .lnum{flex:none}
 @media(max-width:600px){.fhd{flex-wrap:wrap}.fhd>b{flex:1 1 55%!important;min-width:0;overflow-wrap:anywhere}}
+/* مجلد داخل مجلد */
+.foldb .fold .foldh{padding-inline-start:34px}.foldb .foldb .it{padding-inline-start:52px}.idx .foldb .fold .foldh{padding-inline-start:26px}.idx .foldb .foldb .it{padding-inline-start:40px}.foldb .fold .foldh b{font-weight:600}
+.fhd.sub{padding-inline-start:34px;background:color-mix(in srgb,var(--card2) 55%,var(--card))}.trow.in2,.fempty.in2{padding-inline-start:46px}

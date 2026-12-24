@@ -1,3 +1,4 @@
+import { flatFolders, folderPath, type FolderRow } from "./folders";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { cache } from "react";
 import {
@@ -14,7 +15,8 @@ export type Item = {
   status: typeof items.$inferSelect["status"]; publishOn: string | null; isFree: boolean; position: number; tags: string[];
   mediaId: string | null; durationSec: number; javaCount: number; drill: boolean; videoCount: number; soon: boolean; live: boolean; badge: Badge | null; note: string; minutes: number | null;
 };
-export type Folder = { id: string; name: string; items: Item[] };
+/** items: دروسه المباشرة. path: اسمه مع المجلد اللي فوقه */
+export type Folder = FolderRow & { path: string; items: Item[] };
 export type Section = {
   id: string; kind: typeof sections.$inferSelect["kind"]; number: number | null; title: string;
   loose: Item[]; folders: Folder[]; items: Item[];
@@ -57,7 +59,8 @@ export async function loadTree(course: Course, opts: { drafts?: boolean } = {}):
   }).filter((i) => opts.drafts || i.status !== "draft");
   const out: Section[] = secs.map((s) => {
     const mine = list.filter((i) => i.sectionId === s.id);
-    const fs = fols.filter((x) => x.f.sectionId === s.id).map((x) => ({ id: x.f.id, name: x.f.name, items: mine.filter((i) => i.folderId === x.f.id) }));
+    const own = flatFolders(fols.filter((x) => x.f.sectionId === s.id).map((x) => x.f));
+    const fs = own.map((f) => ({ id: f.id, name: f.name, parentId: f.parentId, path: folderPath(f, own), items: mine.filter((i) => i.folderId === f.id) }));
     const ids = new Set(fs.map((f) => f.id));
     const loose = mine.filter((i) => !i.folderId || !ids.has(i.folderId));
     return { id: s.id, kind: s.kind, number: s.number, title: s.title, loose, folders: fs, items: [...loose, ...fs.flatMap((f) => f.items)] };

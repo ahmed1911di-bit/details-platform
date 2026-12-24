@@ -34,17 +34,19 @@ export function ItemRow({ i, v, cur, full }: { i: Item; v: View; cur?: boolean; 
 
 /** محتوى قسم: العناصر بدون مجلد ثم المجلدات القابلة للفتح */
 export function SectionBody({ s, v, cur, forceOpen }: { s: Section; v: View; cur?: string; forceOpen?: boolean }) {
+  const fold = (f: Section["folders"][number]): React.ReactNode => {
+    const subs = s.folders.filter((x) => x.parentId === f.id), all = [...f.items, ...subs.flatMap((x) => x.items)], p = percent(all, v.done);
+    if (forceOpen && !all.length) return null;
+    return (
+      <details key={f.id} id={cur ? undefined : `f-${f.id}`} className="fold" open={forceOpen || all.some((i) => i.id === cur)}>
+        <summary className="foldh"><Ic n="folder" /><b><Bd>{f.name}</Bd></b><span className="sp" />{v.student && all.length > 0 && <span className="xs mut">{p}%</span>}{v.student && p === 100 && <Ic n="check" c="donec" />}<span className="chev"><Ic n="chev" /></span></summary>
+        <div className="foldb">{f.items.map((i) => <ItemRow key={i.id} i={i} v={v} cur={i.id === cur} />)}{subs.map(fold)}{!f.items.length && !subs.length && <div className="xs mut" style={{ padding: "10px 34px" }}>ما نزل شي في هذا المجلد للحين</div>}</div>
+      </details>
+    );
+  };
   return (
     <>{s.loose.map((i) => <ItemRow key={i.id} i={i} v={v} cur={i.id === cur} />)}
-      {s.folders.filter((f) => f.items.length || !forceOpen).map((f) => {
-        const p = percent(f.items, v.done);
-        return (
-          <details key={f.id} id={cur ? undefined : `f-${f.id}`} className="fold" open={forceOpen || f.items.some((i) => i.id === cur)}>
-            <summary className="foldh"><Ic n="folder" /><b><Bd>{f.name}</Bd></b><span className="sp" />{v.student && f.items.length > 0 && <span className="xs mut">{p}%</span>}{v.student && p === 100 && <Ic n="check" c="donec" />}<span className="chev"><Ic n="chev" /></span></summary>
-            <div className="foldb">{f.items.map((i) => <ItemRow key={i.id} i={i} v={v} cur={i.id === cur} />)}{!f.items.length && <div className="xs mut" style={{ padding: "10px 34px" }}>ما نزل شي في هذا المجلد للحين</div>}</div>
-          </details>
-        );
-      })}
+      {s.folders.filter((f) => !f.parentId).map(fold)}
       {!s.items.length && !s.folders.length && <div className="empty">ما نزل شي في هذا القسم للحين</div>}</>
   );
 }

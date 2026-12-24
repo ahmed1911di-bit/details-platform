@@ -150,6 +150,8 @@ export const sections = pgTable("sections", {
 export const folders = pgTable("folders", {
   id: id(),
   sectionId: uuid("section_id").notNull().references(() => sections.id, { onDelete: "cascade" }),
+  /** المجلد اللي هو داخله. حذف الرئيسي يطلّع اللي داخله وما يحذفها */
+  parentId: uuid("parent_id").references((): AnyPgColumn => folders.id, { onDelete: "set null" }),
   name: text("name").notNull(),
   position: integer("position").notNull().default(0),
 });

@@ -11,6 +11,8 @@ import { EXAM_KINDS } from "@/lib/labels";
 import { duration, fdateS, results } from "@/lib/fmt";
 
 type P = { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | undefined>> };
+/** ترتيب الفصول من الأحدث، سواء انكتبت السنة هجري أو ميلادي */
+const termRank = (t: string) => { const y = +(/\d{4}/.exec(t)?.[0] ?? 0); return (y && y < 1600 ? y + 578 : y) * 10 + (t.includes("الثالث") ? 3 : t.includes("الثاني") ? 2 : t.includes("الأول") ? 1 : 0); };
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const c = await courseBySlug((await params).slug);
   return c ? { title: `بنك اختبارات ${c.name}`, description: `اختبارات ${c.name} السابقة مع نماذج الإجابة وفيديوهات الحل، بفلاتر حسب النوع والفصل والدكتور.`, alternates: { canonical: `/exams/${c.slug}` } } : {};
@@ -23,13 +25,14 @@ export default async function Exams({ params, searchParams }: P) {
   const [f, t, cards, tabs] = await Promise.all([searchParams, publicTree(c), examCards(c.id), coursesFor(v.user)]);
   const all = t.items.filter((i) => i.type === "exam").map((i) => ({ i, e: cards.find((x) => x.itemId === i.id)! })).filter((x) => x.e);
   const uniq = (l: string[]) => [...new Set(l.filter(Boolean))].map((x) => [x, x] as [string, string]);
-  const list = all.filter(({ e }) => (!f.kind || e.kind === f.kind) && (!f.term || e.term === f.term) && (!f.doctor || e.doctor === f.doctor) && (!f.ch || e.chapters.includes(+f.ch)));
+  const list = all.filter(({ e }) => (!f.kind || e.kind === f.kind) && (!f.term || e.term === f.term) && (!f.doctor || e.doctor === f.doctor) && (!f.ch || e.chapters.includes(+f.ch)))
+    .sort((a, b) => +a.i.soon - +b.i.soon || +!canOpen(a.i, v) - +!canOpen(b.i, v)); // المتوفر أول، ثم المقفل، ثم اللي ما نزل
   const chs = t.sections.filter((s) => s.kind === "chapter").map((s) => [String(s.number), `Chapter ${s.number}`] as [string, string]);
   return (
     <><PageTop art="check" title="بنك الاختبارات" sub="كل اختبار سابق في بطاقة واحدة: ورقة الأسئلة، ونموذج الإجابة، وفيديوهات الحل." />
     <section className="band"><div className="wrap stackg">
       <CourseTabs list={tabs} cur={c.slug} base="/exams" />
-      {all.length > 0 && <Filters defs={[{ key: "kind", label: "النوع", value: f.kind ?? "", options: uniq(EXAM_KINDS.filter((k) => all.some((x) => x.e.kind === k))) }, { key: "term", label: "الفصل الدراسي", value: f.term ?? "", options: uniq(all.map((x) => x.e.term)) }, { key: "doctor", label: "الدكتور أو الشعبة", value: f.doctor ?? "", options: uniq(all.map((x) => x.e.doctor)) }, { key: "ch", label: "Chapter", value: f.ch ?? "", options: chs }]} />}
+      {all.length > 0 && <Filters defs={[{ key: "kind", label: "النوع", value: f.kind ?? "", options: uniq(EXAM_KINDS.filter((k) => all.some((x) => x.e.kind === k))) }, { key: "term", label: "الفصل الدراسي", value: f.term ?? "", options: uniq(all.map((x) => x.e.term)).sort((a, b) => termRank(b[0]) - termRank(a[0])) }, { key: "doctor", label: "الدكتور أو الشعبة", value: f.doctor ?? "", options: uniq(all.map((x) => x.e.doctor)) }, { key: "ch", label: "Chapter", value: f.ch ?? "", options: chs }]} />}
       {all.length > 0 && <p className="mut" style={{ margin: 0 }} aria-live="polite">{results(list.length)}</p>}
       <div className="grid g2">{list.map(({ i, e }) => { const open = canOpen(i, v); return (
         <article className="card" key={i.id} style={{ display: "grid", gap: 10, alignContent: "start" }}><div className="row"><TypeIcon t="exam" /><div style={{ flex: 1 }}><b><Bd>{e.kind}</Bd></b><div className="xs mut">{e.term || <Bd>{i.title}</Bd>}</div></div><BadgeChip b={i.badge} />{e.minutes && <span className="chip pri">تجريبي</span>}{i.isFree && !i.soon && <span className="chip ok">مجاني</span>}{i.soon ? <span className="chip warn">قريبًا{i.publishOn && ` · ${fdateS(i.publishOn)}`}</span> : !open && <span className="chip"><Ic n="lock" /> مقفل</span>}</div>

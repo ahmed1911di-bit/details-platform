@@ -18,7 +18,7 @@ export const PixArt = ({ art }: { art: Art }) => {
   return <svg className="art pxa" viewBox={`0 0 ${w * 12 - 2} ${g.length * 12 - 2}`} aria-hidden="true">{g.flatMap((r, y) => [...r].map((c, x) => c !== "." && <rect key={`${x}-${y}`} x={x * 12} y={y * 12} width="10" height="10" rx="2.5" className={c === "*" ? "hot" : ""} style={{ "--i": Math.round((x + y) * 0.8) } as React.CSSProperties} />))}</svg>;
 };
 /** مربعات ملونة تتحرك بهدوء في خلفية أول الصفحة */
-export const Pixels = () => <span className="pxs" aria-hidden="true">{Array.from({ length: 4 }, (_, i) => <i key={i} />)}</span>;
+export const Pixels = () => <span className="pxs" aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <i key={i} />)}</span>;
 
 /** بداية كل صفحة. */
 export const PageTop = ({ art, title, sub, children, right }: { art: Art; title: ReactNode; sub?: ReactNode; children?: ReactNode; right?: ReactNode }) => (

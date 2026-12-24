@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { CodeBlock, CodeView } from "@/components/code";
 import { SectionBody } from "@/components/course";
-import { HereButton, IndexToggle, LessonNav, LessonActions, NotesBox, SurveyForm } from "@/components/lesson";
+import { HereButton, IndexToggle, LessonBar, LessonNear, Stage, LessonActions, NotesBox, SurveyForm } from "@/components/lesson";
 import { AskBox, LessonFaq } from "@/components/ask";
 import { QuizPanel } from "@/components/quiz-panel";
 import { HtmlView } from "@/components/html";
@@ -63,7 +63,7 @@ export default async function Lesson({ params, searchParams }: P) {
   const done = !!prog[0]?.completedAt, from = Number(sp.t);
   const start = Number.isInteger(from) && from >= 0 && sp.t ? from : prog[0]?.positionSec ?? 0;
   const vid = x.vids.find((k) => k.id === sp.v) ?? x.vids[0];
-  const media = i.type === "video" ? (x.asset ? <Player key={i.id + start} source={{ itemId: id }} title={shortTitle(i.title)} stamps={x.stamps} start={start} track={student ? id : undefined} duration={x.asset.durationSec} /> : <div className="card empty">ما انرفع الفيديو للحين.</div>)
+  const media = i.type === "video" ? (x.asset ? <Player key={i.id + start} source={{ itemId: id }} title={shortTitle(i.title)} stamps={x.stamps} start={start} exact={!!sp.t} track={student ? id : undefined} duration={x.asset.durationSec} /> : <div className="card empty">ما انرفع الفيديو للحين.</div>)
     : i.type === "exam" && vid ? <Player key={vid.id} source={{ itemId: id, mediaId: vid.mediaId }} title={`${i.title} — ${vid.title}`} duration={vid.durationSec} />
       : i.type === "pdf" ? (i.mediaId ? <PdfView itemId={id} mediaId={i.mediaId} title={i.title} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
         : i.type === "html" ? (i.mediaId ? <HtmlView key={i.mediaId} itemId={id} mediaId={i.mediaId} title={i.title} download={i.allowDownload} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
@@ -78,7 +78,7 @@ export default async function Lesson({ params, searchParams }: P) {
         <details key={s.id} className={`isec ${cur ? "cur" : ""}`} open={cur}><summary className="isech"><span style={{ flex: 1 }}><b><Bd>{s.title}</Bd></b></span>{v.student && s.kind === "chapter" && <span className="xs mut">{y}%</span>}{v.student && y === 100 && <Ic n="check" c="donec" />}<span className="chev"><Ic n="chev" /></span></summary><div className="isecb"><SectionBody s={s} v={v} cur={id} /></div></details>); })}</>
   );
   const mine = sec.items.filter((k) => !k.soon || drafts);
-  const nav = <LessonNav key={`n${id}`} prev={prev && `/lesson/${prev.id}`} next={next && `/lesson/${next.id}`} title={<Bd>{sec.title.split("|")[0].trim()}</Bd>} at={Math.max(1, mine.findIndex((k) => k.id === id) + 1)} of={Math.max(1, mine.length)}>{index}</LessonNav>;
+  const near = (k?: (typeof flat)[number]) => k && { href: `/lesson/${k.id}`, title: shortTitle(k.title) }, pn = { prev: near(prev), next: near(next) };
   const head = (
     <div><div className="row"><span className="chip">{x.exam?.minutes ? "اختبار تجريبي" : flat[at]?.drill ? DRILL : TYPE_LABEL[i.type]}</span><BadgeChip b={i.badge} />{!!x.asset?.durationSec && <span className="chip"><Ic n="clock" /> {duration(x.asset.durationSec)}</span>}{i.isFree && !v.own && <span className="chip ok">مجاني</span>}{i.status === "draft" && <span className="chip warn">مسودة</span>}</div>
       <h1 style={{ fontSize: "clamp(22px,3.4vw,30px)", margin: "10px 0 0" }}><Bd>{shortTitle(i.title)}</Bd></h1>{i.note && <div className="alert info sm" style={{ marginTop: 10 }}><Ic n="note" /><span style={{ whiteSpace: "pre-wrap" }}><Bd>{i.note}</Bd></span></div>}</div>
@@ -88,11 +88,12 @@ export default async function Lesson({ params, searchParams }: P) {
   return (
     <section className="band" style={{ paddingTop: 20 }}><div className="wrap">
       <div className="ltop"><nav className="crumbs" aria-label="مسار التنقل"><Link href={`/courses/${c.slug}`}><Bd>{c.name}</Bd></Link><span>›</span><span><Bd>{sec.title}</Bd></span>{folder && <><span>›</span><span>{folder.name}</span></>}</nav><IndexToggle off={hideIdx} /></div>
-      <div className="lsn" data-idx={hideIdx ? "off" : "on"}><div className="stackg">
-        {isVid ? <>{media}{head}{nav}</> : <>{head}{nav}{!mock && media}</>}
+      <div className="lsn" data-idx={hideIdx ? "off" : "on"}><Stage id={id}>
+        {isVid ? <>{media}{head}</> : <>{head}{!mock && media}</>}
         <div className="lact">
           {student ? <LessonActions key={id} itemId={id} done={done || !!sent[0]} fav={!!fav[0]} canDone={i.type !== "quiz" && i.type !== "survey"} course={c.name} /> : !user && <Link className="btn pri" href={`/login?next=/lesson/${id}`}>سجّل دخولك لتتابع تقدّمك</Link>}
         </div>
+        <LessonNear {...pn} />
         {i.type === "exam" && x.exam?.questionsMediaId && <FileButton itemId={id} mediaId={x.exam.questionsMediaId} label="ورقة الأسئلة" sub="PDF" open />}
         {i.type === "exam" && x.exam && !x.vids.length && !x.exam.questionsMediaId && !x.exam.answersMediaId && <div className="card empty">ما انرفعت ملفات الاختبار للحين.</div>}
         {i.type === "exam" && x.exam && (mock ? <MockExam id={id} minutes={mock}>{solution}</MockExam> : solution)}
@@ -105,7 +106,8 @@ export default async function Lesson({ params, searchParams }: P) {
         {videoOfCode[0] && <Link className="file" href={`/lesson/${videoOfCode[0].id}`} style={{ color: "var(--ink)" }}><span className="tic t-video"><Ic n="video" /></span><span style={{ flex: 1 }}>شاهد فيديو الحل<span className="xs mut" style={{ display: "block" }}><Bd>{videoOfCode[0].title}</Bd></span></span><Ic n="next" /></Link>}
         {i.type === "pdf" && i.mediaId && <FileButton itemId={id} mediaId={i.mediaId} label={x.asset?.name ?? i.title} sub={x.asset ? bytes(x.asset.size) : "PDF"} open shown />}
         {x.files.length > 0 && <div><h3>الملفات المرفقة</h3><div className="grid" style={{ gap: 8 }}>{x.files.map((f) => <FileButton key={f.id} itemId={id} mediaId={f.mediaId} label={f.label} sub={bytes(f.size)} open />)}</div></div>}
-      </div><aside className="idx card" aria-label="فهرس المادة">{index}</aside></div>
-    </div></section>
+      </Stage><aside className="idx card" aria-label="فهرس المادة">{index}</aside></div>
+    </div>
+      <LessonBar {...pn} where={<><Bd>{sec.title.split("|")[0].trim()}</Bd>، {Math.max(1, mine.findIndex((k) => k.id === id) + 1)} من {Math.max(1, mine.length)}</>}>{index}</LessonBar></section>
   );
 }

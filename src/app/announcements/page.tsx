@@ -1,3 +1,4 @@
+import { TabLinks } from "@/components/tabs";
 import { PageTop } from "@/components/pagetop";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -15,7 +16,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const cur = courses.find((c) => c.slug === course), list = all.filter((a) => (!a.courseId || courses.some((c) => c.id === a.courseId)) && (!cur || a.courseId === cur.id));
   return (
     <><PageTop art="bell" title="الإعلانات" sub="كل جديد عن المواد والاختبارات." /><section className="band"><div className="wrap stackg" style={{ maxWidth: 860 }}>
-      {courses.length > 1 && <div className="tabs"><Link className={!cur ? "on" : ""} href="/announcements">الكل</Link>{courses.map((c) => <Link key={c.id} className={cur?.id === c.id ? "on" : ""} href={`/announcements?course=${c.slug}`}><Bd>{c.name}</Bd></Link>)}</div>}
+      {courses.length > 1 && <TabLinks list={[{ href: "/announcements", label: "الكل", on: !cur }, ...courses.map((c) => ({ href: `/announcements?course=${c.slug}`, label: c.name, on: cur?.id === c.id }))]} />}
       {list.map((a) => { const c = courses.find((x) => x.id === a.courseId); return (
         <article className="card" key={a.id} style={a.pinned ? { borderColor: "color-mix(in srgb,var(--pri) 45%,var(--line))" } : undefined}><div className="row" style={{ marginBottom: 6 }}>{a.pinned && <span className="chip pri"><Ic n="pin" /> مثبّت</span>}<span className="chip">{c ? <Bd>{c.name}</Bd> : "عام"}</span><span className="sp" /><time className="xs mut" dateTime={a.createdAt.toISOString()}>{fdate(a.createdAt)}</time></div>
           <h2 style={{ fontSize: 18 }}><Bd>{a.title}</Bd></h2>{a.membersOnly && c && !mine.has(c.id) ? <p className="mut sm" style={{ margin: 0 }}><Ic n="lock" /> تفاصيل هذا الإعلان للمشتركين في المادة.</p> : <p className="mut" style={{ margin: 0, whiteSpace: "pre-wrap" }}><Bd>{a.body}</Bd></p>}</article>); })}

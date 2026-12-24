@@ -1,3 +1,4 @@
+import { TabLinks } from "@/components/tabs";
 import Link from "next/link";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { Denied, guard, Title } from "@/components/admin/guard";
@@ -17,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
     .from(quizzes).innerJoin(items, eq(items.id, quizzes.itemId)).innerJoin(sections, eq(sections.id, items.sectionId)).where(and(eq(items.courseId, c.id))).orderBy(asc(sections.position), asc(items.position))]);
   return (
     <><Title t="الاختبارات القصيرة" sub="أضف الاختبار من هنا وحدد وين يطلع، ثم اكتب أسئلته وانشره." />
-      <div className="tabs">{cs.map((x) => <Link key={x.id} className={x.id === c.id ? "on" : ""} href={`/admin/quizzes?course=${x.slug}`}><Bd>{x.name}</Bd></Link>)}</div>
+      <TabLinks list={cs.map((x) => ({ href: `/admin/quizzes?course=${x.slug}`, label: x.name, on: x.id === c.id }))} />
       <details className="card acc" open={!l.length}><summary><Ic n="plus" /><b>إضافة اختبار في <Bd>{c.name}</Bd></b><span className="chev"><Ic n="chev" /></span></summary><QuizNew key={c.id} places={places} /></details>
       {[...Map.groupBy(l, (q) => q.secId).values()].map((g) => <div className="card" key={g[0].secId}><h2 style={{ fontSize: 18 }}><Bd>{g[0].section}</Bd></h2>{g.map((q) => <div className="uline" key={q.id}><div style={{ flex: "1 1 220px" }}><b><Bd>{q.title}</Bd></b><div className="xs mut">{q.live ? <>تدريب تفاعلي{q.fin > 0 && ` · خلّصه ${count(q.fin, "طالب واحد", "طالبان", "طلاب", "طالبًا")}`}</> : <>{q.min} دقيقة</>}{!q.live && q.tries > 0 && ` · ${q.tries} محاولة، متوسط الدرجات ${q.avg ?? 0}%`}</div></div>{q.n ? <span className="sm">{questionsN(q.n)}</span> : <span className="chip bad">بدون أسئلة</span>}<span className={`chip ${q.status === "published" ? "ok" : ""}`}>{STATUS_LABEL[q.status]}</span><Link className="btn" href={`/admin/quizzes/${q.id}`}>فتح</Link></div>)}</div>)}
       {!l.length && <Empty>ما فيه اختبارات في هذه المادة للحين.</Empty>}</>

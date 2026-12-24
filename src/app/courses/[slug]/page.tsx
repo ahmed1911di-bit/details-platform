@@ -49,7 +49,7 @@ export default async function CoursePage({ params, searchParams }: P) {
           {waiting ? null : v.own ? <div className="row" style={{ marginTop: 14 }}>{v.student ? <span className="sm">صلاحية الاشتراك حتى <b>{fdate(v.expiry!)}</b></span> : <span className="chip pri">عرض الإدارة: كل المحتوى مفتوح</span>}{c.groupUrl && <a className="btn soft" href={c.groupUrl} target="_blank" rel="noopener"><Ic n="users" /> قروب المادة</a>}</div>
             : !v.staff && <div className="row" style={{ marginTop: 14 }}><span className="price"><Price c={c} until /></span><span className="sm mut">صلاحية حتى نهاية الفصل الدراسي</span><Link className="btn pri hide-m" href={`/checkout/${c.slug}`}>اشترك الآن</Link></div>}
           {!v.own && !v.staff && (waiting ? <GroupWait g={waiting} /> : <GroupOffer c={c} />)}
-        </div>{hasIntro ? <div className="pt-v"><Player source={{ introId: intro[0].id }} title={`تعريف بمادة ${c.name}`} duration={intro[0].durationSec} /></div> : <CourseArt k={coverOf(c)} />}
+        </div>{hasIntro ? <div className="pt-v"><Player source={{ introId: intro[0].id }} title={`تعريف بمادة ${c.name}`} duration={intro[0].durationSec} /></div> : <span className={`ctile cv${coverOf(c)}`}><CourseArt k={coverOf(c)} /></span>}
       </div></section>
       <section className="wrap stackg" style={{ paddingTop: 28 }}>
         {exam && <Countdown e={exam} course={c.name} href="#plan" />}

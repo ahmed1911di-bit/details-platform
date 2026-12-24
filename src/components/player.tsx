@@ -12,9 +12,12 @@ const BUCKET = 10;
 export const playerNow = () => (window as unknown as { __pt?: number }).__pt ?? 0;
 export const seekTo = (sec: number) => window.dispatchEvent(new CustomEvent("player-seek", { detail: sec }));
 
-export function Player({ source, title, stamps = [], start = 0, track, duration = 0 }: {
-  source: { itemId: string; mediaId?: string } | { introId: string }; title: string; stamps?: Stamp[]; start?: number; track?: string; duration?: number;
+/** آخر مكان وقف عنده كل درس في هذه الجلسة: أدق من صفحة محمّلة من قبل */
+const LAST = new Map<string, number>();
+export function Player({ source, title, stamps = [], start: given = 0, exact, track, duration = 0 }: {
+  source: { itemId: string; mediaId?: string } | { introId: string }; title: string; stamps?: Stamp[]; start?: number; track?: string; duration?: number; /** جاي من رابط فيه دقيقة محددة */ exact?: boolean;
 }) {
+  const [start] = useState(() => (!exact && track ? LAST.get(track) : undefined) ?? given);
   const box = useRef<HTMLDivElement>(null), vid = useRef<HTMLVideoElement>(null), hls = useRef<Hls | null>(null);
   const [on, setOn] = useState(false), [t, setT] = useState(start), [len, setLen] = useState(duration), [buf, setBuf] = useState(0);
   const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle"), [err, setErr] = useState(""), [idle, setIdle] = useState(false);
@@ -23,6 +26,7 @@ export function Player({ source, title, stamps = [], start = 0, track, duration 
   const pos = useRef(start), watched = useRef(0), replayed = useRef(new Set<number>()), hideT = useRef(0), retries = useRef(0), loading = useRef(false);
 
   const flush = useCallback((last = false) => {
+    if (track && watched.current) LAST.set(track, Math.floor(pos.current));
     if (!track || (!watched.current && !replayed.current.size && !last)) return;
     const body = { itemId: track, pos: Math.floor(pos.current), watched: Math.min(120, Math.round(watched.current)), replayed: [...replayed.current].slice(0, 60) };
     watched.current = 0; replayed.current.clear();

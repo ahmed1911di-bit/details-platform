@@ -1,3 +1,4 @@
+import { TabLinks } from "./tabs";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BADGES, type Badge, splitTitle } from "@/lib/labels";
@@ -29,7 +30,7 @@ export const NeedLogin = ({ next }: { next: string }) => (
   <Lock icon="user" title="سجّل دخولك أولًا"><p className="mut">هذه الصفحة للطلاب المسجلين.</p><Link className="btn pri big" href={`/login?next=${encodeURIComponent(next)}`}>تسجيل / دخول</Link></Lock>
 );
 export const CourseTabs = ({ list, cur, base }: { list: { slug: string; name: string }[]; cur: string; base: string }) => list.some((c) => c.slug !== cur) && (
-  <div className="tabs">{list.map((c) => <Link key={c.slug} href={`${base}/${c.slug}`} className={c.slug === cur ? "on" : ""} aria-current={c.slug === cur ? "page" : undefined}><Bd>{c.name}</Bd></Link>)}</div>
+  <TabLinks list={list.map((c) => ({ href: `${base}/${c.slug}`, label: c.name, on: c.slug === cur }))} />
 );
 
 /** نص طويل: السطر اللي يبدأ بـ ## عنوان، والباقي فقرات بأسطرها */

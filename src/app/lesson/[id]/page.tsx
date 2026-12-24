@@ -13,6 +13,7 @@ import { QuizPanel } from "@/components/quiz-panel";
 import { HtmlView } from "@/components/html";
 import { FileButton, PdfView } from "@/components/pdf";
 import { Player, Stamps } from "@/components/player";
+import { Prose } from "@/components/prose";
 import { MockExam } from "@/components/mock";
 import { BadgeChip, Bar, Bd, Ic, Lock, TYPE_LABEL } from "@/components/ui";
 import { db, favorites, items, lessonQuestions, notes, progress, surveyQuestions, surveyResponses } from "@/db";
@@ -47,7 +48,7 @@ export default async function Lesson({ params, searchParams }: P) {
   const v = await viewer(c.id), drafts = can(user, "content"), student = user?.role === "student";
   const [t, x] = await Promise.all([drafts ? loadTree(c, { drafts: true }) : publicTree(c), lessonExtras(i)]);
   const sec = t.sections.find((s) => s.id === i.sectionId)!, folder = sec.folders.find((f) => f.id === i.folderId);
-  const flat = t.items.filter((k) => !k.soon || drafts), at = flat.findIndex((k) => k.id === i.id), prev = flat[at - 1], next = flat[at + 1];
+  const flat = t.items.filter((k) => !k.soon || drafts), at = flat.findIndex((k) => k.id === i.id), prev = flat[at - 1], next = at < 0 ? undefined : flat[at + 1];
   const [prog, fav, myNotes, survey, sent, videoOfCode, jar, faqs, { site }] = await Promise.all([
     student ? db.select().from(progress).where(and(eq(progress.userId, user!.id), eq(progress.itemId, id))) : [],
     student ? db.select().from(favorites).where(and(eq(favorites.userId, user!.id), eq(favorites.itemId, id))) : [],
@@ -69,7 +70,7 @@ export default async function Lesson({ params, searchParams }: P) {
       : i.type === "pdf" ? (i.mediaId ? <PdfView itemId={id} mediaId={i.mediaId} title={i.title} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
         : i.type === "html" ? (i.mediaId ? <HtmlView key={i.mediaId} itemId={id} mediaId={i.mediaId} title={i.title} download={i.allowDownload} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
         : i.type === "code" ? <CodeView files={x.code} by={by} download={i.allowDownload} />
-          : i.type === "text" ? <div className="card"><div className="prose"><Bd>{i.body}</Bd></div>{i.code && <CodeBlock code={i.code} />}</div>
+          : i.type === "text" ? <div className="card"><Prose>{i.body}</Prose>{i.code && <CodeBlock code={i.code} />}</div>
             : i.type === "quiz" ? <QuizPanel id={id} user={user} r={sp.r} />
               : i.type === "survey" ? (sent[0] ? <div className="card" style={{ textAlign: "center", padding: 30 }}><Ic n="check" c="donec" /><h2>شكرًا لك!</h2><p className="mut">وصلتنا إجاباتك، وبتساعدنا نحسّن المادة.</p></div> : student && v.own ? <SurveyForm itemId={id} qs={survey} /> : <div className="card"><p className="mut">يظهر للمشتركين في المادة.</p><ol>{survey.map((q) => <li key={q.id}><Bd>{q.prompt}</Bd></li>)}</ol></div>) : null;
   const p = percent(t.items, v.done);
@@ -100,7 +101,7 @@ export default async function Lesson({ params, searchParams }: P) {
         {i.type === "exam" && x.exam && (mock ? <MockExam id={id} minutes={mock}>{solution}</MockExam> : solution)}
         {x.stamps.length > 0 && <div><h3>الفواصل الزمنية</h3><Stamps list={x.stamps} files={x.code.map((f) => f.exercise)} /></div>}
         {i.type === "video" && x.code.length > 0 && <div><h3><Ic n="code" /> ملفات الحل</h3><CodeView files={x.code} by={by} download={(await getItem(i.solutionItemId!))?.allowDownload ?? false} /></div>}
-        {i.type === "video" && (i.body || i.code) && <div className="card">{i.body && <div className="prose"><Bd>{i.body}</Bd></div>}{i.code && <CodeBlock code={i.code} />}</div>}
+        {i.type === "video" && (i.body || i.code) && <div className="card">{i.body && <Prose>{i.body}</Prose>}{i.code && <CodeBlock code={i.code} />}</div>}
         <LessonFaq list={faqs} />
         {student && i.type !== "survey" && <AskBox key={`a${id}`} itemId={id} course={c.name} section={sec.title} lesson={i.title} video={i.type === "video"} whatsapp={site.askWhatsapp || site.whatsapp} />}
         {student && i.type === "video" && <NotesBox key={id} itemId={id} initial={myNotes} />}

@@ -8,7 +8,7 @@ import { bad } from "./api";
 import { audit } from "./audit";
 import { hmac, safeEqual } from "./crypto";
 import { env, need, siteUrl } from "./env";
-import { fdate, sar } from "./fmt";
+import { fdate, sarText } from "./fmt";
 import { activate, enroll, groupPaid } from "./groups";
 import { notify, sendEmail } from "./messaging";
 
@@ -82,12 +82,12 @@ export async function settle(orderId: string, paymentRef: string | null, method:
   const { o, c, u, term, wait, others } = done;
   if (wait) {
     await notify([o.userId], "reply", `وصلنا دفعك في مجموعة ${c.name}. دفع ${wait.paid} من ${wait.min}، وتنفتح لكم المادة أول ما تكتمل`, `/group/${wait.code}`).catch(console.error);
-    if (u.email) await sendEmail(u.email, `وصلنا دفعك — مجموعة ${c.name}`, `وصلنا دفعك ${sar(o.total)}.\nتنفتح لكم المادة أول ما تكتمل المجموعة. دفع ${wait.paid} من ${wait.min}.`, { label: "افتح المجموعة", path: `/group/${wait.code}` }).catch(console.error);
+    if (u.email) await sendEmail(u.email, `وصلنا دفعك — مجموعة ${c.name}`, `وصلنا دفعك ${sarText(o.total)}.\nتنفتح لكم المادة أول ما تكتمل المجموعة. دفع ${wait.paid} من ${wait.min}.`, { label: "افتح المجموعة", path: `/group/${wait.code}` }).catch(console.error);
     return;
   }
   if (others.length) await notify(others, "reply", `اكتملت مجموعتكم وانفتحت لكم ${c.name} حتى ${fdate(term.endsOn)}`, `/courses/${c.slug}`).catch(console.error);
   await notify([o.userId], "reply", `تم تفعيل اشتراكك في ${c.name} حتى ${fdate(term.endsOn)}`, `/courses/${c.slug}`).catch(console.error);
-  if (u.email) await sendEmail(u.email, `فاتورتك من ديتيلز — ${c.name}`, `وصلنا دفعك ${sar(o.total)} وانفتحت لك ${c.name} حتى ${fdate(term.endsOn)}.\nرقم الفاتورة: ${o.number}`, { label: "عرض الفاتورة", path: `/invoice/${o.id}` }).catch(console.error);
+  if (u.email) await sendEmail(u.email, `فاتورتك من ديتيلز — ${c.name}`, `وصلنا دفعك ${sarText(o.total)} وانفتحت لك ${c.name} حتى ${fdate(term.endsOn)}.\nرقم الفاتورة: ${o.number}`, { label: "عرض الفاتورة", path: `/invoice/${o.id}` }).catch(console.error);
 }
 
 export async function recordEvent(provider: string, eventId: string, type: string, orderId: string | null) {
@@ -118,7 +118,7 @@ export async function applyRefund(o: Order, by: { id: string; name: string | nul
     const [x] = await tx.update(orders).set({ status: "refunded" }).where(and(eq(orders.id, o.id), eq(orders.status, "paid"))).returning();
     if (!x) return;
     await tx.update(enrollments).set({ revokedAt: new Date() }).where(eq(enrollments.orderId, o.id));
-    await audit(by, "سجّل استردادًا", `طلب ${o.number} — ${sar(o.total)}`, tx);
+    await audit(by, "سجّل استردادًا", `طلب ${o.number} — ${sarText(o.total)}`, tx);
   });
 }
 

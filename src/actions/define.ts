@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import { ApiError, forbidden } from "@/lib/api";
-import { allowed, currentUser, isStaff, type User } from "@/lib/auth";
+import { allowed, currentUser, isStaff, realUser, type User } from "@/lib/auth";
 import type { Perm } from "@/lib/perms";
 
 type Need = "any" | "user" | "student" | { perm: Perm };
@@ -9,7 +9,7 @@ type UserFor<N> = N extends "any" ? User | null : User;
 /** كل عملية تعلن من يحق له يستدعيها، والفحص هنا في الخادم قبل ما تشتغل */
 export function action<I extends z.ZodType, N extends Need, O>(need: N, input: I, run: (input: z.infer<I>, user: UserFor<N>) => Promise<O>) {
   return async (raw: unknown): Promise<O> => {
-    const user = await currentUser();
+    const user = typeof need === "object" ? await realUser() : await currentUser();
     if (need !== "any") {
       if (!user) throw new ApiError(401, "سجّل دخولك أولًا");
       if (need === "student" && user.role !== "student") throw forbidden("هذا الإجراء للطلاب");

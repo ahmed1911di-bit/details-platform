@@ -3,6 +3,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { Denied, guard, Title } from "@/components/admin/guard";
 import { ItemEditor } from "@/components/admin/item";
+import { PreviewBtn } from "@/components/preview";
 import { Bd } from "@/components/ui";
 import { db, items } from "@/db";
 import { courseById, getItem, lessonExtras } from "@/lib/content";
@@ -15,7 +16,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!i) notFound();
   const [c, x, lib, codes] = await Promise.all([courseById(i.courseId), lessonExtras(i), library(), db.select({ id: items.id, title: items.title }).from(items).where(and(eq(items.courseId, i.courseId), eq(items.type, "code"))).orderBy(asc(items.position))]);
   return (
-    <><nav className="crumbs"><Link href={`/admin/content?course=${c!.slug}`}>المحتوى: <Bd>{c!.name}</Bd></Link></nav><Title t="تعديل عنصر"><Link className="btn" href={`/lesson/${i.id}`}>معاينة في الموقع</Link>{i.type === "quiz" && <Link className="btn pri" href={`/admin/quizzes/${i.id}`}>أسئلة الاختبار</Link>}</Title>
+    <><nav className="crumbs"><Link href={`/admin/content?course=${c!.slug}`}>المحتوى: <Bd>{c!.name}</Bd></Link></nav><Title t="تعديل عنصر"><PreviewBtn to={`/lesson/${i.id}`}>معاينة كطالب</PreviewBtn>{i.type === "quiz" && <Link className="btn pri" href={`/admin/quizzes/${i.id}`}>أسئلة الاختبار</Link>}</Title>
       <ItemEditor key={i.id} assets={lib.map(({ createdAt: _a, error: _e, ...a }) => a)} codes={codes} back={`/admin/content?course=${c!.slug}`}
         item={{ id: i.id, type: i.type, title: i.title, status: i.status, publishOn: i.publishOn, isFree: i.isFree, tags: i.tags, mediaId: i.mediaId, body: i.body, code: i.code, allowDownload: i.allowDownload, solutionItemId: i.solutionItemId, badge: i.badge, note: i.note }}
         stamps={x.stamps.map((s) => `${clock(s.sec)} ${s.label}`).join("\n")} files={x.files.map((f) => ({ mediaId: f.mediaId, label: f.label }))} java={i.type === "code" ? x.code.map((j) => ({ id: j.id, name: j.name, exercise: j.exercise, code: j.code })) : []}

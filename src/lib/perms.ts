@@ -1,7 +1,7 @@
 /** صفحات لوحة التحكم. adminOnly = للمدير فقط وما تنعطى للمساعد */
 export const ADMIN_PAGES = [
   { key: "home", label: "الرئيسية", icon: "home" },
-  { key: "content", label: "المحتوى", icon: "layers" },
+  { key: "content", label: "المواد والمحتوى", icon: "layers" },
   { key: "media", label: "مكتبة الوسائط", icon: "media" },
   { key: "bulk", label: "رفع جماعي", icon: "upload" },
   { key: "quizzes", label: "الاختبارات القصيرة", icon: "quiz" },
@@ -14,8 +14,10 @@ export const ADMIN_PAGES = [
   { key: "students", label: "الطلاب", icon: "users" },
   { key: "terms", label: "الفصول الدراسية", icon: "cal" },
   { key: "groups", label: "المجموعات", icon: "users", adminOnly: true },
-  { key: "coupons", label: "الكوبونات", icon: "tag", adminOnly: true },
-  { key: "sales", label: "المبيعات والتقارير", icon: "chart", adminOnly: true },
+  { key: "coupons", label: "الكوبونات", icon: "star", adminOnly: true },
+  { key: "sales", label: "المبيعات والفواتير", icon: "tag", adminOnly: true },
+  { key: "reports", label: "التقارير", icon: "chart", adminOnly: true },
+  { key: "marketers", label: "المسوّقون", icon: "mega", adminOnly: true },
   { key: "refunds", label: "الاستردادات", icon: "undo", adminOnly: true },
   { key: "assistants", label: "المساعدون", icon: "shield", adminOnly: true },
   { key: "log", label: "سجل العمليات", icon: "clock" },
@@ -32,3 +34,13 @@ export function can(u: { role: string; perms: string[] } | null, perm: Perm) {
   if (perm === "home") return true;
   return ASSIGNABLE.some((p) => p.key === perm) && u.perms.includes(perm);
 }
+
+/** ترتيب صفحات لوحة التحكم في القائمة */
+export const ADMIN_GROUPS: [string, string[]][] = [
+  ["", ["home"]],
+  ["المحتوى", ["content", "quizzes", "plans", "media", "bulk", "announcements"]],
+  ["الطلاب", ["students", "questions", "answers", "groups", "surveys"]],
+  ["المبيعات", ["sales", "coupons", "marketers", "refunds"]],
+  ["المتابعة", ["reports", "replays", "log"]],
+  ["الإدارة", ["assistants", "terms", "settings"]],
+];

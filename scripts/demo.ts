@@ -3,14 +3,14 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { and, eq } from "drizzle-orm";
+import { isNotNull, and, eq } from "drizzle-orm";
 import { announcements, closeDb, coupons, courses, db, examDates, examVideos, folders, itemFiles, items, javaFiles, mediaAssets, pastExams, questions, quizzes, sections, studyPlans, terms, timestamps } from "../src/db";
 import { env, isProd } from "../src/lib/env";
 import { addDays, today } from "../src/lib/fmt";
 import { transcode } from "../src/lib/media";
 if (isProd()) throw new Error("البيانات التجريبية ممنوعة في الإنتاج");
 const data = JSON.parse(readFileSync(new URL("./demo-data.json", import.meta.url), "utf8"));
-if ((await db.select().from(mediaAssets).limit(1)).length) { console.log("فيه محتوى من قبل، ما أضفنا شيء."); await closeDb(); process.exit(0); }
+if ((await db.select({ id: items.id }).from(items).where(isNotNull(items.mediaId)).limit(1)).length) { console.log("فيه محتوى من قبل، ما أضفنا شيء."); await closeDb(); process.exit(0); }
 
 const root = path.resolve(env.storageDir());
 mkdirSync(path.join(root, "incoming"), { recursive: true }); mkdirSync(path.join(root, "pdf"), { recursive: true });

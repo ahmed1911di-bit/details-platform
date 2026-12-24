@@ -132,3 +132,15 @@ export async function applyHeads() {
     await tx.insert(settings).values({ key: K, value: 1 });
   });
 }
+
+/** أسعار اعتمدها المدير، وكلمة «مجموعة» بدل «زملاء» (مرة وحدة) */
+export async function applyPrices() {
+  const K = "pricesDec26";
+  if ((await db.select().from(settings).where(eq(settings.key, K)))[0]) return;
+  await db.transaction(async (tx) => {
+    for (const [slug, price, groupPrice] of [["java-1", 19900, 14900], ["java-2", 19900, 14900], ["java-3", 24900, 19900]] as const) await tx.update(courses).set({ price, groupPrice, groupMin: 5 }).where(eq(courses.slug, slug));
+    const [f] = await tx.select().from(settings).where(eq(settings.key, "faq"));
+    if (f) await tx.update(settings).set({ value: (f.value as Faq).map((x) => (/أشخاص أو أكثر/.test(x.a) ? { ...x, a: "نعم. إذا كنتم مجموعة من 5 أشخاص يصير سعر Java 1 و Java 2 للشخص 149 ريال بدل 199، و Java 3 بـ 199 بدل 249. واحد ينشئ رابط المجموعة من صفحة المادة ويرسله للباقين، وكل واحد يدفع لنفسه. تنفتح المادة للكل أول ما يكتمل العدد." } : x)) }).where(eq(settings.key, "faq"));
+    await tx.insert(settings).values({ key: K, value: 1 });
+  });
+}

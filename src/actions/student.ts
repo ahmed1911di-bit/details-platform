@@ -1,20 +1,21 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
-  attempts, courses, db, devices, enrollments, favorites, htmlStates, itemFiles, mediaAssets, mistakes, notes, notifications, orders, lessonQuestions, passwords, pastExams, pendingReviews, progress, pushSubscriptions, questions, quizzes, replayEvents, sessions, surveyQuestions, surveyResponses, users, watchDays,
+  attempts, courses, db, devices, enrollments, favorites, htmlStates, itemFiles, mediaAssets, mistakes, notes, notifications, orders, planTicks, lessonQuestions, passwords, pastExams, pendingReviews, progress, pushSubscriptions, questions, quizzes, replayEvents, sessions, surveyQuestions, surveyResponses, users, watchDays,
   drills, items, type DrillState,
 } from "@/db";
 import { joinable, openGroup, pendingGroups } from "@/lib/groups";
 import { ApiError, bad, forbidden, missing } from "@/lib/api";
 import { HTML_STATE_MAX } from "@/lib/html";
 import { clientInfo, endSession, type User } from "@/lib/auth";
-import { accessTo, activeEnrollments, currentTerm, getItem, owns } from "@/lib/content";
+import { accessTo, activeEnrollments, currentTerm, getItem, owns, planById } from "@/lib/content";
+import { planOf, stepKey } from "@/lib/plan";
 import { env } from "@/lib/env";
 import { clock, today } from "@/lib/fmt";
-import { gradeAnswer, gradeBlanks, isBlank, isClose, normOutput } from "@/lib/grade";
+import { gradeAnswer, gradeBlanks, isBlank, isClose, manual, normOutput } from "@/lib/grade";
 import { fileUrl, playbackUrl } from "@/lib/media";
 import { createCheckout, discountOf, findCoupon, reconcile, settle } from "@/lib/pay";
-import { addMistake, completeItem, finishAttempt, type Question, liveQuestions, totalOf, openAttempt } from "@/lib/quiz";
+import { addMistake, completeItem, finishAttempt, type Question, lessonsOf, liveQuestions, totalOf, openAttempt, UNTIMED } from "@/lib/quiz";
 import { priceNow } from "@/lib/price";
 import { limit } from "@/lib/ratelimit";
 import { action } from "./define";
@@ -79,6 +80,7 @@ export const file = action("any", z.object({ itemId: id, mediaId: id, download: 
 export const beat = action("student", z.object({ itemId: id, pos: sec, watched: z.number().int().min(0).max(120), replayed: z.array(sec).max(60).default([]) }), async ({ itemId, pos, watched, replayed }, user) => {
   await openItem(user, itemId);
   await db.insert(progress).values({ userId: user.id, itemId, positionSec: pos }).onConflictDoUpdate({ target: [progress.userId, progress.itemId], set: { positionSec: pos, openedAt: new Date() } });
+  if (user.preview) return { ok: true }; // معاينة الإدارة ما تدخل في الإحصائيات
   if (watched) await db.insert(watchDays).values({ userId: user.id, itemId, day: today(), seconds: watched })
     .onConflictDoUpdate({ target: [watchDays.userId, watchDays.itemId, watchDays.day], set: { seconds: sql`${watchDays.seconds} + ${watched}` } });
   for (const b of [...new Set(replayed)]) await db.insert(replayEvents).values({ itemId, bucket: b, count: 1 })
@@ -152,7 +154,7 @@ export const quizStart = action("student", z.object({ itemId: id }), async ({ it
   const [qz] = await db.select().from(quizzes).where(eq(quizzes.itemId, itemId));
   const qs = await liveQuestions(itemId);
   if (!qz || !qs.length) throw bad("الاختبار ما فيه أسئلة للحين");
-  await db.insert(attempts).values({ userId: user.id, itemId, questionIds: qs.map((q) => q.id), total: totalOf(qs), endsAt: new Date(Date.now() + qz.minutes * 60e3) }).onConflictDoNothing();
+  await db.insert(attempts).values({ userId: user.id, itemId, questionIds: qs.map((q) => q.id), total: totalOf(qs), endsAt: new Date(Date.now() + (qz.timed ? qz.minutes * 60e3 : UNTIMED)) }).onConflictDoNothing();
   return { ok: true };
 });
 const myAttempt = async (user: User, attemptId: string) => {
@@ -188,7 +190,7 @@ export const quizSubmit = action("student", z.object({ attemptId: id, answers: z
 export const mistakeCheck = action("student", z.object({ questionId: id, value: answer }), async ({ questionId, value }, user) => {
   const [m] = await db.select().from(mistakes).where(and(eq(mistakes.userId, user.id), eq(mistakes.questionId, questionId), isNull(mistakes.resolvedAt)));
   const [q] = await db.select().from(questions).where(eq(questions.id, questionId));
-  if (!m || !q || q.type === "code") throw missing();
+  if (!m || !q || manual(q.type)) throw missing();
   if (isBlank(q.type, value)) throw bad("اكتب إجابتك أولًا");
   if (gradeAnswer(q, value)) {
     await db.update(mistakes).set({ resolvedAt: new Date() }).where(and(eq(mistakes.userId, user.id), eq(mistakes.questionId, questionId)));
@@ -217,7 +219,7 @@ async function drill(user: User, itemId: string, questionId: string, step: (q: Q
     const [row] = await tx.select().from(drills).where(key).for("update"), was = row.state[questionId] ?? { n: 0 }, res = step(q, was), now = was.d ? was : res; // المحلول ما يتغير، بس نصححه من جديد
     const state = { ...row.state, [questionId]: now }, finished = qs.every((x) => state[x.id]?.d);
     await tx.update(drills).set({ state, finishedAt: finished ? row.finishedAt ?? new Date() : null }).where(key);
-    if (user.role === "student" && q.type !== "code") {
+    if (user.role === "student" && !user.preview && !manual(q.type)) {
       if (now.n > was.n && !was.n) await addMistake(tx, user.id, questionId);
       else if (now.d === "ok" && !was.d && !now.n) await tx.update(mistakes).set({ resolvedAt: new Date() }).where(and(eq(mistakes.userId, user.id), eq(mistakes.questionId, questionId), isNull(mistakes.resolvedAt)));
     }
@@ -230,7 +232,7 @@ const bare = (s: string) => normOutput(s, false).replace(/\s/g, "");
 export const drillCheck = action("user", z.object({ itemId: id, questionId: id, value: answer }), async ({ itemId, questionId, value }, user) => {
   let right = false;
   const { q, s } = await drill(user, itemId, questionId, (q, s) => {
-    if (q.type === "code") throw missing();
+    if (manual(q.type)) throw missing();
     if (isBlank(q.type, value)) throw bad("اكتب إجابتك أولًا");
     right = gradeAnswer(q, value);
     return right ? { ...s, d: "ok" } : { n: s.n + 1 };
@@ -240,19 +242,28 @@ export const drillCheck = action("user", z.object({ itemId: id, questionId: id, 
   if (q.type === "complete") { const m = gradeBlanks(q, value), k = m.filter(Boolean).length; if (k) near = `الصح لين الحين ${k} من ${m.length}.`; }
   else if (q.type === "error") near = typeof value === "object" && value && "line" in value && +value.line === q.errorLine ? "رقم السطر صح. راجع التصحيح." : "الخطأ مو في هذا السطر.";
   else if (q.type === "output" && q.accepted.some((x) => bare(x) === bare(String(value)))) near = "قريب! راجع المسافات والأسطر وحالة الأحرف.";
-  const [l] = q.lessonItemId ? await db.select({ id: items.id, title: items.title }).from(items).where(eq(items.id, q.lessonItemId)) : [];
-  return { correct: false as const, tries: s.n, near, hint: q.hint, lesson: l ?? null };
+  return { correct: false as const, tries: s.n, near, hint: q.hint, lessons: await lessonsOf(q.lessonIds) };
 });
 /** الحل: بعد محاولتين، أو لسؤال الكود يقارن حله بالنموذجي */
 export const drillShow = action("user", z.object({ itemId: id, questionId: id }), async ({ itemId, questionId }, user) => {
   const { q } = await drill(user, itemId, questionId, (q, s) => {
-    if (q.type !== "code" && !s.d && s.n < 2) throw bad("حاول مرتين أول");
-    return { ...s, d: q.type === "code" ? "self" : "shown" };
+    if (!manual(q.type) && !s.d && s.n < 2) throw bad("حاول مرتين أول");
+    return { ...s, d: manual(q.type) ? "self" : "shown" };
   });
   return { correctIndex: q.correctIndex, errorLine: q.errorLine, accepted: q.accepted, explanation: q.explanation };
 });
 export const drillReset = action("user", z.object({ itemId: id }), async ({ itemId }, user) => {
   await db.update(drills).set({ state: {}, finishedAt: null }).where(and(eq(drills.userId, user.id), eq(drills.itemId, itemId)));
+  return { ok: true };
+});
+
+/** يأشر على خطوة من خطة المذاكرة */
+export const planTick = action("student", z.object({ planId: id, step: z.string().min(1).max(120), on: z.boolean() }), async ({ planId, step, on }, user) => {
+  const x = await planById(planId);
+  if (!x || !(await owns(user, x.p.courseId))) throw missing();
+  if (!planOf(x.p).steps.some((s, i) => stepKey(s, i) === step)) throw bad("الخطة تغيّرت. حدّث الصفحة.");
+  if (on) await db.insert(planTicks).values({ userId: user.id, planId, step }).onConflictDoNothing();
+  else await db.delete(planTicks).where(and(eq(planTicks.userId, user.id), eq(planTicks.planId, planId), eq(planTicks.step, step)));
   return { ok: true };
 });
 

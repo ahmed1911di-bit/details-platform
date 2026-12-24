@@ -85,6 +85,20 @@
       "when": 1798071917790,
       "tag": "0011_sale_heads",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798109845082,
+      "tag": "0012_owner_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798110061403,
+      "tag": "0013_plan_ticks",
+      "breakpoints": true
     }
   ]
 }

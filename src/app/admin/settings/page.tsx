@@ -1,17 +1,22 @@
+import Link from "next/link";
 import { desc } from "drizzle-orm";
-import { Do, SayForm } from "@/components/admin/forms";
+import { Do, Pop, SayForm } from "@/components/admin/forms";
 import { Denied, guard, Title } from "@/components/admin/guard";
-import { CourseForm, FaqForm, LegalForm, SiteForm } from "@/components/admin/settings";
+import { FaqForm, LegalForm, SiteForm } from "@/components/admin/settings";
+import { TabLinks } from "@/components/tabs";
+import { Empty, Ic } from "@/components/ui";
 import { db, testimonials } from "@/db";
-import { allCourses } from "@/lib/content";
 import { library } from "@/lib/library";
 import { getSettings } from "@/lib/settings";
 export const metadata = { title: "إعدادات الموقع" };
-export default async function Page() {
+const TABS = [["me", "بياناتي والتواصل"], ["home", "الصفحة الرئيسية"], ["says", "آراء الطلاب"], ["faq", "الأسئلة الشائعة"], ["legal", "الشروط والسياسات"]] as const;
+export default async function Page({ searchParams }: { searchParams: Promise<{ t?: string }> }) {
   if (!(await guard("settings"))) return <Denied />;
-  const [st, cs, lib, says] = await Promise.all([getSettings(), allCourses(), library(), db.select().from(testimonials).orderBy(desc(testimonials.createdAt))]), assets = lib.map(({ createdAt: _a, error: _e, ...a }) => a);
-  return <><Title t="إعدادات الموقع" /><h2 style={{ margin: 0 }}>المواد والأسعار</h2>{cs.map((c) => <CourseForm key={c.id} assets={assets} c={{ id: c.id, name: c.name, description: c.description, price: c.price, groupUrl: c.groupUrl, introMediaId: c.introMediaId, groupPrice: c.groupPrice, groupMin: c.groupMin, salePrice: c.salePrice, saleUntil: c.saleUntil }} />)}
-    <SiteForm site={st.site} assets={assets} />
-    <div className="card stackg"><h2 style={{ fontSize: 18, margin: 0 }}>آراء الطلاب</h2><p className="mut sm" style={{ margin: 0 }}>أضف آراء حقيقية من طلابك وبموافقتهم. الأسماء ما تظهر. الرئيسية فيها الحين بطاقات مكتوب عليها «نموذج»، وتختفي أول ما تضيف رأي.</p>{says.map((s) => <div className="uline" key={s.id}><div style={{ flex: "1 1 200px" }}>{s.text}</div><Do name="testimonialDelete" input={{ id: s.id }} ok="انحذف الرأي" cls="btn danger">حذف</Do></div>)}<SayForm /></div>
-    <FaqForm faq={st.faq} /><LegalForm legal={st.legal} /></>;
+  const sp = await searchParams, t = TABS.find(([k]) => k === sp.t)?.[0] ?? "me", st = await getSettings();
+  const says = t === "says" ? await db.select().from(testimonials).orderBy(desc(testimonials.createdAt)) : [], assets = t === "home" ? (await library()).map(({ createdAt: _a, error: _e, ...a }) => a) : [];
+  return <><Title t="إعدادات الموقع"><Link className="btn" href="/admin/content"><Ic n="layers" /> أسعار المواد وتفاصيلها</Link></Title>
+    <TabLinks list={TABS.map(([k, l]) => ({ href: `/admin/settings?t=${k}`, label: l, on: k === t }))} />
+    {(t === "me" || t === "home") && <SiteForm key={t} part={t} site={st.site} assets={assets} />}
+    {t === "says" && <><div className="row"><p className="mut sm" style={{ margin: 0, flex: "1 1 260px" }}>آراء حقيقية من طلابك وبموافقتهم، وبدون أسماء. أول ما تضيف رأي تختفي بطاقات «نموذج» من الرئيسية.</p><Pop wide={false} label="رأي جديد" title="رأي جديد"><SayForm /></Pop></div>{says.length ? <div className="card">{says.map((s) => <div className="uline" key={s.id}><div style={{ flex: "1 1 200px" }}>{s.text}</div><Do name="testimonialDelete" input={{ id: s.id }} ok="انحذف الرأي" cls="btn danger">حذف</Do></div>)}</div> : <Empty>ما فيه آراء للحين.</Empty>}</>}
+    {t === "faq" && <FaqForm faq={st.faq} />}{t === "legal" && <LegalForm legal={st.legal} />}</>;
 }

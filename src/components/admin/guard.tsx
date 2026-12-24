@@ -1,11 +1,11 @@
 import { notFound, redirect } from "next/navigation";
 import { Ic } from "@/components/ui";
-import { currentUser, isStaff, type User } from "@/lib/auth";
+import { isStaff, realUser, type User } from "@/lib/auth";
 import { can, type Perm } from "@/lib/perms";
 
 /** يحمي كل صفحة إدارة في الخادم قبل قراءة أي بيانات. يرجع null إذا المساعد ما عنده الصلاحية. */
 export async function guard(perm: Perm): Promise<User | null> {
-  const u = await currentUser();
+  const u = await realUser();
   if (!u) redirect("/login?next=/admin");
   if (!isStaff(u)) notFound();
   return can(u, perm) ? u : null;

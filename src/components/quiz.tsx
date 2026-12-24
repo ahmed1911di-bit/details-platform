@@ -5,21 +5,23 @@ import { useEffect, useRef, useState } from "react";
 import type { AnswerValue } from "@/db/schema";
 import { clock, marks, questionsN } from "@/lib/fmt";
 import { isBlank } from "@/lib/grade";
-import { blanksOf, QTYPE } from "@/lib/labels";
+import { blanksOf, QTYPE, shortTitle } from "@/lib/labels";
 import { call, Modal, toast, useAct } from "./client";
 import { CodeBlanks } from "./blanks";
 import { CodeInput } from "./code-input";
 import { Numbered } from "./code";
 import { FileButton } from "./pdf";
+import { Slide } from "./slide";
 import { Bd, Ic } from "./ui";
 
-export type PubQ = { id: string; type: "mcq" | "output" | "error" | "complete" | "code"; prompt: string; code: string; options: string[]; caseSensitive: boolean; points: number; answerMode: "text" | "file" | "both"; file?: { itemId: string; mediaId: string } | null };
+export type PubQ = { id: string; type: "mcq" | "output" | "error" | "complete" | "code" | "essay"; prompt: string; code: string; options: string[]; caseSensitive: boolean; points: number; answerMode: "text" | "file" | "both"; file?: { itemId: string; mediaId: string } | null };
 /** نص فيه `كود` بين علامتين */
 export const Rich = ({ children }: { children: string }) => <>{children.split(/`([^`]+)`/).map((p, i) => (i % 2 ? <code key={i} dir="ltr" style={{ unicodeBidi: "isolate" }}>{p}</code> : <Bd key={i}>{p}</Bd>))}</>;
 
 export function QInput({ q, value, set, scope, cls, off }: { cls?: (k: number) => string; off?: (k: number) => boolean; q: PubQ; value: AnswerValue | undefined; set: (v: AnswerValue) => void; scope: string }) {
   if (q.type === "mcq") return <div role="radiogroup" aria-label="الخيارات">{q.options.map((o, k) => <label key={k} className={`opt ${cls?.(k) ?? ""}`}><input type="radio" name={scope + q.id} checked={value === k} disabled={off?.(k)} onChange={() => set(k)} /><span className={/^`[^`]+`$/.test(o.trim()) ? "onlyc" : undefined}><Rich>{o}</Rich></span></label>)}</div>;
   if (q.type === "code") return <CodeInput start={q.code} mode={q.answerMode} value={value} set={set} />;
+  if (q.type === "essay") return <label className="qlab"><span>اكتب إجابتك بأسلوبك. يصححها المدرّس.</span><textarea className="qessay" dir="auto" rows={6} maxLength={5000} value={typeof value === "string" ? value : ""} onChange={(e) => set(e.target.value)} /></label>;
   if (q.type === "output") return <label className="qlab"><span>اكتب المخرج مثل ما يطبعه البرنامج بالضبط{q.caseSensitive && " (الأحرف الكبيرة والصغيرة تفرق)"}</span><textarea className="qtext mono" dir="ltr" spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" rows={3} value={typeof value === "string" ? value : ""} onChange={(e) => set(e.target.value)} /></label>;
   if (q.type === "complete") { const n = blanksOf(q.code), l = Array.from({ length: n }, (_, k) => (typeof value === "object" && value && "blanks" in value ? value.blanks[k] ?? "" : "")); return <><p className="xs mut" style={{ margin: "8px 0 0" }}>اكتب الناقص داخل كل فراغ{q.caseSensitive && " (الأحرف الكبيرة والصغيرة تفرق)"}</p><CodeBlanks code={q.code} values={l} set={(k, x) => set({ blanks: l.map((y, j) => (j === k ? x : y)) })} /></>; }
   const v = typeof value === "object" && value && "line" in value ? value : { line: 0, fix: "" };
@@ -28,13 +30,13 @@ export function QInput({ q, value, set, scope, cls, off }: { cls?: (k: number) =
 export const Head = ({ q, n }: { q: PubQ; n?: number }) => <><div className="row" style={{ marginBottom: 6 }}><span className="chip">{QTYPE[q.type]}</span>{q.points > 1 && <span className="chip">{marks(q.points)}</span>}</div><div style={{ fontWeight: 700, whiteSpace: "pre-wrap" }}>{n !== undefined && `السؤال ${n}: `}<Rich>{q.prompt}</Rich></div>{q.file && <div style={{ marginTop: 12 }}><FileButton itemId={q.file.itemId} mediaId={q.file.mediaId} label="ورقة السؤال" sub="PDF" open /></div>}{q.code && q.type !== "complete" && !(q.type === "code" && q.answerMode !== "file") && <Numbered code={q.code} />}</>;
 
 /** نبقى في نفس الصفحة، ونرفع بداية الاختبار لأعلى الشاشة إذا كانت مخفية */
-export const toQuiz = () => setTimeout(() => { const e = document.getElementById("quiz"); if (e && e.getBoundingClientRect().top < 0) e.scrollIntoView({ block: "start" }); }, 60);
+export const toQuiz = () => setTimeout(() => { const e = document.getElementById("quiz"); if (e && e.getBoundingClientRect().top < 0) e.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); }, 60);
 export function StartQuiz({ itemId, again }: { itemId: string; again?: boolean }) {
   const { busy, run } = useAct(), r = useRouter();
   return <button className={`btn pri big ${busy ? "busy" : ""}`} onClick={() => void run(async () => { await call("quizStart", { itemId }); r.replace(`/lesson/${itemId}`, { scroll: false }); toQuiz(); })}><Ic n={again ? "undo" : "play"} /> {again ? "إعادة الاختبار" : "ابدأ الاختبار"}</button>;
 }
 
-export function RunQuiz({ itemId, attemptId, qs, draft, leftMs, oneByOne }: { oneByOne: boolean; itemId: string; attemptId: string; qs: PubQ[]; draft: Record<string, AnswerValue>; leftMs: number }) {
+export function RunQuiz({ itemId, attemptId, qs, draft, leftMs, oneByOne, timed }: { timed: boolean; oneByOne: boolean; itemId: string; attemptId: string; qs: PubQ[]; draft: Record<string, AnswerValue>; leftMs: number }) {
   const r = useRouter(), [a, setA] = useState(draft), [left, setLeft] = useState(Math.ceil(leftMs / 1000)), [blank, setBlank] = useState(0), [busy, setBusy] = useState(false), [at, setAt] = useState(() => Math.max(0, qs.findIndex((q) => isBlank(q.type, draft[q.id]))));
   const ref = useRef(a), dirty = useRef<Set<string>>(new Set()), end = useRef(0), over = useRef(false);
   ref.current = a;
@@ -57,29 +59,34 @@ export function RunQuiz({ itemId, attemptId, qs, draft, leftMs, oneByOne }: { on
   const sub = useRef(submit); sub.current = submit;
   useEffect(() => {
     end.current = Date.now() + leftMs;
-    const t = setInterval(() => { const s = Math.max(0, Math.ceil((end.current - Date.now()) / 1000)); setLeft(s); if (!s) { clearInterval(t); toast("انتهى الوقت وتسلّمت إجاباتك"); void sub.current(true); } }, 500);
+    const t = !timed ? undefined : setInterval(() => { const s = Math.max(0, Math.ceil((end.current - Date.now()) / 1000)); setLeft(s); if (!s) { clearInterval(t); toast("انتهى الوقت وتسلّمت إجاباتك"); void sub.current(true); } }, 500);
     const s = setInterval(() => void save(), 5000), off = () => { if (document.visibilityState === "hidden") void save(true); };
     document.addEventListener("visibilitychange", off);
     return () => { clearInterval(t); clearInterval(s); document.removeEventListener("visibilitychange", off); void save(true); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const n = qs.filter((q) => !isBlank(q.type, a[q.id])).length;
+  const move = (k: number) => { setAt(k); toQuiz(); };
+  const card = (q: PubQ, i: number) => <div className="card q" key={q.id}><Head q={q} n={i + 1} /><QInput q={q} value={a[q.id]} set={(v) => set(q.id, v)} scope="r" /></div>;
   return (
-    <><div className="qbar"><span className="sm">{n} من {qs.length} مجاوب</span><span className="sp" /><span className={`qclock ${left <= 60 ? "low" : ""}`} role="timer" aria-label="الوقت المتبقي"><Ic n="timer" /><bdi className="mono" dir="ltr">{clock(left)}</bdi></span></div>
-      <span className="sr" aria-live="assertive">{left <= 60 && left > 55 ? "باقي دقيقة واحدة" : ""}</span>
-      {oneByOne && <nav className="qnav" aria-label="الأسئلة">{qs.map((q, i) => { const ok = !isBlank(q.type, a[q.id]); return <button key={q.id} type="button" className={`${i === at ? "on" : ""} ${ok ? "ok" : ""}`} aria-current={i === at ? "step" : undefined} aria-label={`السؤال ${i + 1}${ok ? "، مجاوب" : ""}`} onClick={() => setAt(i)}>{i + 1}</button>; })}</nav>}
-      {qs.map((q, i) => (!oneByOne || i === at) && <div className="card q" key={q.id}><Head q={q} n={i + 1} /><QInput q={q} value={a[q.id]} set={(v) => set(q.id, v)} scope="r" /></div>)}
-      {oneByOne && <div className="row" style={{ marginBottom: 14 }}><button type="button" className="btn" disabled={!at} onClick={() => setAt(at - 1)}><Ic n="prev" /> السابق</button><span className="sp" /><span className="sm mut">{at + 1} من {qs.length}</span><span className="sp" /><button type="button" className="btn soft" disabled={at >= qs.length - 1} onClick={() => setAt(at + 1)}>التالي <Ic n="next" /></button></div>}
-      {(!oneByOne || at === qs.length - 1 || n === qs.length) && <button className={`btn pri big ${busy ? "busy" : ""}`} style={{ width: "100%" }} onClick={() => void submit(false)}>تسليم الإجابات</button>}<p className="sm mut" style={{ textAlign: "center", marginTop: 8 }}>إجاباتك تنحفظ تلقائيًا. إذا خلص الوقت تتسلّم حتى لو طلعت من الصفحة.</p>
+    <><div className="qbar"><span className="sm">{n} من {qs.length} مجاوب</span><span className="sp" />{timed && <span className={`qclock ${left <= 60 ? "low" : ""}`} role="timer" aria-label="الوقت المتبقي"><Ic n="timer" /><bdi className="mono" dir="ltr">{clock(left)}</bdi></span>}</div>
+      <span className="sr" aria-live="assertive">{timed && left <= 60 && left > 55 ? "باقي دقيقة واحدة" : ""}</span>
+      {oneByOne && <nav className="qnav" aria-label="الأسئلة">{qs.map((q, i) => { const ok = !isBlank(q.type, a[q.id]); return <button key={q.id} type="button" className={`${i === at ? "on" : ""} ${ok ? "ok" : ""}`} aria-current={i === at ? "step" : undefined} aria-label={`السؤال ${i + 1}${ok ? "، مجاوب" : ""}`} onClick={() => move(i)}>{i + 1}</button>; })}</nav>}
+      {oneByOne ? <Slide k={at}>{card(qs[at], at)}</Slide> : qs.map(card)}
+      {oneByOne && <div className="row" style={{ marginBottom: 14 }}><button type="button" className="btn" disabled={!at} onClick={() => move(at - 1)}><Ic n="prev" /> السابق</button><span className="sp" /><span className="sm mut">{at + 1} من {qs.length}</span><span className="sp" /><button type="button" className="btn soft" disabled={at >= qs.length - 1} onClick={() => move(at + 1)}>التالي <Ic n="next" /></button></div>}
+      {(!oneByOne || at === qs.length - 1 || n === qs.length) && <button className={`btn pri big ${busy ? "busy" : ""}`} style={{ width: "100%" }} onClick={() => void submit(false)}>تسليم الإجابات</button>}<p className="sm mut" style={{ textAlign: "center", marginTop: 8 }}>{timed ? "إجاباتك تنحفظ تلقائيًا. إذا خلص الوقت تتسلّم حتى لو طلعت من الصفحة." : "إجاباتك تنحفظ تلقائيًا، وتقدر تطلع وترجع تكمل."}</p>
       {blank > 0 && <Modal title="باقي أسئلة بدون إجابة" onClose={() => setBlank(0)}><p>{questionsN(blank)} بدون إجابة. تبي تسلّم الحين؟</p><div className="row"><button className="btn pri" onClick={() => { setBlank(0); void submit(true); }}>سلّم الحين</button><button className="btn" onClick={() => { setBlank(0); setAt(Math.max(0, qs.findIndex((q) => isBlank(q.type, a[q.id])))); }}>أكمل الحل</button></div></Modal>}</>
   );
 }
 
-export function MistakeCard({ q, lesson, quiz, meta }: { q: PubQ; lesson: string | null; quiz: { id: string; title: string }; meta: string }) {
+export type Lk = { id: string; title: string };
+/** الدروس اللي تشرح فكرة السؤال */
+export const LessonLinks = ({ list }: { list: Lk[] }) => list.length > 0 && <div className="llinks"><span className="sm mut">{list.length > 1 ? "الدروس اللي تشرح الفكرة:" : "الدرس اللي يشرح الفكرة:"}</span>{list.map((l) => <Link key={l.id} href={`/lesson/${l.id}`}><Ic n="play" /> <Bd>{shortTitle(l.title)}</Bd></Link>)}</div>;
+export function MistakeCard({ q, lesson, quiz, meta }: { q: PubQ; lesson: Lk[]; quiz: { id: string; title: string }; meta: string }) {
   const [v, setV] = useState<AnswerValue | undefined>(), [bad, setBad] = useState<string | null>(null), { busy, run } = useAct();
   return (
     <div className="card q" style={{ margin: 0 }}><div className="row xs mut"><span><Bd>{quiz.title}</Bd></span><span className="sp" /><span>{meta}</span></div><Head q={q} /><QInput q={q} value={v} set={setV} scope="m" />
       {bad !== null && <div className="alert bad" style={{ marginTop: 10, display: "block" }} role="alert"><b>لسا غلط.</b> <Rich>{bad}</Rich></div>}
-      <div className="row" style={{ marginTop: 12 }}><button className={`btn pri ${busy ? "busy" : ""}`} onClick={() => void run(async () => { const x = await call("mistakeCheck", { questionId: q.id, value: v ?? null }); if (!x.correct) setBad(("explanation" in x && x.explanation) || "راجع الدرس وحاول مرة ثانية."); return x; }, (x) => (x.correct ? "صح! انشال السؤال من أخطائي" : undefined))}><Ic n="check" /> تحقق</button>{lesson && <Link className="btn" href={`/lesson/${lesson}`}>الدرس اللي يشرح الفكرة</Link>}</div></div>
+      <div className="row" style={{ marginTop: 12 }}><button className={`btn pri ${busy ? "busy" : ""}`} onClick={() => void run(async () => { const x = await call("mistakeCheck", { questionId: q.id, value: v ?? null }); if (!x.correct) setBad(("explanation" in x && x.explanation) || "راجع الدرس وحاول مرة ثانية."); return x; }, (x) => (x.correct ? "صح! انشال السؤال من أخطائي" : undefined))}><Ic n="check" /> تحقق</button></div><LessonLinks list={lesson} /></div>
   );
 }

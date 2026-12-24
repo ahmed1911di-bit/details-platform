@@ -7,12 +7,11 @@ import { Bd, Ic, Lock } from "@/components/ui";
 import { currentUser, isStaff } from "@/lib/auth";
 import { activeEnrollments, courseBySlug, currentTerm } from "@/lib/content";
 import { env, siteUrl } from "@/lib/env";
-import { count, fdate, sar } from "@/lib/fmt";
+import { fdate, people, sar } from "@/lib/fmt";
 import { groupByCode, isOpen, pendingGroups } from "@/lib/groups";
 export const metadata: Metadata = { title: "اشتراك مجموعة", robots: { index: false } };
 
-const people = (n: number) => count(n, "شخص واحد", "شخصين", "أشخاص", "شخصًا");
-const Steps = ({ min, price }: { min: number; price: number }) => <ol className="gsteps"><li>أرسل الرابط لزملائك.</li><li>كل واحد يدخل ويدفع {sar(price)} لنفسه.</li><li>أول ما يدفع {people(min)}، تنفتح المادة للكل.</li></ol>;
+const Steps = ({ min, price }: { min: number; price: number }) => <ol className="gsteps"><li>أرسل الرابط لمجموعتك.</li><li>كل واحد يدخل ويدفع {sar(price)} لنفسه.</li><li>أول ما يدفع {people(min)}، تنفتح المادة للكل. واللي يجي بعدهم ينضم بنفس السعر.</li></ol>;
 
 /** /group/new?c=java-2 لإنشاء مجموعة، و /group/<code> للانضمام ومتابعة العدد */
 export default async function Page({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ c?: string }> }) {
@@ -41,5 +40,5 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                 : student ? <><GroupPay courseId={c.id} code={g.code} price={Math.min(g.price, priceNow(c))} mock={env.payment() === "mock"} />{!g.activatedAt && <p className="sm mut" style={{ margin: 0 }}>المادة تنفتح لما يكتمل عدد اللي دفعوا، مو مباشرة بعد دفعك. إذا ما اكتملت المجموعة تواصل معنا ونرجع لك مبلغك.</p>}</>
                   : <p className="mut" style={{ margin: 0 }}>حسابك إداري. تابع المجموعة من لوحة التحكم.</p>}
       {term && <p className="xs mut" style={{ margin: 0 }}>الصلاحية حتى {fdate(term.endsOn)}. كوبونات الخصم ما تنطبق على سعر المجموعة.</p>}</div>
-    {open && !g.activatedAt && <div className="card stackg"><h2 style={{ fontSize: 18, margin: 0 }}>أرسل الرابط لزملائك</h2><GroupShare url={url} course={c.name} price={g.price} /></div>}</>);
+    {open && !g.activatedAt && <div className="card stackg"><h2 style={{ fontSize: 18, margin: 0 }}>أرسل الرابط لمجموعتك</h2><GroupShare url={url} course={c.name} price={g.price} /></div>}</>);
 }

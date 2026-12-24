@@ -4,6 +4,7 @@ import { useState } from "react";
 import { lineCount } from "@/lib/java";
 import { BADGES, EXAM_KINDS, type Badge } from "@/lib/labels";
 import { call, Confirm, Switch, toast, useAct } from "../client";
+import { RichArea } from "./text-tools";
 import { CodeView, type JFile } from "../code";
 import { Ic, type ItemKind } from "../ui";
 import { STATUS } from "./tree";
@@ -27,7 +28,7 @@ export function ItemEditor({ item, assets, codes, stamps, files, java, exam, bac
         {isMedia(v.type) && <MediaPicker kind={v.type} value={v.mediaId} onChange={(mediaId) => set({ mediaId })} assets={assets} label={PICK[v.type].label} />}
         {v.type === "html" && <div className="row"><Switch on={v.allowDownload} set={(x) => set({ allowDownload: x })} label="السماح بالتحميل" /> السماح للطالب بتحميل الملف</div>}
         {v.type === "video" && <label>ملفات حل Java المرتبطة بالفيديو<select value={v.solutionItemId ?? ""} onChange={(e) => set({ solutionItemId: e.target.value || null })}><option value="">بدون</option>{codes.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label>}
-        {(v.type === "text" || v.type === "video") && <><label>{v.type === "text" ? "الشرح" : "شرح نصي تحت الفيديو (اختياري)"}<textarea value={v.body} onChange={(e) => set({ body: e.target.value })} rows={v.type === "text" ? 10 : 3} dir="auto" /></label><label>كود Java (اختياري)<textarea className="mono" dir="ltr" spellCheck={false} value={v.code} onChange={(e) => set({ code: e.target.value })} rows={v.type === "text" ? 10 : 3} style={{ whiteSpace: "pre", overflowX: "auto" }} /></label></>}
+        {(v.type === "text" || v.type === "video") && <><div><b>{v.type === "text" ? "الشرح" : "محتوى تحت الفيديو (اختياري)"}</b><p className="sm mut" style={{ margin: "2px 0 8px" }}>شرح مكتوب، عناوين، نقاط، وأكواد Java بأي مكان.</p><RichArea label="النص" value={v.body} set={(body) => set({ body })} rows={v.type === "text" ? 14 : 5} max={20_000} /></div><label>كود Java في الآخر (اختياري)<textarea className="mono" dir="ltr" spellCheck={false} value={v.code} onChange={(e) => set({ code: e.target.value })} rows={v.type === "text" ? 10 : 3} style={{ whiteSpace: "pre", overflowX: "auto" }} /></label></>}
         <div className="row"><button className={cls}>حفظ العنصر</button><span className="sp" />{v.type !== "survey" && <button type="button" className="btn danger" onClick={() => setDel(true)}><Ic n="trash" /> حذف العنصر</button>}</div></form>
       {v.type === "video" && <Card t="الفواصل الزمنية" save={() => void run(() => call("stampsSave", { itemId: v.id, text: st }), "تم حفظ الفواصل")}><label className="form"><span className="sm mut">سطر لكل فاصل: الوقت ثم الاسم. إذا سمّيت الفاصل Ex1 أو Ex2 ينفتح ملف الحل المرتبط بنفس الاسم.</span><textarea className="mono" dir="ltr" value={st} onChange={(e) => setSt(e.target.value)} rows={6} placeholder={"00:00 Ex1\n11:56 Ex2"} aria-label="الفواصل الزمنية" /></label><div><button className={cls}>حفظ الفواصل</button></div></Card>}
       {v.type === "code" && <JavaFiles itemId={v.id} files={java} download={v.allowDownload} />}

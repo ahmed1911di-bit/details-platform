@@ -12,12 +12,10 @@ export function CourseSearch({ q }: { q: string }) {
   }, [v, path, r]);
   return <div className="search" style={{ flex: "1 1 260px" }}><Ic n="search" /><input type="search" value={v} onChange={(e) => setV(e.target.value)} placeholder="ابحث في عناوين المادة… مثل Lab أو Generics" aria-label="بحث داخل المادة" /></div>;
 }
-/** اختصارات للأقسام: تفتح القسم وتنزل له */
-export function Jump({ list }: { list: { id: string; label: string }[] }) {
-  return <nav className="tabs jump" aria-label="اختصارات الأقسام">{list.map((x) => <a key={x.id} href={`#s-${x.id}`} onClick={(e) => { const d = document.getElementById(`s-${x.id}`) ; if (!d) return; e.preventDefault(); if (d instanceof HTMLDetailsElement) d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }); }}><bdi>{x.label}</bdi></a>)}</nav>;
-}
-export function OpenAll() {
-  return <button className="btn" onClick={() => { const l = [...document.querySelectorAll<HTMLDetailsElement>("#secs > details")], open = l.some((d) => !d.open); l.forEach((d) => (d.open = open)); }}>فتح/إغلاق الكل</button>;
+/** جاي من خطة المذاكرة لتشابتر معين: ننزل له بهدوء */
+export function OpenAt({ id }: { id: string }) {
+  useEffect(() => { const t = setTimeout(() => document.getElementById(`s-${id}`)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }), 350); return () => clearTimeout(t); }, [id]);
+  return null;
 }
 /** فلاتر عن طريق الرابط: تنحفظ وتنشارك وتشتغل مع زر الرجوع */
 export function Filters({ defs }: { defs: { key: string; label: string; value: string; options: [string, string][] }[] }) {
@@ -28,7 +26,7 @@ export function Filters({ defs }: { defs: { key: string; label: string; value: s
     r.replace(s.size ? `${path}?${s}` : path, { scroll: false });
   };
   return (
-    <div className="card filters">{defs.map((d) => <label className="sm" key={d.key}><span className="mut">{d.label}</span><select value={d.value} onChange={(e) => go(d.key, e.target.value)}><option value="">الكل</option>{d.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>)}
-      {defs.some((d) => d.value) && <button className="btn" style={{ alignSelf: "end" }} onClick={() => r.replace(path, { scroll: false })}>مسح الفلاتر</button>}</div>
+    <div className="card filters">{defs.filter((d) => d.label).map((d) => <label className="sm" key={d.key}><span className="mut">{d.label}</span><select value={d.value} onChange={(e) => go(d.key, e.target.value)}><option value="">الكل</option>{d.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>)}
+      {defs.some((d) => d.label && d.value) && <button className="btn" style={{ alignSelf: "end" }} onClick={() => { const s = new URLSearchParams(defs.filter((d) => !d.label && d.value).map((d) => [d.key, d.value])); r.replace(s.size ? `${path}?${s}` : path, { scroll: false }); }}>مسح الفلاتر</button>}</div>
   );
 }

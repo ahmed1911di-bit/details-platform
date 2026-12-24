@@ -1,12 +1,11 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { clock } from "@/lib/fmt";
 import { call, toast, useAct } from "./client";
 import { playerNow, seekTo } from "./player";
 import { Sheet } from "./sheet";
-import { Pend } from "./tabs";
 import { Bd, Ic } from "./ui";
 
 export function LessonActions({ itemId, done, fav, canDone, course }: { itemId: string; done: boolean; fav: boolean; canDone: boolean; course: string }) {
@@ -29,19 +28,34 @@ export function LessonActions({ itemId, done, fav, canDone, course }: { itemId: 
 /** فهرس المادة: عمود جانبي في الكمبيوتر، ولوحة منزلقة في الجوال */
 /** اتجاه آخر انتقال بين الدروس، عشان الدرس الجديد يدخل من جهته */
 const way = { d: 0 };
-const leave = (d: number) => { way.d = d; document.querySelector(".stage")?.classList.add("go"); setTimeout(() => document.querySelector(".stage.go")?.classList.remove("go"), 8000); };
+const OUT = 240;
+/** الدرس الحالي يطلع بهدوء، ويبان شريط التحميل، ثم نفتح الجديد */
+function useGo() {
+  const r = useRouter(), [wait, start] = useTransition();
+  return { wait, go: (e: React.MouseEvent, href: string, d: number) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    e.preventDefault(); way.d = d;
+    const s = document.querySelector<HTMLElement>(".stage"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    s?.style.setProperty("--w", String(d)); s?.classList.add("go"); setTimeout(() => s?.classList.remove("go"), 10_000);
+    window.dispatchEvent(new CustomEvent("nav-start", { detail: "نفتح لك الدرس" }));
+    setTimeout(() => start(() => r.push(href)), still ? 0 : OUT);
+  } };
+}
 /** محتوى الدرس: يبهت أول ما تضغط، والجديد يدخل بحركة خفيفة */
 export function Stage({ id, children }: { id: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const e = ref.current!; e.classList.remove("go");
-    if (way.d && !matchMedia("(prefers-reduced-motion: reduce)").matches) e.animate([{ opacity: 0, transform: `translateX(${way.d * 36}px)` }, { opacity: 1, transform: "none" }], { duration: 300, easing: "cubic-bezier(.2,.7,.2,1)" });
+    if (way.d && !matchMedia("(prefers-reduced-motion: reduce)").matches) e.animate([{ opacity: 0, transform: `translateX(${way.d * 48}px)` }, { opacity: 1, transform: "none" }], { duration: 520, easing: "cubic-bezier(.22,.8,.24,1)" });
     way.d = 0;
   }, [id]);
   return <div className="stackg stage" ref={ref}>{children}</div>;
 }
 type Near = { href: string; title: string } | undefined;
-const Go = ({ to, d }: { to: Near; d: 1 | -1 }) => to ? <Link href={to.href} prefetch title={to.title} onClick={() => leave(d)}>{d > 0 && <Ic n="prev" />}<span>{d > 0 ? "السابق" : "التالي"}</span>{d < 0 && <Ic n="next" />}<Pend /></Link> : <span aria-hidden="true" />;
+function Go({ to, d }: { to: Near; d: 1 | -1 }) {
+  const { go, wait } = useGo();
+  return to ? <Link href={to.href} prefetch title={to.title} className={wait ? "wt" : ""} onClick={(e) => go(e, to.href, d)}>{d > 0 && <Ic n="prev" />}<span>{d > 0 ? "السابق" : "التالي"}</span>{d < 0 && <Ic n="next" />}</Link> : <span aria-hidden="true" />;
+}
 /** شريط ثابت أسفل الشاشة في الجوال: السابق، وقائمة الدروس، والتالي. في مكانه نفسه بكل الدروس */
 export function LessonBar({ prev, next, where, tone, children }: { prev: Near; next: Near; where: ReactNode; tone: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -51,7 +65,7 @@ export function LessonBar({ prev, next, where, tone, children }: { prev: Near; n
   );
 }
 /** السابق والتالي في الكمبيوتر، ومعها عنوان الدرس */
-export const LessonNear = ({ prev, next }: { prev: Near; next: Near }) => <nav className="lnear" aria-label="الدرس السابق والتالي">{([[prev, 1, "السابق"], [next, -1, "التالي"]] as const).map(([to, d, l]) => to ? <Link key={d} href={to.href} prefetch onClick={() => leave(d)} className={d < 0 ? "nx" : ""}>{d > 0 && <Ic n="prev" />}<span><small>{l}</small><b><Bd>{to.title}</Bd></b></span>{d < 0 && <Ic n="next" />}<Pend /></Link> : <span key={d} />)}</nav>;
+export function LessonNear({ prev, next }: { prev: Near; next: Near }) { const { go } = useGo(); return <nav className="lnear" aria-label="الدرس السابق والتالي">{([[prev, 1, "السابق"], [next, -1, "التالي"]] as const).map(([to, d, l]) => to ? <Link key={d} href={to.href} prefetch onClick={(e) => go(e, to.href, d)} className={d < 0 ? "nx" : ""}>{d > 0 && <Ic n="prev" />}<span><small>{l}</small><b><Bd>{to.title}</Bd></b></span>{d < 0 && <Ic n="next" />}</Link> : <span key={d} />)}</nav>; }
 /** زر يخفي عمود المحتوى ويرجّعه بدون ما يوقف الفيديو. الاختيار ينحفظ على الجهاز */
 export function IndexToggle({ off }: { off: boolean }) {
   const [h, setH] = useState(off), ref = useRef<HTMLButtonElement>(null);

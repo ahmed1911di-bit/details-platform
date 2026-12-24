@@ -37,7 +37,13 @@ export function duration(sec: number) {
   const m = Math.max(1, Math.round(sec / 60));
   return m >= 60 ? `${Math.floor(m / 60)} س${m % 60 ? ` ${m % 60} د` : ""}` : `${m} د`;
 }
-export const sar = (halalas: number) => `${(halalas / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} ر.س`;
+/** رمز الريال السعودي الرسمي. خطه مرفق مع الموقع عشان يطلع على كل الأجهزة */
+export const SAR = "\u20C1";
+const money = (halalas: number) => (halalas / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+/** المبلغ مع الرمز، معزول الاتجاه عشان يبقى الرمز يسار الرقم */
+export const sar = (halalas: number) => `\u2066${SAR}\u00a0${money(halalas)}\u2069`;
+/** للرسائل وملفات Excel: خارج الموقع الرمز ممكن ما يظهر */
+export const sarText = (halalas: number) => `${money(halalas)} ريال`;
 export const num = (n: number) => n.toLocaleString("en-US");
 /** الحجم معزول الاتجاه (LRI…PDI) عشان يظهر 2.7 MB صح داخل العربي */
 export const bytes = (n: number) => `\u2066${n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`}\u2069`;
@@ -54,5 +60,22 @@ export const elements = (n: number) => (n === 0 ? "بدون عناصر" : n === 
 export const days = (n: number) => (n === 1 ? "يوم واحد" : count(n, "يوم", "يومين", "أيام", "يومًا"));
 export const questionsN = (n: number) => (n === 1 ? "سؤال واحد" : count(n, "سؤال", "سؤالان", "أسئلة", "سؤالًا"));
 
+export const minutesN = (n: number) => (n === 1 ? "دقيقة واحدة" : count(n, "", "دقيقتين", "دقائق", "دقيقة"));
+export const people = (n: number) => count(n, "شخص واحد", "شخصين", "أشخاص", "شخصًا");
 export const marks = (n: number) => count(n, "درجة واحدة", "درجتان", "درجات", "درجة");
 export const freeN = (n: number) => (n === 1 ? "درس مجاني واحد" : count(n, "درس مجاني", "درسان مجانيان", "دروس مجانية", "درسًا مجانيًا"));
+
+/** وقت بداية الاختبار بتوقيت الرياض. بدون وقت = بداية اليوم */
+export const examAt = (day: string, time: string | null) => new Date(`${day}T${time ?? "00:00"}:00+03:00`).getTime();
+export const ftime = (day: string, time: string) => new Date(examAt(day, time)).toLocaleTimeString(AR, { hour: "numeric", minute: "2-digit", timeZone: TZ });
+export const examWhen = (day: string, time: string | null) => `${fdate(day)}${time ? `، الساعة ${ftime(day, time)}` : ""}`;
+const inDays = (n: number) => (n === 1 ? "بكرة" : `بعد ${days(n)}`);
+export function examLeft(day: string, time: string | null) {
+  const n = daysUntil(day);
+  if (!time) return n < 0 ? "انتهى" : n === 0 ? "اليوم" : inDays(n);
+  const m = Math.floor((examAt(day, time) - Date.now()) / 6e4);
+  if (m <= 0) return n < 0 ? "انتهى" : "بدأ";
+  if (m >= 1440) return inDays(n);
+  const h = Math.floor(m / 60);
+  return h < 1 ? "باقي أقل من ساعة" : `باقي ${count(h, "ساعة", "ساعتين", "ساعات", "ساعة")}`;
+}

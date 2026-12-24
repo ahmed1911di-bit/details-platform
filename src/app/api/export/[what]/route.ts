@@ -2,27 +2,28 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { db, surveyQuestions, surveyResponses } from "@/db";
 import { BULK_COLS } from "@/actions/content";
 import { audit } from "@/lib/audit";
-import { currentUser } from "@/lib/auth";
+import { realUser } from "@/lib/auth";
 import { courseBySlug } from "@/lib/content";
 import { dayOf, today } from "@/lib/fmt";
 import { can, type Perm } from "@/lib/perms";
-import { salesRows } from "@/lib/sales";
-import { writeCsv, writeXlsx } from "@/lib/xlsx";
+import { salesBook, studentsBook } from "@/lib/reports";
+import { quizTemplate } from "@/lib/quiz-import";
+import { writeBook, writeCsv, writeXlsx } from "@/lib/xlsx";
 
 const file = (body: Uint8Array | string, name: string, type: string) => new Response(body as BodyInit, { headers: { "content-type": type, "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store" } });
 const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 export async function GET(req: Request, { params }: { params: Promise<{ what: string }> }) {
-  const { what } = await params, u = await currentUser(), q = new URL(req.url).searchParams;
-  const perm = ({ sales: "sales", survey: "surveys", "bulk-template": "bulk" } as Record<string, Perm>)[what];
+  const { what } = await params, u = await realUser(), q = new URL(req.url).searchParams;
+  const perm = ({ sales: "sales", students: "reports", survey: "surveys", "bulk-template": "bulk", "quiz-template": "quizzes" } as Record<string, Perm>)[what];
   if (!perm) return new Response(null, { status: 404 });
   if (!u) return Response.json({ error: "سجّل دخولك أولًا" }, { status: 401 });
   if (!can(u, perm)) return Response.json({ error: "ما عندك صلاحية لهذا الإجراء" }, { status: 403 });
   if (what === "bulk-template") return file(writeXlsx("المحتوى", [...BULK_COLS], [["Java 2", "Chapter 1", "شرح التشابتر", 1, "Chapter 1 (Part 1) | Defining Classes", "CH1_P1.mp4", "00:00 مقدمة; 09:40 Ex1", "مجاني"]], [12, 26, 18, 10, 44, 26, 34, 14]), "details-bulk-template.xlsx", XLSX);
-  if (what === "sales") {
-    const l = await salesRows({ course: q.get("course") ?? "", term: q.get("term") ?? "", coupon: q.get("coupon") ?? "" });
-    await audit(u, "صدّر تقرير المبيعات", `${l.length} عملية`);
-    return file(writeXlsx("المبيعات", ["رقم الفاتورة", "التاريخ", "الطالب", "الجوال", "البريد", "المادة", "الفصل", "الكوبون", "المسوّق", "طريقة الدفع", "السعر", "الخصم", "المدفوع", "الحالة"],
-      l.map((x) => [x.o.number, dayOf(x.o.paidAt!), x.student ?? "", x.phone ?? "", x.email ?? "", x.course, x.term, x.coupon ?? "", x.marketer ?? "", x.o.method, x.o.price / 100, x.o.discount / 100, x.o.total / 100, x.o.status === "paid" ? "مدفوع" : "مسترد"]), [14, 14, 20, 16, 26, 14, 20, 14, 16, 16, 12, 12, 12, 12]), `details-sales-${today()}.xlsx`, XLSX);
+  if (what === "quiz-template") return file(writeBook(quizTemplate()), "details-quiz-template.xlsx", XLSX);
+  if (what === "sales" || what === "students") {
+    const id = q.get("course") ?? "", b = what === "sales" ? await salesBook({ course: id, term: q.get("term") ?? "", coupon: q.get("coupon") ?? "", marketer: q.get("marketer") ?? "", kind: q.get("kind") ?? "" }) : await studentsBook(/^[0-9a-f-]{36}$/.test(id) ? id : undefined);
+    await audit(u, what === "sales" ? "صدّر تقرير المبيعات" : "صدّر تقرير الطلاب", what === "sales" ? `${b.n} عملية` : `${b.n} اشتراك`);
+    return file(writeBook(b.sheets), `details-${what}-${today()}.xlsx`, XLSX);
   }
   const c = await courseBySlug(q.get("course") ?? "");
   if (!c) return new Response(null, { status: 404 });

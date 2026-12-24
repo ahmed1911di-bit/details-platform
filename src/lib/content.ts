@@ -4,7 +4,7 @@ import {
   attempts, courses, db, enrollments, examDates, examVideos, folders, items, itemFiles, javaFiles, mediaAssets, pastExams, progress, questions, quizzes, sections, studyPlans, terms, timestamps,
 } from "@/db";
 import { currentUser, isStaff, type User } from "./auth";
-import { today } from "./fmt";
+import { addDays, today } from "./fmt";
 import type { Badge } from "./labels";
 import { can } from "./perms";
 
@@ -82,8 +82,12 @@ export const percent = (list: Item[], done: Set<string>) => {
 
 /* ---------- الصلاحية ---------- */
 export type Enrollment = typeof enrollments.$inferSelect;
-export const activeEnrollments = cache(async (userId: string): Promise<Enrollment[]> =>
-  db.select().from(enrollments).where(and(eq(enrollments.userId, userId), isNull(enrollments.revokedAt), gte(enrollments.expiresOn, today()))));
+export const activeEnrollments = cache(async (userId: string): Promise<Enrollment[]> => {
+  const u = await currentUser();
+  // معاينة الإدارة: كأنه مشترك في كل المواد
+  if (u?.preview && u.id === userId) return (await everyCourse()).filter((c) => !c.hidden).map((c) => ({ id: c.id, userId, courseId: c.id, source: "grant" as const, orderId: null, expiresOn: addDays(today(), 60), revokedAt: null, remindedAt: null, createdAt: new Date() }));
+  return db.select().from(enrollments).where(and(eq(enrollments.userId, userId), isNull(enrollments.revokedAt), gte(enrollments.expiresOn, today())));
+});
 
 export async function owns(user: User | null, courseId: string) {
   if (!user) return false;
@@ -99,6 +103,7 @@ export async function getItem(id: string): Promise<ItemRow | null> {
 export type Access = "open" | "locked" | "soon" | "hidden";
 export async function accessTo(user: User | null, i: ItemRow): Promise<Access> {
   if (can(user, "content")) return "open";
+  if (user?.preview) return "open"; // يجرب المسودة قبل ما ينشرها
   if (i.status === "draft") return "hidden";
   const live = i.status === "published" || (i.status === "scheduled" && !!i.publishOn && i.publishOn <= today());
   if (!live) return "soon";
@@ -115,17 +120,25 @@ export const currentTerm = cache(async () => {
   return t ?? null;
 });
 export async function nextExam(courseId: string) {
-  const [e] = await db.select().from(examDates).where(and(eq(examDates.courseId, courseId), gte(examDates.day, today()))).orderBy(asc(examDates.day)).limit(1);
+  const [e] = await db.select().from(examDates).where(and(eq(examDates.courseId, courseId), gte(examDates.day, today()))).orderBy(asc(examDates.day), sql`${examDates.time} nulls first`).limit(1);
   return e ?? null;
 }
-export async function currentPlan(courseId: string) {
-  const e = await db.select({ p: studyPlans, day: examDates.day }).from(examDates).innerJoin(studyPlans, eq(studyPlans.id, examDates.planId))
-    .where(and(eq(examDates.courseId, courseId), gte(examDates.day, today()))).orderBy(asc(examDates.day)).limit(1);
-  return e[0] ? { ...e[0].p, day: e[0].day } : null;
+/** خطة وحدة مع موعد اختبارها القادم إذا مربوطة بموعد */
+export async function planById(id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const [p] = await db.select().from(studyPlans).where(eq(studyPlans.id, id));
+  if (!p) return null;
+  const [e] = await db.select().from(examDates).where(and(eq(examDates.planId, id), gte(examDates.day, today()))).orderBy(asc(examDates.day)).limit(1);
+  return { p, exam: e ?? null };
+}
+/** كل خطط المادة اللي فيها محتوى: خطط الأقسام، وخطط المواعيد القادمة */
+export async function coursePlans(courseId: string) {
+  const [l, next] = await Promise.all([db.select().from(studyPlans).where(eq(studyPlans.courseId, courseId)).orderBy(asc(studyPlans.createdAt)), db.select({ id: examDates.planId }).from(examDates).where(and(eq(examDates.courseId, courseId), gte(examDates.day, today())))]);
+  return l.filter((p) => (p.sectionId || next.some((n) => n.id === p.id)) && (p.body.trim() || p.steps.length || p.itemIds.length));
 }
 
 /** خطط أقسام الاختبارات: لكل قسم خطة وحدة */
-export type SecPlan = { id: string; sectionId: string; title: string; body: string; itemIds: string[] };
+export type SecPlan = typeof studyPlans.$inferSelect & { sectionId: string };
 export const sectionPlans = async (courseId: string) => (await db.select().from(studyPlans).where(and(eq(studyPlans.courseId, courseId), isNotNull(studyPlans.sectionId)))) as SecPlan[];
 
 /* ---------- تفاصيل الدرس ---------- */

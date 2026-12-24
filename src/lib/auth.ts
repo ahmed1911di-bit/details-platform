@@ -10,13 +10,14 @@ export const MAX_DEVICES = 2;
 const SID = "details_sid", DID = "details_did";
 /** الجلسة تتجدد مع كل استخدام: ما تنتهي إلا بعد 60 يومًا بدون دخول، أو بتسجيل الخروج */
 const SESSION_DAYS = 60, COOKIE_DAYS = 400;
-export type User = typeof users.$inferSelect & { perms: string[]; deviceId: string };
+export type User = typeof users.$inferSelect & { perms: string[]; deviceId: string; /** الإدارة تتصفح كأنها طالب مشترك */ preview?: true };
 
 const cookieOpts = (days: number) => ({
   httpOnly: true, sameSite: "lax" as const, secure: appEnv() !== "development", path: "/", maxAge: days * 86400,
 });
 
-export const currentUser = cache(async (): Promise<User | null> => {
+/** صاحب الجلسة الحقيقي. لوحة التحكم وعمليات الإدارة تعتمد عليه */
+export const realUser = cache(async (): Promise<User | null> => {
   const raw = (await cookies()).get(SID)?.value;
   if (!raw) return null;
   const [row] = await db.select({ u: users, deviceId: devices.id })
@@ -32,7 +33,19 @@ export const currentUser = cache(async (): Promise<User | null> => {
   }
   return { ...row.u, perms, deviceId: row.deviceId };
 });
-export const isStaff = (u: { role: string } | null) => u?.role === "admin" || u?.role === "assistant";
+export const PREVIEW = "details_preview";
+export type Preview = "member" | "visitor";
+/** معاينة كطالب: ما تشتغل إلا لحساب إدارة، وما تعطي أحد صلاحية زيادة */
+export const previewMode = cache(async (): Promise<Preview | null> => {
+  const v = (await cookies()).get(PREVIEW)?.value;
+  return (v === "member" || v === "visitor") && isStaff(await realUser()) ? v : null;
+});
+/** المستخدم مثل ما يشوفه الموقع: في المعاينة يصير طالب مشترك أو زائر */
+export const currentUser = cache(async (): Promise<User | null> => {
+  const u = await realUser(), m = await previewMode();
+  return !m ? u : m === "visitor" ? null : { ...u!, role: "student", perms: [], preview: true };
+});
+export function isStaff(u: { role: string } | null) { return u?.role === "admin" || u?.role === "assistant"; }
 export const allowed = (u: User | null, p: Perm) => can(u, p);
 
 /** نثق بترويسة الـ IP فقط من المنصة المستضيفة (TRUST_PROXY) */

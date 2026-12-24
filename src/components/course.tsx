@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { Course, Item, Section, Tree } from "@/lib/content";
 import { percent } from "@/lib/content";
-import { count, days, daysUntil, duration, elements, fdate, fdateS, sar } from "@/lib/fmt";
+import { count, daysUntil, duration, examWhen, fdateS, people, sar } from "@/lib/fmt";
 import { DRILL, shortTitle, splitTitle } from "@/lib/labels";
 import { priceNow } from "@/lib/price";
 import { CourseArt, coverOf } from "./cover";
+import { Left } from "./left";
 import { Price } from "./price";
 import { BadgeChip, Bar, Bd, Ic, TYPE_LABEL, TypeIcon } from "./ui";
 
@@ -38,7 +39,7 @@ export function SectionBody({ s, v, cur, forceOpen }: { s: Section; v: View; cur
       {s.folders.filter((f) => f.items.length || !forceOpen).map((f) => {
         const p = percent(f.items, v.done);
         return (
-          <details key={f.id} className="fold" open={forceOpen || f.items.some((i) => i.id === cur)}>
+          <details key={f.id} id={cur ? undefined : `f-${f.id}`} className="fold" open={forceOpen || f.items.some((i) => i.id === cur)}>
             <summary className="foldh"><Ic n="folder" /><b>{f.name}</b><span className="sp" />{v.student && f.items.length > 0 && <span className="xs mut">{p}%</span>}{v.student && p === 100 && <Ic n="check" c="donec" />}<span className="chev"><Ic n="chev" /></span></summary>
             <div className="foldb">{f.items.map((i) => <ItemRow key={i.id} i={i} v={v} cur={i.id === cur} />)}{!f.items.length && <div className="xs mut" style={{ padding: "10px 34px" }}>ما نزل شي في هذا المجلد للحين</div>}</div>
           </details>
@@ -65,15 +66,15 @@ export function CourseCard({ c, t, v }: { c: Course; t: Tree; v: View }) {
 /** عرض المجموعات: يوديه لصفحة إنشاء الرابط */
 export function GroupOffer({ c }: { c: Pick<Course, "slug" | "price" | "salePrice" | "saleUntil" | "groupPrice" | "groupMin"> }) {
   if (!c.groupPrice || c.groupPrice >= priceNow(c)) return null;
-  return <div className="goffer sm"><Ic n="users" /><span><b>معك زملاء؟</b> {sar(c.groupPrice)} للشخص إذا كنتم {c.groupMin} أو أكثر</span><Link className="btn" href={`/group/new?c=${c.slug}`}>اشتراك مجموعة</Link></div>;
+  return <div className="goffer sm"><Ic n="users" /><span><b>معك مجموعة؟</b> {sar(c.groupPrice)} للشخص إذا كنتم {people(c.groupMin)}</span><Link className="btn" href={`/group/new?c=${c.slug}`}>اشتراك مجموعة</Link></div>;
 }
 
 /** دفع ضمن مجموعة وينتظر اكتمالها */
 export const GroupWait = ({ g }: { g: { code: string; paid: number; min: number; name: string } }) => <div className="alert info" style={{ marginTop: 14 }}><Ic n="users" /><span style={{ flex: "1 1 200px" }}><b>وصلنا دفعك في مجموعة <Bd>{g.name}</Bd>.</b> دفع {g.paid} من {g.min}، وتنفتح لك المادة أول ما تتفعل المجموعة.</span><Link className="btn" href={`/group/${g.code}`}>افتح المجموعة</Link></div>;
 
-export function Countdown({ e, course, href }: { e: { name: string; day: string; planId: string | null }; course: string; href?: string }) {
+export function Countdown({ e, course }: { e: { name: string; day: string; time: string | null; planId: string | null }; course: string }) {
   const n = daysUntil(e.day);
   return (
-    <div className={`cd ${n <= 3 ? "hot" : ""}`}><Ic n="timer" /><div><b><Bd>{e.name}</Bd> <Bd>{course}</Bd> {n === 0 ? "اليوم" : n === 1 ? "بكرة" : `بعد ${days(n)}`}</b><div className="xs">{fdate(e.day)}</div></div><span className="sp" />{e.planId && href && <Link className="btn" href={href}><Ic n="list" /> خطة المذاكرة</Link>}</div>
+    <div className={`cd ${n <= 3 ? "hot" : ""}`}><Ic n="timer" /><div><b><Bd>{e.name}</Bd> <Bd>{course}</Bd> <Left day={e.day} time={e.time} /></b><div className="xs">{examWhen(e.day, e.time)}</div></div><span className="sp" />{e.planId && <Link className="btn" href={`/plan/${e.planId}`}><Ic n="list" /> خطة المذاكرة</Link>}</div>
   );
 }

@@ -5,7 +5,8 @@
 import { eq } from "drizzle-orm";
 import { closeDb, courses, db, folders, items, sections, settings, surveyQuestions, users } from "../src/db";
 import { DEFAULTS } from "../src/lib/settings";
-import { applyStructure, applyTexts, applyTweaks, applyWords, applyHeads } from "./structure";
+import { applyStructure, applyTexts, applyTweaks, applyWords, applyHeads, applyPrices } from "./structure";
+import { applyIntros } from "./intros";
 import { LEGAL } from "./texts";
 
 const COURSES = [
@@ -52,6 +53,9 @@ await applyTweaks();
 await applyTexts();
 await applyWords();
 await applyHeads();
+await applyPrices();
+// الفيديو النموذج كماليات: لو تعذّر ما يوقف تشغيل الموقع
+await applyIntros().catch((e) => console.error("تعذّر فيديو التعريف النموذج", e));
 
 const phone = process.env.ADMIN_PHONE?.trim() || null, email = process.env.ADMIN_EMAIL?.trim().toLowerCase() || null;
 if (phone && !/^05\d{8}$/.test(phone)) throw new Error("ADMIN_PHONE لازم يكون بصيغة 05XXXXXXXX");

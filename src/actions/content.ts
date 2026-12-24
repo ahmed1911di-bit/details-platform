@@ -1,11 +1,12 @@
 import { and, asc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { z } from "zod";
-import { courses, db, examVideos, folders, itemFiles, items, javaFiles, mediaAssets, pastExams, questions, quizzes, sections, studyPlans, timestamps, type Tx } from "@/db";
+import { courses, db, examVideos, folders, itemFiles, items, javaFiles, mediaAssets, pastExams, questions, quizzes, sections, studyPlans, timestamps, type Db, type Tx } from "@/db";
 import { bad, missing } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { clock, elements, parseClock } from "@/lib/fmt";
 import { cleanCode } from "@/lib/java";
-import { BADGE_KEYS, blanksOf, EXAM_FOLDERS, EXAM_KINDS } from "@/lib/labels";
+import { BADGE_KEYS, blanksOf, EXAM_FOLDERS, EXAM_KINDS, QTYPE, shortTitle, type QType } from "@/lib/labels";
+import { parseRow, Q_COLS } from "@/lib/quiz-import";
 import { deleteAsset, finishUpload, refreshAsset, startUpload } from "@/lib/media";
 import { regrade } from "@/lib/quiz";
 import { getSettings, saveSetting } from "@/lib/settings";
@@ -24,8 +25,9 @@ const theItem = async (i: string, tx: Tx | typeof db = db) => one(await tx.selec
 const nextPos = async (tx: Tx | typeof db, sectionId: string) => ((await tx.select({ m: max(items.position) }).from(items).where(eq(items.sectionId, sectionId)))[0].m ?? -1) + 1;
 
 /* ---------- الأقسام ---------- */
-export const chapterAdd = action(content, z.object({ courseId: id, title }), async ({ courseId, title }, user) => {
-  const tpl = (await getSettings()).folderTemplate;
+export const chapterAdd = action(content, z.object({ courseId: id, title, folders: z.array(z.string().trim().min(1).max(60)).max(12).optional(), keep: z.boolean().default(false) }), async ({ courseId, title, folders: own, keep }, user) => {
+  const tpl = own ?? (await getSettings()).folderTemplate;
+  if (keep && own?.length) await saveSetting("folderTemplate", own);
   return db.transaction(async (tx) => {
     await tx.execute(sql`select 1 from courses where id = ${courseId} for update`);
     const secs = await tx.select().from(sections).where(eq(sections.courseId, courseId)).orderBy(asc(sections.position));
@@ -39,12 +41,13 @@ export const chapterAdd = action(content, z.object({ courseId: id, title }), asy
   });
 });
 /** قسم جديد أو عنوان يجمع الأقسام اللي تحته (head)، قبل القسم المختار أو في الآخر */
-export const sectionAdd = action(content, z.object({ courseId: id, kind: z.enum(["exams", "tutorials", "head"]), title, before: id.nullable().default(null) }), async ({ courseId, kind, title, before }, user) => db.transaction(async (tx) => {
+export const sectionAdd = action(content, z.object({ courseId: id, kind: z.enum(["exams", "tutorials", "head"]), title, before: id.nullable().default(null), folders: z.array(z.string().trim().min(1).max(60)).max(20).optional() }), async ({ courseId, kind, title, before, folders: own }, user) => db.transaction(async (tx) => {
   await tx.execute(sql`select 1 from courses where id = ${courseId} for update`);
   const secs = await tx.select().from(sections).where(eq(sections.courseId, courseId)).orderBy(asc(sections.position)), k = before ? secs.findIndex((s) => s.id === before) : -1, at = k >= 0 ? k : secs.length;
   for (const [i, s] of secs.entries()) await tx.update(sections).set({ position: i >= at ? i + 1 : i }).where(eq(sections.id, s.id));
   const [s] = await tx.insert(sections).values({ courseId, kind, title, position: at }).returning();
-  if (kind === "exams") await tx.insert(folders).values(EXAM_FOLDERS.map((name, position) => ({ sectionId: s.id, name, position })));
+  const names = kind === "head" ? [] : own ?? (kind === "exams" ? EXAM_FOLDERS : []);
+  if (names.length) await tx.insert(folders).values(names.map((name, position) => ({ sectionId: s.id, name, position })));
   await audit(user, kind === "head" ? "أضاف عنوانًا" : "أضاف قسمًا", title, tx);
   return { id: s.id };
 }));
@@ -270,11 +273,6 @@ export const examSave = action(content, z.object({
 });
 
 /* ---------- القالب ونسخ المادة ---------- */
-export const templateSave = action(content, z.object({ names: z.array(fname).min(1, "اكتب مجلدًا واحدًا على الأقل").max(12) }), async ({ names }, user) => {
-  await saveSetting("folderTemplate", names);
-  await audit(user, "عدّل قالب المجلدات", names.join("، "));
-  return { ok: true };
-});
 /** نسخ هيكل المادة للفصل القادم: مادة جديدة بنفس الأقسام والمجلدات والعناوين كمسودات، والملفات مربوطة من المكتبة بدون تكرار */
 export const cloneCourse = action(content, z.object({ courseId: id, label: z.string().trim().min(1, "اكتب اسم الفصل").max(60) }), async ({ courseId, label }, user) => {
   const c = one(await db.select().from(courses).where(eq(courses.id, courseId)));
@@ -304,11 +302,11 @@ export const cloneCourse = action(content, z.object({ courseId: id, label: z.str
       await copy(timestamps); await copy(itemFiles); await copy(javaFiles); await copy(examVideos);
       for (const x of await tx.select().from(pastExams).where(eq(pastExams.itemId, old))) await tx.insert(pastExams).values({ ...x, itemId: now });
       for (const x of await tx.select().from(quizzes).where(eq(quizzes.itemId, old))) await tx.insert(quizzes).values({ ...x, itemId: now });
-      for (const { id: _i, ...x } of await tx.select().from(questions).where(and(eq(questions.itemId, old), isNull(questions.deletedAt)))) await tx.insert(questions).values({ ...x, itemId: now, lessonItemId: x.lessonItemId ? map.get(x.lessonItemId) ?? null : null });
+      for (const { id: _i, ...x } of await tx.select().from(questions).where(and(eq(questions.itemId, old), isNull(questions.deletedAt)))) await tx.insert(questions).values({ ...x, itemId: now, lessonItemId: null, lessonIds: x.lessonIds.flatMap((l) => map.get(l) ?? []) });
       const [i] = await tx.select().from(items).where(eq(items.id, now));
       if (i.solutionItemId) await tx.update(items).set({ solutionItemId: map.get(i.solutionItemId) ?? null }).where(eq(items.id, now));
     }
-    for (const { id: _i, createdAt: _c, ...x } of await tx.select().from(studyPlans).where(eq(studyPlans.courseId, courseId))) if (x.sectionId) await tx.insert(studyPlans).values({ ...x, courseId: nc.id, sectionId: secMap.get(x.sectionId), itemIds: x.itemIds.map((k) => map.get(k)).filter((k) => !!k) as string[] });
+    for (const { id: _i, createdAt: _c, ...x } of await tx.select().from(studyPlans).where(eq(studyPlans.courseId, courseId))) if (x.sectionId) await tx.insert(studyPlans).values({ ...x, courseId: nc.id, sectionId: secMap.get(x.sectionId), itemIds: x.itemIds.flatMap((k) => map.get(k) ?? []), steps: x.steps.map((st) => ({ ...st, itemIds: st.itemIds.flatMap((k) => map.get(k) ?? []) })) });
     await audit(user, "نسخ هيكل المادة", nc.name, tx);
     return { slug, name: nc.name, sections: secs.length, items: n };
   });
@@ -445,7 +443,8 @@ export const bulkImport = action(bulk, z.object({ rows: z.array(z.array(z.string
 
 /* ---------- بناء الاختبارات القصيرة ---------- */
 const quiz = { perm: "quizzes" } as const;
-export const quizSettings = action(quiz, z.object({ itemId: id, minutes: z.number().int().min(1, "أقل مدة دقيقة واحدة").max(240), oneByOne: z.boolean().optional(), interactive: z.boolean().optional() }), async ({ itemId, ...v }, user) => {
+const how = { interactive: z.boolean().default(false), timed: z.boolean().default(true), minutes: z.number().int().min(1, "أقل مدة دقيقة واحدة").max(240).default(10), oneByOne: z.boolean().default(false) };
+export const quizSettings = action(quiz, z.object({ itemId: id, ...how }), async ({ itemId, ...v }, user) => {
   one(await db.update(quizzes).set(v).where(eq(quizzes.itemId, itemId)).returning());
   await audit(user, "عدّل إعدادات اختبار", (await theItem(itemId)).title);
   return { ok: true };
@@ -457,11 +456,11 @@ const place = async (sectionId: string, folderId: string | null) => {
   if (folderId) one(await db.select().from(folders).where(and(eq(folders.id, folderId), eq(folders.sectionId, sectionId))), "المجلد غير موجود");
   return s;
 };
-export const quizAdd = action(quiz, z.object({ sectionId: id, folderId: id.nullable(), title, interactive: z.boolean().default(false) }), async ({ sectionId, folderId, title, interactive }, user) => {
+export const quizAdd = action(quiz, z.object({ sectionId: id, folderId: id.nullable(), title, ...how }), async ({ sectionId, folderId, title, ...v }, user) => {
   const s = await place(sectionId, folderId);
   return db.transaction(async (tx) => {
     const [i] = await tx.insert(items).values({ courseId: s.courseId, sectionId, folderId, type: "quiz", title, position: await nextPos(tx, sectionId) }).returning();
-    await tx.insert(quizzes).values({ itemId: i.id, interactive });
+    await tx.insert(quizzes).values({ itemId: i.id, ...v });
     await audit(user, "أضاف اختبارًا قصيرًا", title, tx);
     return { id: i.id };
   });
@@ -477,14 +476,11 @@ export const quizPlace = action(quiz, z.object({ itemId: id, sectionId: id, fold
   await audit(user, status !== i.status ? `غيّر حالة الاختبار إلى ${STATUS_AR[status]}` : moved ? "نقل اختبارًا" : "عدّل اختبارًا", title);
   return { ok: true };
 });
-export const questionSave = action(quiz, z.object({
-  id: id.optional(), itemId: id, type: z.enum(["mcq", "output", "error", "complete", "code"]), points: z.number().int("الدرجة رقم صحيح").min(1, "أقل درجة 1").max(100).default(1), answerMode: z.enum(["text", "file", "both"]).default("both"), fileMediaId: id.nullable().default(null), prompt: z.string().trim().max(3000), code: z.string().max(20_000).default(""),
-  options: z.array(z.string().trim().max(1000)).max(8).default([]), correctIndex: z.number().int().min(0).max(7).default(0), errorLine: z.number().int().min(0).max(9999).default(0),
-  accepted: z.array(z.string().max(5000)).max(30).default([]), caseSensitive: z.boolean().default(true), explanation: z.string().trim().max(5000).default(""), hint: z.string().trim().max(1000).default(""), lessonItemId: id.nullable().default(null),
-}), async ({ id, ...v }, user) => {
+const manualQ = (t: string) => t === "code" || t === "essay";
+/** يرتب السؤال ويتأكد إنه كامل. نفس الفحص للإضافة اليدوية وللرفع من Excel */
+function tidy<T extends { type: keyof typeof QTYPE; prompt: string; code: string; options: string[]; correctIndex: number; errorLine: number; accepted: string[]; fileMediaId?: string | null }>(v: T): T {
   v.code = cleanCode(v.code).replace(/\s+$/, "");
   if (v.type !== "code") v.fileMediaId = null;
-  if (v.fileMediaId && one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, v.fileMediaId)), "الملف غير موجود في المكتبة").kind !== "pdf") throw bad("ورقة السؤال لازم تكون PDF");
   if (!v.prompt) { if (!v.fileMediaId) throw bad(v.type === "code" ? "اكتب السؤال أو ارفع ملفه" : "اكتب نص السؤال"); v.prompt = "حل السؤال اللي في الملف"; }
   if (v.type === "complete") {
     const n = blanksOf(v.code);
@@ -496,21 +492,53 @@ export const questionSave = action(quiz, z.object({
   if (v.type === "mcq") {
     if (v.options.filter(Boolean).length < 2 || v.options.some((o) => !o)) throw bad("اكتب خيارين على الأقل بدون خيارات فاضية");
     if (v.correctIndex >= v.options.length) throw bad("حدد الخيار الصحيح");
-  } else if (v.type !== "code") {
+  } else if (!manualQ(v.type)) {
     if (!v.code) throw bad("السؤال يحتاج كود");
     if (!v.accepted.length) throw bad("أضف إجابة مقبولة واحدة على الأقل");
     if (v.type === "error" && (v.errorLine < 1 || v.errorLine > v.code.split("\n").length)) throw bad("رقم سطر الخطأ خارج الكود");
   }
+  return v;
+}
+const nextQ = async (itemId: string, tx: Db = db) => ((await tx.select({ m: max(questions.position) }).from(questions).where(eq(questions.itemId, itemId)))[0].m ?? -1) + 1;
+export const questionSave = action(quiz, z.object({
+  id: id.optional(), itemId: id, type: z.enum(Object.keys(QTYPE) as [QType, ...QType[]]), points: z.number().int("الدرجة رقم صحيح").min(1, "أقل درجة 1").max(100).default(1), answerMode: z.enum(["text", "file", "both"]).default("both"), fileMediaId: id.nullable().default(null), prompt: z.string().trim().max(3000), code: z.string().max(20_000).default(""),
+  options: z.array(z.string().trim().max(1000)).max(8).default([]), correctIndex: z.number().int().min(0).max(7).default(0), errorLine: z.number().int().min(0).max(9999).default(0),
+  accepted: z.array(z.string().max(5000)).max(30).default([]), caseSensitive: z.boolean().default(true), explanation: z.string().trim().max(5000).default(""), hint: z.string().trim().max(1000).default(""), lessonIds: z.array(id).max(10, "الحد الأعلى 10 دروس للسؤال").default([]),
+}), async ({ id, ...v }, user) => {
+  tidy(v);
+  if (v.fileMediaId && one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, v.fileMediaId)), "الملف غير موجود في المكتبة").kind !== "pdf") throw bad("ورقة السؤال لازم تكون PDF");
   if (id) {
     one(await db.update(questions).set(v).where(and(eq(questions.id, id), eq(questions.itemId, v.itemId))).returning());
     await regrade(id);
   } else {
     one(await db.select().from(quizzes).where(eq(quizzes.itemId, v.itemId)), "الاختبار غير موجود");
-    const [{ m }] = await db.select({ m: max(questions.position) }).from(questions).where(eq(questions.itemId, v.itemId));
-    await db.insert(questions).values({ ...v, position: (m ?? -1) + 1 });
+    await db.insert(questions).values({ ...v, position: await nextQ(v.itemId) });
   }
   await audit(user, id ? "عدّل سؤالًا" : "أضاف سؤالًا", v.prompt.slice(0, 80));
   return { ok: true };
+});
+/** أسئلة من ملف Excel: معاينة أول، وبعدها إضافة الصفوف السليمة دفعة وحدة */
+export const questionsImport = action(quiz, z.object({ itemId: id, b64: z.string().max(14_000_000), save: z.boolean() }), async ({ itemId, b64, save }, user) => {
+  const i = await theItem(itemId);
+  if (i.type !== "quiz") throw missing();
+  const [head = [], ...body] = readXlsx(new Uint8Array(Buffer.from(b64, "base64"))), nice = (x: string) => x.replace(/\s/g, ""), at = new Map(Q_COLS.map((c) => [c, head.findIndex((h) => nice(h) === nice(c))]));
+  const lost = ["النوع", "السؤال", "الإجابة"].filter((c) => at.get(c)! < 0);
+  if (lost.length) throw bad(`الأعمدة الناقصة في الملف: ${lost.join("، ")}. نزّل النموذج وعبّيه.`);
+  if (!body.length) throw bad("الملف ما فيه أسئلة");
+  if (body.length > 200) throw bad("الحد الأعلى 200 سؤال في الملف الواحد");
+  const lessons = await db.select({ id: items.id, title: items.title }).from(items).where(and(eq(items.courseId, i.courseId), inArray(items.type, ["video", "text"])));
+  const rows = body.map((r, k) => {
+    const x = parseRow((c) => (at.get(c)! < 0 ? "" : r[at.get(c)!] ?? "").trim()), n = k + 2;
+    if ("problem" in x) return { n, type: r[at.get("النوع")!] ?? "", prompt: r[at.get("السؤال")!] ?? "", problem: x.problem, note: "", q: null };
+    const found = x.q.lessons.map((t) => lessons.find((l) => plain(l.title) === plain(t) || plain(shortTitle(l.title)) === plain(t))), gone = x.q.lessons.filter((_, j) => !found[j]);
+    try { const { lessons: _l, ...q } = tidy(x.q); return { n, type: QTYPE[q.type], prompt: q.prompt, problem: "", note: gone.length ? `ما لقينا درس: ${gone.join("، ")}` : "", q: { ...q, lessonIds: found.filter((l) => !!l).map((l) => l.id).slice(0, 10) } }; } catch (e) { return { n, type: QTYPE[x.q.type], prompt: x.q.prompt, problem: (e as Error).message, note: "", q: null }; }
+  });
+  const good = rows.flatMap((r) => (r.q ? [r.q] : []));
+  if (save) {
+    if (!good.length) throw bad("ما فيه أسئلة سليمة نضيفها");
+    await db.transaction(async (tx) => { const from = await nextQ(itemId, tx); await tx.insert(questions).values(good.map((q, k) => ({ ...q, itemId, position: from + k }))); await audit(user, "أضاف أسئلة من Excel", `${i.title}: ${good.length}`, tx); });
+  }
+  return { added: save ? good.length : 0, good: good.length, rows: rows.map(({ q: _q, ...r }) => r) };
 });
 export const questionDelete = action(quiz, z.object({ id }), async ({ id }, user) => {
   const q = one(await db.update(questions).set({ deletedAt: new Date() }).where(eq(questions.id, id)).returning());

@@ -1,22 +1,36 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { bytes, clock } from "@/lib/fmt";
-import { call, Confirm, useAct } from "../client";
+import { bytes, clock, count, fdateS } from "@/lib/fmt";
+import { call, Confirm, Modal, useAct } from "../client";
 import { Bd, Empty, Ic, TypeIcon } from "../ui";
 import { Rename } from "./forms";
 import { STATUS_MEDIA, UploadBox, type AssetLite } from "./upload";
 
-export function MediaTable({ list }: { list: (AssetLite & { error: string | null })[] }) {
-  const [q, setQ] = useState(""), [f, setF] = useState(""), [del, setDel] = useState<AssetLite | null>(null), { busy, run } = useAct(), r = useRouter();
+type A = AssetLite & { error: string | null; courses: string[]; at: string };
+const KINDS = [["", "الكل"], ["video", "فيديو"], ["pdf", "PDF"], ["html", "تفاعلي"]] as const, FREE = "غير مستخدم", MANY = "مستخدم في أكثر من مادة";
+const files = (n: number) => count(n, "ملف واحد", "ملفان", "ملفات", "ملفًا");
+/** المكتبة مفهرسة حسب المادة أو النوع، ومعها بحث وترتيب */
+export function MediaTable({ list }: { list: A[] }) {
+  const [q, setQ] = useState(""), [kind, setKind] = useState(""), [by, setBy] = useState<"course" | "kind" | "none">("course"), [sort, setSort] = useState<"new" | "name" | "size">("new"), [del, setDel] = useState<A | null>(null), [up, setUp] = useState(false), [shown, setShown] = useState(new Set<string>()), { busy, run } = useAct(), r = useRouter();
   const wait = list.filter((a) => a.status === "processing").map((a) => a.id), key = wait.join();
   useEffect(() => { if (!key) return; const t = setInterval(async () => { const s = await call("assetStatus", { ids: key.split(",").slice(0, 50) }).catch(() => []); if (s.some((x) => x.status !== "processing")) r.refresh(); }, 5000); return () => clearInterval(t); }, [key, r]);
-  const l = list.filter((a) => (!q || `${a.name} ${a.uses.join(" ")}`.toLowerCase().includes(q.toLowerCase())) && (!f || (f === "unused" ? !a.uses.length : a.kind === f)));
+  const hit = list.filter((a) => !q.trim() || `${a.name} ${a.uses.join(" ")}`.toLowerCase().includes(q.trim().toLowerCase())), bad = hit.filter((a) => a.status === "failed" || a.status === "uploading");
+  const l = hit.filter((a) => (kind === "bad" ? bad.includes(a) : !kind || a.kind === kind)).sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name, "ar", { numeric: true }) : sort === "size" ? b.size - a.size : b.at.localeCompare(a.at)));
+  const where = (a: A) => (by === "none" ? "كل الملفات" : by === "kind" ? KINDS.find(([k]) => k === a.kind)![1] : !a.courses.length ? FREE : a.courses.length > 1 ? MANY : a.courses[0]);
+  const last = (g: string) => (g === FREE ? 2 : g === MANY ? 1 : 0), groups = [...Map.groupBy(l, where)].sort(([a], [b]) => last(a) - last(b) || a.localeCompare(b, "ar", { numeric: true }));
+  const row = (a: A) => (
+    <div className="mdr" key={a.id}><TypeIcon t={a.kind} /><div className="nm"><bdi>{a.name}</bdi><div className="xs mut">{a.durationSec ? `${clock(a.durationSec)} · ` : ""}{bytes(a.size)} · {fdateS(new Date(a.at))}{a.status !== "ready" && <> <span className={`chip ${STATUS_MEDIA[a.status][1]}`}>{STATUS_MEDIA[a.status][0]}</span></>}</div>{a.error && <div className="err">{a.error}</div>}
+      {a.uses.length === 1 ? <div className="xs mut"><Bd>{a.uses[0]}</Bd></div> : a.uses.length > 1 && <details><summary>مستخدم في {count(a.uses.length, "مكان", "مكانين", "أماكن", "مكانًا")}</summary>{a.uses.map((u) => <div key={u}><Bd>{u}</Bd></div>)}</details>}</div>
+      <Rename name="mediaRename" id={a.id} value={a.name} field="name" title="تغيير اسم الملف" />{!a.uses.length && <button className="btn icon danger" onClick={() => setDel(a)} aria-label={`حذف ${a.name}`}><Ic n="trash" /></button>}</div>
+  );
   return (
-    <><UploadBox multiple onDone={() => r.refresh()} />
-      <div className="row"><div className="search" style={{ flex: "1 1 240px" }}><Ic n="search" /><input type="search" placeholder="ابحث باسم الملف أو مكان الاستخدام" value={q} onChange={(e) => setQ(e.target.value)} aria-label="بحث في المكتبة" /></div><select className="fit" value={f} onChange={(e) => setF(e.target.value)} aria-label="تصفية"><option value="">الكل</option><option value="video">فيديو</option><option value="pdf">PDF</option><option value="html">HTML</option><option value="unused">غير مستخدم</option></select></div>
-      {l.length ? <div className="card" style={{ padding: 0, overflow: "hidden" }}><table className="stack"><thead><tr><th>الملف</th><th>الحالة</th><th className="num">المدة / الحجم</th><th>وين مستخدم</th><th /></tr></thead><tbody>{l.slice(0, 200).map((a) => <tr key={a.id}><td data-l="الملف"><span className="row" style={{ flexWrap: "nowrap" }}><TypeIcon t={a.kind} /><bdi className="sm" style={{ overflowWrap: "anywhere" }}>{a.name}</bdi></span></td><td data-l="الحالة"><span className={`chip ${STATUS_MEDIA[a.status][1]}`}>{STATUS_MEDIA[a.status][0]}</span>{a.error && <div className="err">{a.error}</div>}</td><td className="num" data-l="المدة / الحجم">{a.durationSec ? `${clock(a.durationSec)} · ` : ""}{bytes(a.size)}</td><td data-l="وين مستخدم" className="xs">{a.uses.map((u) => <div key={u}><Bd>{u}</Bd></div>)}{!a.uses.length && <span className="chip">غير مستخدم</span>}{a.uses.length > 1 && <span className="chip warn">مستخدم في {a.uses.length} أماكن</span>}</td><td><span className="row" style={{ flexWrap: "nowrap", gap: 6 }}><Rename name="mediaRename" id={a.id} value={a.name} field="name" title="تغيير اسم الملف" />{!a.uses.length && <button className="btn icon danger" onClick={() => setDel(a)} aria-label={`حذف ${a.name}`}><Ic n="trash" /></button>}</span></td></tr>)}</tbody></table></div> : <Empty>{list.length ? "ما فيه ملفات تطابق البحث." : "المكتبة فاضية. ارفع أول ملف من فوق."}</Empty>}
-      {l.length > 200 && <p className="mut sm">نعرض أول 200 من {l.length}. استخدم البحث.</p>}
+    <><div className="row"><div className="search" style={{ flex: "1 1 220px" }}><Ic n="search" /><input type="search" placeholder="ابحث باسم الملف أو الدرس" value={q} onChange={(e) => setQ(e.target.value)} aria-label="بحث في المكتبة" /></div><button className="btn pri" onClick={() => setUp(true)}><Ic n="upload" /> رفع ملفات</button></div>
+      <div className="fchips" role="group" aria-label="نوع الملف">{KINDS.map(([k, t]) => <button key={k} className={kind === k ? "on" : ""} aria-pressed={kind === k} onClick={() => setKind(k)}>{t} <b>{k ? hit.filter((a) => a.kind === k).length : hit.length}</b></button>)}{bad.length > 0 && <button className={kind === "bad" ? "on" : ""} aria-pressed={kind === "bad"} onClick={() => setKind("bad")}>فيها مشكلة <b>{bad.length}</b></button>}</div>
+      <div className="row sm"><label className="row">التقسيم<select className="fit" value={by} onChange={(e) => setBy(e.target.value as typeof by)}><option value="course">حسب المادة</option><option value="kind">حسب النوع</option><option value="none">بدون</option></select></label><label className="row">الترتيب<select className="fit" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}><option value="new">الأحدث</option><option value="name">الاسم</option><option value="size">الأكبر حجمًا</option></select></label></div>
+      {groups.map(([g, v]) => { const all = shown.has(by + g), cut = all ? v : v.slice(0, 40); return <details className="card mdg" key={by + g} open={groups.length === 1 || !!q.trim()}><summary><b><Bd>{g}</Bd></b><span className="chip">{files(v.length)}</span><span className="sp" /><span className="xs mut">{bytes(v.reduce((n, a) => n + a.size, 0))}</span><span className="chev"><Ic n="chev" /></span></summary>{cut.map(row)}{!all && v.length > cut.length && <div style={{ padding: 12 }}><button className="btn" onClick={() => setShown(new Set([...shown, by + g]))}>عرض الباقي ({v.length - cut.length})</button></div>}</details>; })}
+      {!l.length && <Empty>{list.length ? "ما لقينا ملفات بهذا البحث." : "ما فيه ملفات للحين. اضغط «رفع ملفات»."}</Empty>}
+      {up && <Modal wide title="رفع ملفات" onClose={() => setUp(false)}><UploadBox multiple onDone={() => r.refresh()} /></Modal>}
       {del && <Confirm title="حذف الملف" text={<>ينحذف <bdi>{del.name}</bdi> نهائيًا وما نقدر نرجعه.</>} yes="احذف الملف" busy={busy} onClose={() => setDel(null)} onYes={async () => { await run(() => call("mediaDelete", { id: del.id }), "انحذف الملف"); setDel(null); }} />}</>
   );
 }

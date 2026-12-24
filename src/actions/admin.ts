@@ -1,19 +1,20 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import {
-  announcements, coupons, courses, db, enrollments, examDates, groups, items, lessonQuestions, mediaAssets, pendingReviews, questions, sections, sessions, staffPermissions, studyPlans, surveyQuestions, terms, testimonials, users,
+  announcements, coupons, courses, db, enrollments, examDates, folders, groups, items, lessonQuestions, marketers, mediaAssets, orders, pendingReviews, questions, sections, sessions, staffPermissions, studyPlans, surveyQuestions, terms, testimonials, users,
 } from "@/db";
 import { bad, missing } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { activate } from "@/lib/groups";
-import { revokeAllDevices } from "@/lib/auth";
-import { fdate, today } from "@/lib/fmt";
+import { PREVIEW, revokeAllDevices } from "@/lib/auth";
+import { examWhen, fdate, today } from "@/lib/fmt";
 import { audience, notify } from "@/lib/messaging";
 import { refundOrder } from "@/lib/pay";
 import { ASSIGNABLE, can, type Perm } from "@/lib/perms";
 import { gradeCode, quizTitle, regrade } from "@/lib/quiz";
-import { saveSetting } from "@/lib/settings";
-import { undoLast } from "@/lib/undo";
+import { getSettings, saveSetting } from "@/lib/settings";
+import { redoLast, undoLast } from "@/lib/undo";
 import { email, phone } from "./auth";
 import { action } from "./define";
 
@@ -35,9 +36,9 @@ export const annAdd = action(p("announcements"), z.object({ courseId: id.nullabl
   const sent = ping ? await notify(await audience(v.courseId), "ann", `إعلان: ${v.title}`, "/announcements") : 0;
   return { sent };
 });
-export const annSave = action(p("announcements"), z.object({ id, pinned: z.boolean() }), async ({ id, pinned }, user) => {
-  const a = one(await db.update(announcements).set({ pinned }).where(eq(announcements.id, id)).returning());
-  await audit(user, pinned ? "ثبّت إعلانًا" : "ألغى تثبيت إعلان", a.title);
+export const annSave = action(p("announcements"), z.object({ id, pinned: z.boolean().optional(), title: line("اكتب العنوان").optional(), body: line("اكتب نص الإعلان", 5000).optional() }), async ({ id, ...v }, user) => {
+  const a = one(await db.update(announcements).set(v).where(eq(announcements.id, id)).returning());
+  await audit(user, v.title ? "عدّل إعلانًا" : v.pinned ? "ثبّت إعلانًا" : "ألغى تثبيت إعلان", a.title);
   return ok;
 });
 export const annDelete = action(p("announcements"), z.object({ id }), async ({ id }, user) => {
@@ -47,37 +48,41 @@ export const annDelete = action(p("announcements"), z.object({ id }), async ({ i
 });
 
 /* ---------- خطط المذاكرة ومواعيد الاختبارات ---------- */
-export const planAdd = action(p("plans"), z.object({ courseId: id, examName: line("اكتب اسم الاختبار", 80), day, title: z.string().trim().max(200), itemIds: z.array(id).max(300), planId: id.nullable().default(null) }), async ({ courseId, examName, day, title, itemIds, planId }, user) => {
-  if (day < today()) throw bad("تاريخ الاختبار لازم يكون قادم");
-  const own = new Set((await db.select({ id: items.id }).from(items).where(eq(items.courseId, courseId))).map((i) => i.id));
-  if (itemIds.some((i) => !own.has(i))) throw bad("فيه عنصر من مادة ثانية");
-  await db.transaction(async (tx) => {
-    const [plan] = planId ? await tx.select().from(studyPlans).where(and(eq(studyPlans.id, planId), eq(studyPlans.courseId, courseId))) : itemIds.length ? await tx.insert(studyPlans).values({ courseId, title: title || `خطة المذاكرة: ${examName}`, itemIds }).returning() : [];
-    await tx.insert(examDates).values({ courseId, name: examName, day, planId: plan?.id });
-    await audit(user, plan ? "أضاف خطة مذاكرة" : "أضاف موعد اختبار", `${examName} — ${fdate(day)}`, tx);
-  });
+const hour = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "اختر وقتًا صحيحًا").nullable().default(null);
+const planOfCourse = async (planId: string | null, courseId: string) => { if (planId) one(await db.select({ id: studyPlans.id }).from(studyPlans).where(and(eq(studyPlans.id, planId), eq(studyPlans.courseId, courseId))), "الخطة غير موجودة في هذه المادة"); };
+/** موعد اختبار: يوم ووقت، وخطة مذاكرة اختيارية */
+export const examDateSave = action(p("plans"), z.object({ id: id.optional(), courseId: id, name: line("اكتب اسم الاختبار", 80), day, time: hour, planId: id.nullable().default(null) }), async ({ id: k, courseId, ...v }, user) => {
+  await theCourse(courseId); await planOfCourse(v.planId, courseId);
+  if (!k && v.day < today()) throw bad("تاريخ الاختبار لازم يكون قادم");
+  if (k) one(await db.update(examDates).set(v).where(and(eq(examDates.id, k), eq(examDates.courseId, courseId))).returning()); else await db.insert(examDates).values({ courseId, ...v });
+  await audit(user, k ? "عدّل موعد اختبار" : "أضاف موعد اختبار", `${v.name} — ${examWhen(v.day, v.time)}`);
   return ok;
 });
-export const examDay = action(p("plans"), z.object({ id, day }), async ({ id, day }, user) => {
-  const e = one(await db.update(examDates).set({ day }).where(eq(examDates.id, id)).returning());
-  await audit(user, "عدّل موعد اختبار", `${e.name} — ${fdate(day)}`);
-  return ok;
-});
-export const planDelete = action(p("plans"), z.object({ id }), async ({ id }, user) => {
+export const examDateDelete = action(p("plans"), z.object({ id }), async ({ id }, user) => {
   const e = one(await db.delete(examDates).where(eq(examDates.id, id)).returning());
-  if (e.planId) await db.delete(studyPlans).where(and(eq(studyPlans.id, e.planId), isNull(studyPlans.sectionId))); // خطة القسم تبقى
   await audit(user, "حذف موعد اختبار", e.name);
   return ok;
 });
-
-/** خطة قسم الاختبار: نص المدرس + دروس يأشر عليها الطالب */
-export const sectionPlanSave = action(p("plans"), z.object({ sectionId: id, body: z.string().trim().max(10_000), itemIds: z.array(id).max(300) }), async ({ sectionId, body, itemIds }, user) => {
-  const s = one(await db.select().from(sections).where(eq(sections.id, sectionId)), "القسم غير موجود");
-  const own = new Set((await db.select({ id: items.id }).from(items).where(eq(items.courseId, s.courseId))).map((i) => i.id));
-  if (itemIds.some((i) => !own.has(i))) throw bad("فيه عنصر من مادة ثانية");
-  const title = `خطة ${s.title}`;
-  await db.insert(studyPlans).values({ courseId: s.courseId, sectionId, title, body, itemIds }).onConflictDoUpdate({ target: studyPlans.sectionId, set: { title, body, itemIds } });
-  await audit(user, "عدّل خطة اختبار", s.title);
+const step = z.object({ title: z.string().trim().max(200), text: z.string().trim().max(10_000), itemIds: z.array(id).max(60) });
+/** خطة المذاكرة: مقدمة وخطوات. ممكن تنربط بقسم اختبار وتطلع أعلاه */
+export const planSave = action(p("plans"), z.object({ id: id.optional(), courseId: id, title: line("اكتب عنوان الخطة"), body: z.string().trim().max(10_000).default(""), steps: z.array(step).max(60, "الحد الأعلى 60 خطوة").default([]), sectionId: id.nullable().default(null) }), async ({ id: k, courseId, ...v }, user) => {
+  await theCourse(courseId);
+  v.steps = v.steps.filter((x) => x.title || x.text || x.itemIds.length);
+  if (v.sectionId) {
+    const s = one(await db.select().from(sections).where(and(eq(sections.id, v.sectionId), eq(sections.courseId, courseId))), "القسم غير موجود في هذه المادة");
+    const [other] = await db.select({ id: studyPlans.id, title: studyPlans.title }).from(studyPlans).where(eq(studyPlans.sectionId, s.id));
+    if (other && other.id !== k) throw bad(`قسم «${s.title}» له خطة ثانية: ${other.title}`);
+  }
+  const ids = [...new Set(v.steps.flatMap((x) => x.itemIds))];
+  if (ids.length) { const own = new Set((await db.select({ id: items.id }).from(items).where(eq(items.courseId, courseId))).map((i) => i.id)); if (ids.some((i) => !own.has(i))) throw bad("فيه عنصر من مادة ثانية"); }
+  const [x] = k ? await db.update(studyPlans).set({ ...v, itemIds: [] }).where(and(eq(studyPlans.id, k), eq(studyPlans.courseId, courseId))).returning() : await db.insert(studyPlans).values({ courseId, ...v }).returning();
+  if (!x) throw missing("الخطة غير موجودة");
+  await audit(user, k ? "عدّل خطة مذاكرة" : "أضاف خطة مذاكرة", v.title);
+  return { id: x.id };
+});
+export const planDelete = action(p("plans"), z.object({ id }), async ({ id }, user) => {
+  const x = one(await db.delete(studyPlans).where(eq(studyPlans.id, id)).returning());
+  await audit(user, "حذف خطة مذاكرة", x.title);
   return ok;
 });
 
@@ -161,6 +166,14 @@ export const seen = action(p("home"), z.object({ what: z.enum(["questions", "ans
 });
 /** زر التراجع: يرجّع آخر عملية سواها نفس الشخص */
 export const undo = action(p("home"), z.object({ id }), ({ id }, user) => undoLast(user, id));
+/** معاينة الموقع كطالب مشترك أو زائر، أو الرجوع لحساب الإدارة */
+export const preview = action(p("home"), z.object({ mode: z.enum(["member", "visitor", "off"]) }), async ({ mode }) => {
+  const jar = await cookies();
+  if (mode === "off") jar.delete(PREVIEW); else jar.set(PREVIEW, mode, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 86400 });
+  return ok;
+});
+/** عكس التراجع */
+export const redo = action(p("home"), z.object({ id }), ({ id }, user) => redoLast(user, id));
 
 /* ---------- الاستبيانات ---------- */
 export const surveyAdd = action(p("surveys"), z.object({ courseId: id, type: z.enum(["rating", "choice", "text"]), prompt: line("اكتب السؤال", 500), options: z.array(line("خيار فاضي")).max(12).default([]) }), async (v, user) => {
@@ -254,7 +267,27 @@ export const extendOne = action(p("terms"), z.object({ contact: z.string().trim(
 });
 
 /* ---------- المالية (للمدير فقط) ---------- */
-export const couponAdd = action(p("coupons"), z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,24}$/, "الكود حروف إنجليزية وأرقام، من 3 إلى 24"), type: z.enum(["pct", "amt"]), value: z.number().positive("القيمة لازم تكون أكبر من صفر"), expiresOn: day, maxUses: z.number().int().min(1).max(100_000), marketer: z.string().trim().max(80) }), async (v, user) => {
+/** المسوّقون: كل واحد له كوبوناته، وتنحسب مبيعاته وعمولته منها */
+export const marketerSave = action(p("marketers"), z.object({ id: id.optional(), name: line("اكتب اسم المسوّق", 80), contact: z.string().trim().max(120).default(""), rate: z.number().int("العمولة رقم صحيح").min(0).max(100, "العمولة من 0 إلى 100").default(0), note: z.string().trim().max(500).default(""), active: z.boolean().default(true) }), async ({ id: k, ...v }, user) => {
+  const [m] = k ? await db.update(marketers).set(v).where(eq(marketers.id, k)).returning() : await db.insert(marketers).values(v).returning();
+  if (!m) throw missing("المسوّق غير موجود");
+  await audit(user, k ? "عدّل مسوّقًا" : "أضاف مسوّقًا", v.name);
+  return { id: m.id };
+});
+export const marketerDelete = action(p("marketers"), z.object({ id }), async ({ id }, user) => {
+  if ((await db.select({ id: coupons.id }).from(coupons).where(eq(coupons.marketerId, id)).limit(1)).length) throw bad("هذا المسوّق له كوبونات ومبيعات محسوبة. أوقفه بدل الحذف.");
+  const m = one(await db.delete(marketers).where(eq(marketers.id, id)).returning());
+  await audit(user, "حذف مسوّقًا", m.name);
+  return ok;
+});
+export const couponMarketer = action(p("coupons"), z.object({ id, marketerId: id.nullable() }), async ({ id, marketerId }, user) => {
+  if (marketerId) one(await db.select().from(marketers).where(eq(marketers.id, marketerId)), "المسوّق غير موجود");
+  const c = one(await db.update(coupons).set({ marketerId }).where(eq(coupons.id, id)).returning());
+  await audit(user, marketerId ? "ربط كوبون بمسوّق" : "فك كوبون من مسوّقه", c.code);
+  return ok;
+});
+export const couponAdd = action(p("coupons"), z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,24}$/, "الكود حروف إنجليزية وأرقام، من 3 إلى 24"), type: z.enum(["pct", "amt"]), value: z.number().positive("القيمة لازم تكون أكبر من صفر"), expiresOn: day, maxUses: z.number().int().min(1).max(100_000), marketerId: id.nullable().default(null) }), async (v, user) => {
+  if (v.marketerId) one(await db.select().from(marketers).where(eq(marketers.id, v.marketerId)), "المسوّق غير موجود");
   if (v.type === "pct" && (v.value > 100 || !Number.isInteger(v.value))) throw bad("النسبة رقم صحيح من 1 إلى 100");
   if (v.expiresOn < today()) throw bad("تاريخ الانتهاء لازم يكون قادم");
   const [c] = await db.insert(coupons).values({ ...v, value: v.type === "amt" ? Math.round(v.value * 100) : v.value }).onConflictDoNothing().returning();
@@ -321,14 +354,46 @@ export const siteSave = action(cfg, z.object({
   await audit(user, "عدّل بيانات الموقع");
   return ok;
 });
-export const courseSave = action(cfg, z.object({ id, description: opt(600), price: z.number().min(0).max(10_000), groupUrl: http, introMediaId: id.nullable(), groupPrice: z.number().min(1, "أقل سعر ريال واحد").max(10_000).nullable().default(null), groupMin: z.number().int().min(2, "المجموعة من شخصين وأكثر").max(50).default(5), salePrice: z.number().min(1, "أقل سعر ريال واحد").max(10_000).nullable().default(null), saleUntil: z.iso.date("اختر تاريخًا صحيحًا").nullable().default(null) }), async ({ id, price, groupPrice, salePrice, saleUntil, ...v }, user) => {
+const courseBits = { name: line("اكتب اسم المادة", 80), nameAr: z.string().trim().max(120), code: z.string().trim().max(20) };
+/** مادة جديدة: تبدأ مخفية عن الطلاب لين تجهّزها وتظهرها */
+export const courseAdd = action(cfg, z.object({ ...courseBits, price: z.number().min(0).max(10_000), chapters: z.array(z.string().trim().min(1).max(150)).max(40).default([]) }), async ({ price, chapters, ...v }, user) => {
+  const tpl = (await getSettings()).folderTemplate, base = v.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "course";
+  return db.transaction(async (tx) => {
+    const all = await tx.select({ slug: courses.slug, position: courses.position }).from(courses), taken = new Set(all.map((c) => c.slug));
+    let slug = base; for (let i = 2; taken.has(slug); i++) slug = `${base}-${i}`;
+    const [c] = await tx.insert(courses).values({ ...v, slug, price: Math.round(price * 100), hidden: true, position: Math.max(-1, ...all.map((x) => x.position)) + 1 }).returning();
+    let pos = 0;
+    const sec = async (kind: "start" | "head" | "chapter" | "exams", title: string, number?: number) => (await tx.insert(sections).values({ courseId: c.id, kind, title, number, position: pos++ }).returning())[0].id;
+    await sec("start", "ابدأ هنا"); await sec("head", "التشابترز");
+    for (const [i, t] of chapters.entries()) { const s = await sec("chapter", `Chapter ${i + 1} | ${t}`, i + 1); if (tpl.length) await tx.insert(folders).values(tpl.map((name, position) => ({ sectionId: s, name, position }))); }
+    await sec("head", "الاختبارات"); await sec("exams", "Midterm"); await sec("exams", "Final");
+    await audit(user, "أضاف مادة", v.name, tx);
+    return { slug };
+  });
+});
+export const courseShow = action(cfg, z.object({ id, hidden: z.boolean() }), async ({ id, hidden }, user) => {
+  const c = await theCourse(id);
+  if (c.clonedFrom) throw bad("هذه نسخة الفصل القادم. اعتمدها من صفحة محتواها.");
+  await db.update(courses).set({ hidden }).where(eq(courses.id, id));
+  await audit(user, hidden ? "أخفى مادة عن الطلاب" : "أظهر مادة للطلاب", c.name);
+  return ok;
+});
+export const courseDelete = action(cfg, z.object({ id }), async ({ id }, user) => {
+  const c = await theCourse(id);
+  if (!c.hidden) throw bad("أخفِ المادة عن الطلاب أول");
+  if ((await db.select({ id: orders.id }).from(orders).where(eq(orders.courseId, id)).limit(1)).length || (await db.select({ id: enrollments.id }).from(enrollments).where(eq(enrollments.courseId, id)).limit(1)).length || (await db.select({ id: groups.id }).from(groups).where(eq(groups.courseId, id)).limit(1)).length) throw bad("المادة عليها مشتركين أو فواتير، وما تنحذف. خلّها مخفية.");
+  await db.delete(courses).where(eq(courses.id, id));
+  await audit(user, "حذف مادة", c.name);
+  return ok;
+});
+export const courseSave = action(cfg, z.object({ id, name: courseBits.name.optional(), nameAr: courseBits.nameAr.optional(), code: courseBits.code.optional(), description: opt(600), price: z.number().min(0).max(10_000), groupUrl: http, introMediaId: id.nullable(), groupPrice: z.number().min(1, "أقل سعر ريال واحد").max(10_000).nullable().default(null), groupMin: z.number().int().min(2, "المجموعة من شخصين وأكثر").max(50).default(5), salePrice: z.number().min(1, "أقل سعر ريال واحد").max(10_000).nullable().default(null), saleUntil: z.iso.date("اختر تاريخًا صحيحًا").nullable().default(null) }), async ({ id, price, groupPrice, salePrice, saleUntil, ...v }, user) => {
   await checkVideo(v.introMediaId);
   const old = await theCourse(id), halalas = Math.round(price * 100);
   if (halalas > 0 && halalas < 100) throw bad("أقل سعر ريال واحد");
   const sale = salePrice === null ? null : Math.round(salePrice * 100);
   if (sale !== null && sale >= halalas) throw bad("السعر المخفض لازم يكون أقل من السعر الأساسي");
   await db.update(courses).set({ ...v, price: halalas, salePrice: sale, saleUntil: sale === null ? null : saleUntil, groupPrice: groupPrice === null ? null : Math.round(groupPrice * 100) }).where(eq(courses.id, id));
-  await audit(user, old.price !== halalas ? `غيّر السعر من ${old.price / 100} إلى ${price} ر.س` : old.salePrice !== sale ? (sale === null ? "شال التخفيض" : `حط سعر مخفض ${salePrice} ر.س`) : "عدّل بيانات مادة", old.name);
+  await audit(user, old.price !== halalas ? `غيّر السعر من ${old.price / 100} إلى ${price} ريال` : old.salePrice !== sale ? (sale === null ? "شال التخفيض" : `حط سعر مخفض ${salePrice} ريال`) : "عدّل بيانات مادة", old.name);
   return ok;
 });
 export const faqSave = action(cfg, z.object({ faq: z.array(z.object({ q: line("اكتب السؤال", 300), a: line("اكتب الجواب", 2000) })).max(30) }), async ({ faq }, user) => { await saveSetting("faq", faq); await audit(user, "عدّل الأسئلة الشائعة"); return ok; });

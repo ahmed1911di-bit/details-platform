@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  bigserial, boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, real, serial, text, timestamp, uniqueIndex, uuid,
+  type AnyPgColumn, bigserial, boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, real, serial, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 import type { Badge } from "../lib/labels";
 
@@ -13,7 +13,7 @@ export const sectionKind = pgEnum("section_kind", ["start", "chapter", "tutorial
 export const itemType = pgEnum("item_type", ["video", "pdf", "text", "code", "quiz", "exam", "survey", "html"]);
 export const itemStatus = pgEnum("item_status", ["draft", "published", "scheduled", "soon"]);
 export const orderStatus = pgEnum("order_status", ["pending", "paid", "failed", "refunded"]);
-export const questionType = pgEnum("question_type", ["mcq", "output", "error", "complete", "code"]);
+export const questionType = pgEnum("question_type", ["mcq", "output", "error", "complete", "code", "essay"]);
 
 /* ---------- المستخدمون والأجهزة ---------- */
 export const users = pgTable("users", {
@@ -226,6 +226,8 @@ export const quizzes = pgTable("quizzes", {
   passPercent: integer("pass_percent").notNull().default(60),
   /** true = سؤال سؤال، false = كل الأسئلة تحت بعض */
   oneByOne: boolean("one_by_one").notNull().default(false),
+  /** بمؤقت أو بدون، للاختبار وللتدريب */
+  timed: boolean("timed").notNull().default(true),
   /** تدريب تفاعلي: بدون وقت ولا درجة، والجواب ينشاف على طول */
   interactive: boolean("interactive").notNull().default(false),
 });
@@ -249,7 +251,10 @@ export const questions = pgTable("questions", {
   answerMode: text("answer_mode").$type<"text" | "file" | "both">().notNull().default("both"),
   /** ورقة السؤال PDF بدل كتابته */
   fileMediaId: uuid("file_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
+  /** غير مستخدم: صار السؤال يربط بأكثر من درس */
   lessonItemId: uuid("lesson_item_id").references(() => items.id, { onDelete: "set null" }),
+  /** الدروس اللي تشرح الفكرة */
+  lessonIds: jsonb("lesson_ids").$type<string[]>().notNull().default([]),
   position: integer("position").notNull().default(0),
   deletedAt: at("deleted_at"),
 }, (t) => [index("questions_item").on(t.itemId, t.position)]);
@@ -319,6 +324,18 @@ export const mistakes = pgTable("mistakes", {
 }, (t) => [primaryKey({ columns: [t.userId, t.questionId] })]);
 
 /* ---------- الشراء ---------- */
+/** المسوّقون: كل كوبون ممكن ينربط بمسوّق، وتنحسب مبيعاته وعمولته */
+export const marketers = pgTable("marketers", {
+  id: id(),
+  name: text("name").notNull(),
+  contact: text("contact").notNull().default(""),
+  /** نسبة العمولة من المدفوع، 0 = بدون */
+  rate: integer("rate").notNull().default(0),
+  note: text("note").notNull().default(""),
+  active: boolean("active").notNull().default(true),
+  createdAt: created(),
+});
+
 export const coupons = pgTable("coupons", {
   id: id(),
   code: text("code").notNull().unique(),
@@ -326,7 +343,9 @@ export const coupons = pgTable("coupons", {
   value: integer("value").notNull(), // نسبة مئوية أو هللات
   expiresOn: date("expires_on").notNull(),
   maxUses: integer("max_uses").notNull(),
+  /** غير مستخدم: صار المسوّق من جدول المسوّقين */
   marketer: text("marketer").notNull().default(""),
+  marketerId: uuid("marketer_id").references((): AnyPgColumn => marketers.id, { onDelete: "set null" }),
   active: boolean("active").notNull().default(true),
   createdAt: created(),
 });
@@ -485,6 +504,7 @@ export const lessonQuestions = pgTable("lesson_questions", {
   createdAt: created(),
 }, (t) => [index("lesson_questions_item").on(t.itemId, t.status), index("lesson_questions_status").on(t.status, t.createdAt)]);
 
+export type PlanStep = { title: string; text: string; itemIds: string[] };
 export const studyPlans = pgTable("study_plans", {
   id: id(),
   courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
@@ -493,14 +513,24 @@ export const studyPlans = pgTable("study_plans", {
   sectionId: uuid("section_id").unique().references(() => sections.id, { onDelete: "cascade" }),
   body: text("body").notNull().default(""),
   itemIds: jsonb("item_ids").$type<string[]>().notNull().default([]),
+  /** خطوات الخطة: كل خطوة لها عنوان وشرح ودروس */
+  steps: jsonb("steps").$type<PlanStep[]>().notNull().default([]),
   createdAt: created(),
 });
 
+/** خطوات الخطة اللي أشّر عليها الطالب */
+export const planTicks = pgTable("plan_ticks", {
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  planId: uuid("plan_id").notNull().references(() => studyPlans.id, { onDelete: "cascade" }),
+  step: text("step").notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.planId, t.step] })]);
 export const examDates = pgTable("exam_dates", {
   id: id(),
   courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   day: date("day").notNull(),
+  /** وقت البداية HH:MM. فاضي = طول اليوم */
+  time: text("time"),
   planId: uuid("plan_id").references(() => studyPlans.id, { onDelete: "set null" }),
 });
 

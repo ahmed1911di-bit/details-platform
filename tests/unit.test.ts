@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gradeAnswer, isClose, normCode, normOutput } from "../src/lib/grade";
 import { highlight } from "../src/lib/java";
-import { clock, count, parseClock, results, sar } from "../src/lib/fmt";
+import { clock, count, parseClock, results, sar, sarText } from "../src/lib/fmt";
 import { readXlsx, writeCsv, writeXlsx } from "../src/lib/xlsx";
 import { discountOf } from "../src/lib/pay";
 import { parseStamps } from "../src/actions/content";
@@ -41,7 +41,7 @@ test("تلوين Java آمن ويحافظ على النص", () => {
 test("صيغ العدد والوقت بالعربي", () => {
   assert.equal(results(1), "نتيجة واحدة"); assert.equal(results(2), "نتيجتان"); assert.equal(results(7), "7 نتائج"); assert.equal(results(12), "12 نتيجة"); assert.equal(results(103), "103 نتائج");
   assert.equal(count(11, "أ", "ب", "ج", "د"), "11 د");
-  assert.equal(clock(716), "11:56"); assert.equal(parseClock("11:56"), 716); assert.equal(parseClock("1:02:05"), 3725); assert.equal(parseClock("11:99"), null); assert.equal(sar(19900), "199 ر.س");
+  assert.equal(clock(716), "11:56"); assert.equal(parseClock("11:56"), 716); assert.equal(parseClock("1:02:05"), 3725); assert.equal(parseClock("11:99"), null); assert.equal(sar(19900), "\u2066\u20C1\u00a0199\u2069"); assert.equal(sarText(19950), "199.5 ريال");
 });
 test("الفواصل: تنرفض خارج مدة الفيديو", () => {
   assert.deepEqual(parseStamps("11:56 Ex2\n00:00 Ex1", 800), [{ sec: 0, label: "Ex1" }, { sec: 716, label: "Ex2" }]);

@@ -31,13 +31,14 @@ ${cta ? `<p><a href="${siteUrl()}${cta.path}" style="display:inline-block;backgr
   if (!r.ok) throw new Error(`Resend ${r.status}`);
 }
 
-type NType = "content" | "ann" | "expiry" | "reply";
+/** answer: جواب سؤال. refund: استرداد. reply: باقي اللي يخص حسابه، وتوصل كلها مهما كانت إعداداته */
+type NType = "content" | "ann" | "expiry" | "reply" | "answer" | "refund";
 const prefCol = { content: users.notifyContent, ann: users.notifyAnn, expiry: users.notifyExpiry } as const;
 
 /** إشعار داخل الموقع + إشعار متصفح لمن فعّله، مع احترام إعدادات الطالب */
 export async function notify(userIds: string[], type: NType, text: string, link: string) {
   if (!userIds.length) return 0;
-  const pref = type === "reply" ? undefined : eq(prefCol[type], true);
+  const pref = type in prefCol ? eq(prefCol[type as keyof typeof prefCol], true) : undefined;
   const ok = (await db.select({ id: users.id }).from(users).where(and(inArray(users.id, userIds), isNull(users.deletedAt), pref))).map((u) => u.id);
   for (let i = 0; i < ok.length; i += 500)
     await db.insert(notifications).values(ok.slice(i, i + 500).map((userId) => ({ userId, type, text, link })));

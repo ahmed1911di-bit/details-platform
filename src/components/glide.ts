@@ -10,7 +10,7 @@ export function useGlide(box: RefObject<HTMLElement | null>, to: string) {
     if (!b || !g) return;
     const put = (move: boolean) => {
       const a = b.querySelector<HTMLElement>("a.on");
-      if (!a) { g.style.opacity = "0"; return; }
+      if (!a || !a.offsetHeight) { g.style.opacity = "0"; return; }
       const fresh = g.style.opacity !== "1";
       g.style.transition = move && !fresh && !calm() ? "" : "none";
       g.style.height = `${a.offsetHeight}px`; g.style.transform = `translateY(${a.offsetTop}px)`; g.style.opacity = "1";

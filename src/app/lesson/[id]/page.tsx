@@ -1,3 +1,5 @@
+import { FreeEnd } from "@/components/free-end";
+import { LockedLesson } from "@/components/locked";
 import { priceNow } from "@/lib/price";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -16,11 +18,11 @@ import { FileButton, PdfView } from "@/components/pdf";
 import { Player, Stamps } from "@/components/player";
 import { Prose } from "@/components/prose";
 import { MockExam } from "@/components/mock";
-import { BadgeChip, Bar, Bd, Ic, Lock, TYPE_LABEL } from "@/components/ui";
+import { BadgeChip, Bar, Bd, Ic, TYPE_LABEL } from "@/components/ui";
 import { db, favorites, items, lessonQuestions, notes, progress, surveyQuestions, surveyResponses } from "@/db";
 import { currentUser } from "@/lib/auth";
-import { accessTo, courseById, getItem, lessonExtras, percent, planById, publicTree, loadTree, viewer } from "@/lib/content";
-import { bytes, duration, fdate, sar } from "@/lib/fmt";
+import { accessTo, courseById, getItem, lessonExtras, percent, planById, publicTree, readiness, loadTree, viewer } from "@/lib/content";
+import { bytes, duration } from "@/lib/fmt";
 import { DRILL, shortTitle } from "@/lib/labels";
 import { can } from "@/lib/perms";
 import { getSettings } from "@/lib/settings";
@@ -40,16 +42,11 @@ export default async function Lesson({ params, searchParams }: P) {
   const access = await accessTo(user, i);
   if (access === "hidden") notFound();
   const c = (await courseById(i.courseId))!;
-  if (access !== "open") return access === "soon" ? (
-    <Lock icon="clock" title={i.title}><p className="mut">هذا الدرس قريبًا.{i.publishOn && <> موعد النزول: <b>{fdate(i.publishOn)}</b>.</>}</p><Link className="btn" href={`/courses/${c.slug}`}>رجوع للمادة</Link></Lock>
-  ) : (
-    <Lock title={i.title}><p className="mut">هذا الدرس للمشتركين في <Bd>{c.name}</Bd>. اشترك وتنفتح لك كل الدروس فورًا حتى نهاية الفصل.</p><div className="row" style={{ justifyContent: "center" }}><Link className="btn pri big" href={`/checkout/${c.slug}`}>اشترك بـ {sar(priceNow(c))}</Link><Link className="btn big" href={`/courses/${c.slug}`}>شاهد المجاني</Link></div></Lock>
-  );
-
   const v = await viewer(c.id), drafts = can(user, "content"), student = user?.role === "student";
   const [t, x] = await Promise.all([drafts ? loadTree(c, { drafts: true }) : publicTree(c), lessonExtras(i)]);
   const sec = t.sections.find((s) => s.id === i.sectionId)!, folder = sec.folders.find((f) => f.id === i.folderId);
   const flat = t.items.filter((k) => !k.soon || drafts), at = flat.findIndex((k) => k.id === i.id), prev = flat[at - 1], next = at < 0 ? undefined : flat[at + 1];
+  if (access !== "open") return <LockedLesson i={i} c={c} t={t} v={v} sec={sec} soon={access === "soon"} contact={user?.phone ?? user?.email ?? ""} />;
   const [prog, fav, myNotes, survey, sent, videoOfCode, jar, faqs, { site }] = await Promise.all([
     student ? db.select().from(progress).where(and(eq(progress.userId, user!.id), eq(progress.itemId, id))) : [],
     student ? db.select().from(favorites).where(and(eq(favorites.userId, user!.id), eq(favorites.itemId, id))) : [],
@@ -63,12 +60,13 @@ export default async function Lesson({ params, searchParams }: P) {
   ]);
   const plan = sp.plan ? await planById(sp.plan).then((x) => (x?.p.courseId === c.id ? x : null)) : null;
   const by = user ? [user.name, user.phone ?? user.email].filter(Boolean).join(" - ") : "ديتيلز";
+  const mark = student ? user!.phone ?? user!.email ?? "" : "";
   const hideIdx = jar.get("idx")?.value === "off";
   const done = !!prog[0]?.completedAt, from = Number(sp.t);
   const start = Number.isInteger(from) && from >= 0 && sp.t ? from : prog[0]?.positionSec ?? 0;
   const vid = x.vids.find((k) => k.id === sp.v) ?? x.vids[0];
-  const media = i.type === "video" ? (x.asset ? <Player key={`${i.id}@${sp.t ?? ""}`} source={{ itemId: id }} title={shortTitle(i.title)} stamps={x.stamps} start={start} exact={!!sp.t} track={student ? id : undefined} duration={x.asset.durationSec} /> : <div className="card empty">ما انرفع الفيديو للحين.</div>)
-    : i.type === "exam" && vid ? <Player key={vid.id} source={{ itemId: id, mediaId: vid.mediaId }} title={`${i.title} — ${vid.title}`} duration={vid.durationSec} />
+  const media = i.type === "video" ? (x.asset ? <Player key={`${i.id}@${sp.t ?? ""}`} source={{ itemId: id }} title={shortTitle(i.title)} stamps={x.stamps} start={start} exact={!!sp.t} track={student ? id : undefined} duration={x.asset.durationSec} mark={mark} /> : <div className="card empty">ما انرفع الفيديو للحين.</div>)
+    : i.type === "exam" && vid ? <Player key={vid.id} source={{ itemId: id, mediaId: vid.mediaId }} title={`${i.title} — ${vid.title}`} duration={vid.durationSec} mark={mark} />
       : i.type === "pdf" ? (i.mediaId ? <PdfView itemId={id} mediaId={i.mediaId} title={i.title} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
         : i.type === "html" ? (i.mediaId ? <HtmlView key={i.mediaId} itemId={id} mediaId={i.mediaId} title={i.title} download={i.allowDownload} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
         : i.type === "code" ? <CodeView files={x.code} groups={i.codeGroups} by={by} download={i.allowDownload} />
@@ -87,6 +85,7 @@ export default async function Lesson({ params, searchParams }: P) {
     <div><div className="row"><span className="chip">{x.exam?.minutes ? "اختبار تجريبي" : flat[at]?.drill ? DRILL : TYPE_LABEL[i.type]}</span><BadgeChip b={i.badge} />{!!x.asset?.durationSec && <span className="chip"><Ic n="clock" /> {duration(x.asset.durationSec)}</span>}{i.isFree && !v.own && <span className="chip ok">مجاني</span>}{i.status === "draft" && <span className="chip warn">مسودة</span>}</div>
       <h1 style={{ fontSize: "clamp(22px,3.4vw,30px)", margin: "10px 0 0" }}><Bd>{shortTitle(i.title)}</Bd></h1>{i.note && <div className="alert info sm" style={{ marginTop: 10 }}><Ic n="note" /><span style={{ whiteSpace: "pre-wrap" }}><Bd>{i.note}</Bd></span></div>}</div>
   );
+  const frees = t.items.filter((k) => k.isFree && k.live);
   const mock = i.type === "exam" ? x.exam?.minutes ?? null : null, isVid = i.type === "video" || (i.type === "exam" && !mock);
   const solution = <>{mock && media}{x.vids.length > 0 && <div><h3>فيديوهات الحل</h3><div className="stamps">{x.vids.map((k) => <Link key={k.id} scroll={false} className={`btn ${k.id === vid?.id ? "soft" : ""}`} href={`/lesson/${id}?v=${k.id}`}><Bd>{k.title}</Bd>{k.durationSec > 0 && ` · ${duration(k.durationSec)}`}</Link>)}</div></div>}{x.exam?.answersMediaId && <FileButton itemId={id} mediaId={x.exam.answersMediaId} label="نموذج الإجابة" sub="PDF" open />}</>;
   return (
@@ -95,8 +94,9 @@ export default async function Lesson({ params, searchParams }: P) {
       <div className="lsn" data-idx={hideIdx ? "off" : "on"}><Stage id={id}>
         {isVid ? <>{media}{head}</> : <>{head}{!mock && media}</>}
         <div className="lact">
-          {student ? <LessonActions key={id} itemId={id} done={done || !!sent[0]} fav={!!fav[0]} canDone={i.type !== "quiz" && i.type !== "survey"} course={c.name} /> : !user && <Link className="btn pri" href={`/login?next=/lesson/${id}`}>سجّل دخولك لتتابع تقدّمك</Link>}
+          {student ? <LessonActions key={id} itemId={id} done={done || !!sent[0]} fav={!!fav[0]} canDone={i.type !== "quiz" && i.type !== "survey"} course={c.name} /> : null}
         </div>
+        {!v.own && !v.staff && i.isFree && <FreeEnd itemId={id} course={c.name} slug={c.slug} price={readiness(t).soon ? null : priceNow(c)} next={near(frees[frees.findIndex((k) => k.id === id) + 1])} guest={!user} />}
         <LessonNear {...pn} />
         {i.type === "exam" && x.exam?.questionsMediaId && <FileButton itemId={id} mediaId={x.exam.questionsMediaId} label="ورقة الأسئلة" sub="PDF" open />}
         {i.type === "exam" && x.exam && !x.vids.length && !x.exam.questionsMediaId && !x.exam.answersMediaId && <div className="card empty">ما انرفعت ملفات الاختبار للحين.</div>}

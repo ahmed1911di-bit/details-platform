@@ -36,15 +36,21 @@ export function StartQuiz({ itemId, again }: { itemId: string; again?: boolean }
   return <button className={`btn pri big ${busy ? "busy" : ""}`} onClick={() => void run(async () => { await call("quizStart", { itemId }); r.replace(`/lesson/${itemId}`, { scroll: false }); toQuiz(); })}><Ic n={again ? "undo" : "play"} /> {again ? "إعادة الاختبار" : "ابدأ الاختبار"}</button>;
 }
 
+/** إجابات ما وصلت الخادم للحين، على جهاز الطالب بس */
+const KEY = (a: string) => `quiz:${a}`;
+const kept = (a: string): Record<string, AnswerValue> => { try { return JSON.parse(localStorage.getItem(KEY(a)) ?? "{}") as Record<string, AnswerValue>; } catch { return {}; } };
+const keep = (a: string, ids: Set<string>, all: Record<string, AnswerValue>) => { try { if (ids.size) localStorage.setItem(KEY(a), JSON.stringify(Object.fromEntries([...ids].map((i) => [i, all[i]])))); else localStorage.removeItem(KEY(a)); } catch { /* بدون تخزين */ } };
 export function RunQuiz({ itemId, attemptId, qs, draft, leftMs, oneByOne, timed }: { timed: boolean; oneByOne: boolean; itemId: string; attemptId: string; qs: PubQ[]; draft: Record<string, AnswerValue>; leftMs: number }) {
   const r = useRouter(), [a, setA] = useState(draft), [left, setLeft] = useState(Math.ceil(leftMs / 1000)), [blank, setBlank] = useState(0), [busy, setBusy] = useState(false), [at, setAt] = useState(() => Math.max(0, qs.findIndex((q) => isBlank(q.type, draft[q.id]))));
   const ref = useRef(a), dirty = useRef<Set<string>>(new Set()), end = useRef(0), over = useRef(false);
   ref.current = a;
-  const set = (id: string, v: AnswerValue) => { dirty.current.add(id); setA((x) => ({ ...x, [id]: v })); };
+  // كل إجابة تنحفظ على الجهاز فورًا، وتنرسل للخادم بعد أقل من ثانية. لو تحدّثت الصفحة قبلها نرجع نسخة الجهاز
+  const soon = useRef(0), stop = useRef(false);
+  const set = (id: string, v: AnswerValue) => { dirty.current.add(id); ref.current = { ...ref.current, [id]: v }; setA(ref.current); keep(attemptId, dirty.current, ref.current); clearTimeout(soon.current); soon.current = window.setTimeout(() => void save(), 500); };
   const save = async (last = false) => {
     if (!dirty.current.size) return;
     const ids = [...dirty.current]; dirty.current.clear();
-    try { await call("quizSave", { attemptId, answers: Object.fromEntries(ids.map((i) => [i, ref.current[i] ?? null])) }, last); } catch { ids.forEach((i) => dirty.current.add(i)); }
+    try { await call("quizSave", { attemptId, answers: Object.fromEntries(ids.map((i) => [i, ref.current[i] ?? null])) }, last); if (!stop.current) keep(attemptId, dirty.current, ref.current); } catch { ids.forEach((i) => dirty.current.add(i)); }
   };
   const submit = async (force: boolean) => {
     if (over.current) return;
@@ -52,13 +58,15 @@ export function RunQuiz({ itemId, attemptId, qs, draft, leftMs, oneByOne, timed 
     try {
       const x = await call("quizSubmit", { attemptId, answers: ref.current, force });
       if ("blank" in x && x.blank) return setBlank(x.blank);
-      over.current = true;
+      over.current = true; stop.current = true; clearTimeout(soon.current); keep(attemptId, new Set(), {});
       r.replace(`/lesson/${itemId}?r=${attemptId}`, { scroll: false }); r.refresh(); toQuiz();
     } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
   };
   const sub = useRef(submit); sub.current = submit;
   useEffect(() => {
     end.current = Date.now() + leftMs;
+    const mine = kept(attemptId), ids = Object.keys(mine).filter((i) => qs.some((q) => q.id === i));
+    if (ids.length) { ids.forEach((i) => dirty.current.add(i)); ref.current = { ...ref.current, ...mine }; setA(ref.current); void save(); }
     const t = !timed ? undefined : setInterval(() => { const s = Math.max(0, Math.ceil((end.current - Date.now()) / 1000)); setLeft(s); if (!s) { clearInterval(t); toast("انتهى الوقت وتسلّمت إجاباتك"); void sub.current(true); } }, 500);
     const s = setInterval(() => void save(), 5000), off = () => { if (document.visibilityState === "hidden") void save(true); };
     document.addEventListener("visibilitychange", off);

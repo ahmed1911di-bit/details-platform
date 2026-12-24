@@ -89,7 +89,11 @@ export const planDelete = action(p("plans"), z.object({ id }), async ({ id }, us
 /* ---------- أسئلة الطلاب ---------- */
 export const askSave = action(p("questions"), z.object({ id, body: line("اكتب السؤال", 1500), answer: z.string().trim().max(5000), status: z.enum(["new", "published", "archived"]) }), async ({ id, ...v }, user) => {
   if (v.status === "published" && !v.answer) throw bad("اكتب الجواب قبل النشر");
-  one(await db.update(lessonQuestions).set(v).where(eq(lessonQuestions.id, id)).returning());
+  const [was] = await db.select().from(lessonQuestions).where(eq(lessonQuestions.id, id));
+  const q = one(await db.update(lessonQuestions).set(v).where(eq(lessonQuestions.id, id)).returning());
+  // أول مرة يصير الجواب ظاهر للطالب في «أسئلتي» يوصله إشعار
+  const shown = (x?: { status: string; answer: string }) => !!x && x.status !== "new" && !!x.answer.trim();
+  if (q.userId && shown(q) && !shown(was)) await notify([q.userId], "answer", "جاوب المدرّس على سؤالك", `/questions#q-${q.id}`).catch(console.error);
   await audit(user, v.status === "published" ? "نشر سؤالًا تحت درس" : v.status === "archived" ? "أرشف سؤالًا" : "عدّل سؤالًا", v.body.slice(0, 80));
   return ok;
 });

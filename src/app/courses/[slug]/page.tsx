@@ -4,14 +4,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { and, desc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
-import { Countdown, CourseGroups, GroupOffer, GroupWait, ItemRow } from "@/components/course";
+import { Countdown, CourseGroups, GroupOffer, GroupWait, ItemRow, Ready } from "@/components/course";
+import { NotifyMe } from "@/components/waitlist";
 import { CourseSearch, OpenAt } from "@/components/course-client";
 import { SectionList } from "@/components/sections";
 import { Player } from "@/components/player";
 import { Bd, CourseTabs, Ic, Ring } from "@/components/ui";
 import { announcements, db, mediaAssets, progress } from "@/db";
-import { courseBySlug, coursesFor, nextExam, percent, publicTree, sectionPlans, viewer } from "@/lib/content";
-import { fdate } from "@/lib/fmt";
+import { courseBySlug, coursesFor, nextExam, percent, publicTree, readiness, sectionPlans, viewer } from "@/lib/content";
+import { fdate, freeN } from "@/lib/fmt";
 import { pendingGroups } from "@/lib/groups";
 
 type P = { params: Promise<{ slug: string }>; searchParams: Promise<{ q?: string; free?: string; part?: string; open?: string }> };
@@ -37,6 +38,8 @@ export default async function CoursePage({ params, searchParams }: P) {
   const ids = new Set(t.items.map((i) => i.id));
   const last = v.student ? (await db.select().from(progress).where(eq(progress.userId, v.user!.id)).orderBy(desc(progress.openedAt)).limit(40)).find((r) => ids.has(r.itemId)) : null;
   const free = sp.free && !v.own && !q ? t.items.filter((i) => i.isFree && i.live) : null; // جاي من «جرّب درس مجاني»
+  const { soon } = readiness(t), nFree = t.items.filter((i) => i.isFree && i.live).length, buyer = !v.own && !v.staff && !waiting;
+  const tell = (cls: string) => <NotifyMe courseId={c.id} course={c.name} contact={v.user?.phone ?? v.user?.email ?? ""} cls={cls} />;
   const hasIntro = intro[0]?.status === "ready";
   return (
     <>
@@ -45,21 +48,25 @@ export default async function CoursePage({ params, searchParams }: P) {
                   <div className="row" style={{ marginBottom: 6 }}><bdi className="chip mono">{c.code}</bdi>{v.student && <span className="chip ok">مشترك</span>}{c.hidden && <span className="chip warn">غير ظاهرة للطلاب</span>}</div>
           <h1><Bd>{c.name}</Bd><small>{c.nameAr}</small></h1><p><Bd>{c.description}</Bd></p>
           {waiting ? null : v.own ? <div className="row" style={{ marginTop: 14 }}>{v.student ? <span className="sm">صلاحية الاشتراك حتى <b>{fdate(v.expiry!)}</b></span> : <span className="chip pri">عرض الإدارة: كل المحتوى مفتوح</span>}</div>
+            : buyer && soon ? <div className="row" style={{ marginTop: 14 }}><span className="chip warn"><Ic n="clock" /> قريبًا</span><span className="hide-m">{tell("btn pri")}</span></div>
             : !v.staff && <div className="row" style={{ marginTop: 14 }}><span className="price"><Price c={c} until /></span><span className="sm mut">صلاحية حتى نهاية الفصل الدراسي</span><Link className="btn pri hide-m" href={`/checkout/${c.slug}`}>اشترك الآن</Link></div>}
           {!waiting && v.own && <CourseGroups c={c} />}
-          {!v.own && !v.staff && (waiting ? <GroupWait g={waiting} /> : <GroupOffer c={c} />)}
+          {!v.own && !v.staff && (waiting ? <GroupWait g={waiting} /> : !soon && <GroupOffer c={c} />)}
         </div>{hasIntro ? <div className="pt-v"><Player source={{ introId: intro[0].id }} title={`تعريف بمادة ${c.name}`} duration={intro[0].durationSec} /></div> : <span className={`ctile cv${coverOf(c)}`}><CourseArt k={coverOf(c)} /></span>}
       </div></section>
       <section className={`wrap stackg cc${coverOf(c)}`} style={{ paddingTop: 28 }}>
         {free && <div className="card freebox" id="free"><h2>{free.length ? <>دروس <Bd>{c.name}</Bd> المجانية</> : "ما نزل درس مجاني لهذه المادة للحين"}</h2>{free.length ? free.map((i) => <ItemRow key={i.id} i={i} v={v} full />) : <p className="mut" style={{ margin: 0 }}>تقدر تتصفح محتوى المادة تحت.</p>}</div>}
-        {exam && <Countdown e={exam} course={c.name} />}
-        {pin && <div className="plan"><b><Ic n="pin" /> <Bd>{pin.title}</Bd></b>{!pin.membersOnly || v.own ? <p className="sm" style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}><Bd>{pin.body}</Bd></p> : <p className="sm mut" style={{ margin: "6px 0 0" }}>التفاصيل للمشتركين في المادة.</p>}</div>}
-        {v.student ? <div className="card"><div className="row"><Ring p={p} /><div><b>نسبة الإنجاز</b><div className="sm mut">{p === 100 ? "خلصت المادة كاملة" : "كمّل من وين ما وقفت"}</div></div><span className="sp" />{last && <Link className="btn pri" href={`/lesson/${last.itemId}`}><Ic n="play" /> أكمل من حيث وقفت</Link>}</div></div>
-          : !v.own && <div className="alert info"><Ic n="lock" /> المحتوى المجاني مفتوح للجميع. اشترك وتنفتح لك كل الدروس وتتابع تقدّمك.</div>}
+        <div className="card cinfo">
+          {v.student && <div className="cin"><Ring p={p} /><div><b>نسبة الإنجاز</b><div className="xs mut">{p === 100 ? "خلصت المادة كاملة" : p ? "كمّل من وين ما وقفت" : "ابدأ أول درس"}</div></div>{last && <Link className="btn pri" href={`/lesson/${last.itemId}`}><Ic n="play" /> أكمل من حيث وقفت</Link>}</div>}
+          {buyer && <Ready t={t} />}
+          {buyer && nFree > 0 && !free && <div className="cin"><Ic n="play" /><div><b>{freeN(nFree)}</b><div className="xs mut">تشوفها بدون اشتراك.</div></div><Link className="btn" href={`/courses/${c.slug}?free=1#free`}>شوفها</Link></div>}
+          {exam && <Countdown e={exam} course={c.name} />}
+          {pin && <div className="cin"><Ic n="pin" /><div><b><Bd>{pin.title}</Bd></b><div className="sm mut" style={{ whiteSpace: "pre-wrap" }}>{!pin.membersOnly || v.own ? <Bd>{pin.body}</Bd> : "التفاصيل للمشتركين في المادة."}</div></div></div>}
+        </div>
         <CourseSearch q={q} />
         <SectionList t={t} v={v} q={q} plans={plans} slug={c.slug} part={Number(sp.part) > 0 ? Math.floor(Number(sp.part)) - 1 : 0} open={open} />{open && <OpenAt id={open} />}
       </section>
-      {!v.own && !v.staff && !waiting && <><div className="buybar" style={{ zIndex: 60 }}><div><b className="price" style={{ fontSize: 18 }}><Price c={c} /></b><div className="xs mut">حتى نهاية الفصل</div></div><span className="sp" /><Link className="btn pri big" href={`/checkout/${c.slug}`}>اشترك الآن</Link></div><BuyBarOn /></>}
+      {buyer && <><div className="buybar" style={{ zIndex: 60 }}><div>{soon ? <b>المادة تتجهز</b> : <><b className="price" style={{ fontSize: 18 }}><Price c={c} /></b><div className="xs mut">حتى نهاية الفصل</div></>}</div><span className="sp" />{soon ? tell("btn pri big") : <Link className="btn pri big" href={`/checkout/${c.slug}`}>اشترك الآن</Link>}</div><BuyBarOn /></>}
     </>
   );
 }

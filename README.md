@@ -3,6 +3,8 @@
 منصة شروحات Java: موقع الطالب، ولوحة تحكم من 18 صفحة، ودفع، وفيديو محمي.
 Next.js 16 + TypeScript + PostgreSQL (Drizzle).
 
+**لمبرمج الباك إند:** ابدأ من [docs/HANDOFF.md](docs/HANDOFF.md)، وكل العمليات في [docs/API.md](docs/API.md).
+
 ## التشغيل على جهازك
 
 المتطلبات: Node 22 أو أحدث، وPostgreSQL، وffmpeg (للفيديو المحلي).

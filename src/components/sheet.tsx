@@ -1,12 +1,14 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useTrap } from "./focus";
 import { Ic } from "./ui";
 
 /** قائمة تطلع من تحت الشاشة. تنقفل بالسحب لتحت أو الضغط برا أو عند اختيار رابط */
 export function Sheet({ label, tone = "", onClose, children }: { label: string; tone?: string; onClose: () => void; children: ReactNode }) {
   const [out, setOut] = useState(false), box = useRef<HTMLDivElement>(null), from = useRef(0), end = useRef(onClose);
   end.current = onClose;
+  useTrap(box);
   const close = () => { setOut(true); setTimeout(() => end.current(), 230); };
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && close(), was = document.body.style.overflow;

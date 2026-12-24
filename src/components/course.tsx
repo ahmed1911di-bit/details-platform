@@ -1,12 +1,13 @@
 import Link from "next/link";
 import type { Course, Item, Section, Tree } from "@/lib/content";
-import { percent } from "@/lib/content";
+import { percent, readiness } from "@/lib/content";
 import { count, daysUntil, duration, examWhen, fdateS, people, sar } from "@/lib/fmt";
 import { DRILL, shortTitle, splitTitle } from "@/lib/labels";
 import { priceNow } from "@/lib/price";
 import { CourseArt, coverOf } from "./cover";
 import { Left } from "./left";
 import { Price } from "./price";
+import { NotifyMe } from "./waitlist";
 import { BadgeChip, Bar, Bd, Ic, TYPE_LABEL, TypeIcon } from "./ui";
 
 export type View = { own: boolean; student: boolean; staff: boolean; done: Set<string> };
@@ -51,8 +52,8 @@ export function SectionBody({ s, v, cur, forceOpen }: { s: Section; v: View; cur
   );
 }
 
-export function CourseCard({ c, t, v }: { c: Course; t: Tree; v: View }) {
-  const p = percent(t.items, v.done);
+export function CourseCard({ c, t, v, contact }: { c: Course; t: Tree; v: View; contact?: string }) {
+  const p = percent(t.items, v.done), soon = readiness(t).soon;
   return (
     <div className="card ccard">
       <div className={`cover cv${coverOf(c)}`}><div><h3><Bd>{c.name}</Bd></h3><span><bdi>{c.code}</bdi></span></div><CourseArt k={coverOf(c)} /></div>
@@ -61,9 +62,16 @@ export function CourseCard({ c, t, v }: { c: Course; t: Tree; v: View }) {
       <span style={{ flex: 1 }} />
       {v.student ? <><div><div className="row sm"><span>تقدّمك</span><span className="sp" /><b>{p}%</b></div><Bar p={p} /></div><Link className="btn pri" href={`/courses/${c.slug}`}>ادخل المادة</Link></>
         : v.staff ? <Link className="btn soft" href={`/courses/${c.slug}`}>عرض المادة</Link>
+          : soon ? <><div><span className="chip warn"><Ic n="clock" /> قريبًا</span></div><div className="row"><NotifyMe courseId={c.id} course={c.name} contact={contact} cls="btn soft grow" /><Link className="btn" href={`/courses/${c.slug}`}>التفاصيل</Link></div></>
           : <><div className="price"><Price c={c} /> <small>للفصل الدراسي</small></div><div className="row"><Link className="btn pri" href={`/checkout/${c.slug}`} style={{ flex: 1 }}>اشترك الآن</Link><Link className="btn" href={`/courses/${c.slug}`}>التفاصيل</Link></div></>}
     </div>
   );
+}
+/** كم نزل من المادة، عشان الطالب يشتري وهو عارف */
+export function Ready({ t }: { t: Tree }) {
+  const { live, total, full } = readiness(t);
+  if (full) return null;
+  return <div className="cin"><Ic n="layers" /><div><b>{live ? `نزل ${live} من ${count(total, "درس واحد", "درسين", "دروس", "درسًا")}` : "ما نزلت دروس هذه المادة للحين"}</b><div className="xs mut">الباقي مكتوب عليه «قريبًا»، وينزل خلال الفصل.</div>{live > 0 && <Bar p={Math.max(1, Math.round((live / total) * 100))} label="المحتوى اللي نزل" />}</div></div>;
 }
 /** قروبات المادة: للمشترك فقط، واللي ما له رابط ما يظهر */
 export function CourseGroups({ c, center }: { c: Pick<Course, "groupUrl" | "alertsUrl">; center?: boolean }) {

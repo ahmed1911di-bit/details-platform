@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { clock } from "@/lib/fmt";
 import { call, toast } from "./client";
@@ -7,7 +8,7 @@ import { Bd, Ic } from "./ui";
 
 /** سؤال عن الدرس: ينحفظ عند المدرس، ويفتح واتساب برسالة جاهزة فيها مكان السؤال */
 export function AskBox({ itemId, course, section, lesson, video, whatsapp }: { itemId: string; course: string; section: string; lesson: string; video: boolean; whatsapp: string }) {
-  const [text, setText] = useState(""), [sec, setSec] = useState<number | null>(null), [now, setNow] = useState(0), [busy, setBusy] = useState(false);
+  const [text, setText] = useState(""), [sec, setSec] = useState<number | null>(null), [now, setNow] = useState(0), [busy, setBusy] = useState(false), [sent, setSent] = useState(false);
   useEffect(() => { if (!video) return; const f = () => setNow(Math.floor(playerNow())); f(); window.addEventListener("player-time", f); return () => window.removeEventListener("player-time", f); }, [video]);
   // الدقيقة تنحفظ لحظة ما يبدأ يكتب، حتى لو كمل الفيديو
   const type = (v: string) => { if (video && !text && v) setSec(now); if (!v) setSec(null); setText(v); };
@@ -19,13 +20,14 @@ export function AskBox({ itemId, course, section, lesson, video, whatsapp }: { i
     // نفتح واتساب مع الضغطة نفسها، وإلا المتصفح يمنع النافذة
     if (whatsapp) window.open(`https://wa.me/${whatsapp}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
     setBusy(true);
-    try { await call("ask", { itemId, sec: at, body: q }, true); toast(whatsapp ? "وصل سؤالك. أرسل الرسالة في الواتساب ويجيك الرد هناك" : "وصل سؤالك للمدرس"); setText(""); setSec(null); } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
+    try { await call("ask", { itemId, sec: at, body: q }, true); setSent(true); toast("وصل سؤالك للمدرّس"); setText(""); setSec(null); } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
   };
   return (
     <form className="card form" onSubmit={(e) => { e.preventDefault(); void send(); }}><h3 style={{ margin: 0 }}>عندك سؤال على هذا الدرس؟</h3>
       <textarea value={text} onChange={(e) => type(e.target.value)} rows={3} maxLength={1500} placeholder="اكتب سؤالك هنا…" aria-label="سؤالك" dir="auto" />
       <div className="row">{at !== null && <span className="chip"><Ic n="clock" /> الدقيقة <bdi className="mono" dir="ltr">{clock(at)}</bdi></span>}<span className="sp" /><button className={`btn pri ${busy ? "busy" : ""}`}>{whatsapp && <Ic n="wa" />} إرسال</button></div>
-      {whatsapp && <p className="xs mut" style={{ margin: 0 }}>ينفتح الواتساب برسالة جاهزة فيها سؤالك ومكانه، والرد يوصلك هناك.</p>}</form>
+      {sent && !text && <div className="alert ok sm" role="status"><Ic n="check" /><span style={{ flex: 1 }}>وصل سؤالك، ويوصلك إشعار لما ينجاوب.</span><Link className="btn s" href="/questions">أسئلتي</Link></div>}
+      {whatsapp && <p className="xs mut" style={{ margin: 0 }}>ينفتح الواتساب برسالة جاهزة فيها سؤالك ومكانه، وينحفظ السؤال في «أسئلتي».</p>}</form>
   );
 }
 export function LessonFaq({ list }: { list: { id: string; sec: number | null; body: string; answer: string }[] }) {

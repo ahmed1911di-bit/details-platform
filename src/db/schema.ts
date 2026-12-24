@@ -556,7 +556,7 @@ export const testimonials = pgTable("testimonials", {
 export const notifications = pgTable("notifications", {
   id: id(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  type: text("type").$type<"content" | "ann" | "expiry" | "reply">().notNull(),
+  type: text("type").$type<"content" | "ann" | "expiry" | "reply" | "answer" | "refund">().notNull(),
   text: text("text").notNull(),
   link: text("link").notNull().default("/my"),
   readAt: at("read_at"),

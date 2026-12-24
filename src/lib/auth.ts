@@ -1,3 +1,4 @@
+import { count } from "./fmt";
 import { and, asc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
@@ -112,7 +113,8 @@ async function detectSharing(userId: string, tx: Parameters<Parameters<typeof db
   const [r] = await tx.execute<{ d: number; c: number }>(sql`
     select count(distinct device_id)::int as d, count(distinct city)::int as c
     from login_events where user_id = ${userId} and created_at > now() - interval '48 hours'`);
-  const why = r.d >= 4 && r.c >= 3 ? `${r.d} أجهزة من ${r.c} مدن خلال 48 ساعة` : r.d >= 4 ? `دخول من ${r.d} أجهزة خلال 48 ساعة` : r.c >= 3 ? `دخول من ${r.c} مدن خلال 48 ساعة` : null;
+  const dv = (n: number) => count(n, "جهاز", "جهازين", "أجهزة", "جهازًا"), ct = (n: number) => count(n, "مدينة", "مدينتين", "مدن", "مدينة");
+  const why = r.d >= 4 && r.c >= 3 ? `${dv(r.d)} من ${ct(r.c)} خلال 48 ساعة` : r.d >= 4 ? `دخول من ${dv(r.d)} خلال 48 ساعة` : r.c >= 3 ? `دخول من ${ct(r.c)} خلال 48 ساعة` : null;
   if (why) await tx.update(users).set({ flagReason: why }).where(and(eq(users.id, userId), eq(users.role, "student")));
 }
 

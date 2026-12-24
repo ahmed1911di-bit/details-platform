@@ -78,6 +78,12 @@ export function stats(t: Tree) {
     seconds: live.reduce((a, i) => a + i.durationSec, 0),
   };
 }
+/** كم نزل من دروس المادة. الاستبيان وقسم «ابدأ هنا» ما ينحسبون.
+ *  soon: ما نزل ولا درس، فنعرض «نبّهني إذا نزلت» بدل الشراء */
+export function readiness(t: Tree) {
+  const l = t.sections.filter((s) => s.kind !== "start").flatMap((s) => s.items).filter((i) => i.type !== "survey"), live = l.filter((i) => i.live).length;
+  return { live, total: l.length, soon: !live, full: live === l.length };
+}
 export const percent = (list: Item[], done: Set<string>) => {
   const live = list.filter((i) => i.live);
   return live.length ? Math.floor((live.filter((i) => done.has(i.id)).length / live.length) * 100) : 0;

@@ -35,7 +35,7 @@ export function UploadMany({ places, lessons, onClose }: { places: Places; lesso
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => { if (st !== "run") return; const f = (e: BeforeUnloadEvent) => e.preventDefault(); window.addEventListener("beforeunload", f); return () => window.removeEventListener("beforeunload", f); }, [st]);
   const add = (fs: File[]) => {
-    const ok = fs.flatMap((file) => { const kind = kindOf(file.name); if (!kind) { toast(`الملف ${file.name} غير مدعوم`, true); return []; } return [{ key: crypto.randomUUID(), file, kind: kind as MediaKind, title: fileTitle(file.name), p: 0 }]; });
+    const ok = fs.flatMap((file) => { const kind = kindOf(file.name); if (!kind) { toast(`الملف ${file.name} غير مدعوم. المقبول: فيديو أو PDF أو HTML`, true); return []; } if (!file.size) { toast(`الملف ${file.name} فاضي`, true); return []; } return [{ key: crypto.randomUUID(), file, kind: kind as MediaKind, title: fileTitle(file.name), p: 0 }]; });
     setJobs((l) => [...l, ...ok.filter((j) => !l.some((x) => x.file.name === j.file.name && x.file.size === j.file.size))]);
   };
   const set = (key: string, v: Partial<Job>) => live.current && setJobs((l) => l.map((j) => (j.key === key ? { ...j, ...v } : j)));

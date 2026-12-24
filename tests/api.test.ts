@@ -657,22 +657,22 @@ test("«ابدأ هنا»: كل درس فيه مجاني أو للمشتركين
   const [sec] = await db.select().from(sections).where(and(eq(sections.courseId, c2.id), eq(sections.kind, "start")));
   const [i] = await db.insert(items).values({ courseId: c2.id, sectionId: sec.id, type: "text", title: "ابدأ-تجربة", body: "نص", status: "published" }).returning();
   assert.ok((await visitor.text(`/lesson/${i.id}`)).includes("للمشتركين"));
-  await admin.call("itemSave", { id: i.id, isFree: true }); assert.ok(!(await visitor.text(`/lesson/${i.id}`)).includes("هذا الدرس للمشتركين"));
+  await admin.call("itemSave", { id: i.id, isFree: true }); assert.ok(!(await visitor.text(`/lesson/${i.id}`)).includes("للمشتركين"));
   await db.delete(items).where(eq(items.id, i.id));
 });
 
 test("السعر المخفض: ينشطب الأساسي، والدفع والكوبون على المخفض، ويوقف بعد آخر يوم", async () => {
-  const [c1] = await db.select().from(courses).where(eq(courses.slug, "java-1")), st = new Client(); await st.login(rnd());
+  const [c1] = await db.select().from(courses).where(eq(courses.slug, "java-2")), st = new Client(); await st.login(rnd());
   const save = (o: object) => admin.call("courseSave", { id: c1.id, description: c1.description, price: c1.price / 100, groupUrl: c1.groupUrl, introMediaId: c1.introMediaId, groupPrice: c1.groupPrice && c1.groupPrice / 100, groupMin: c1.groupMin, ...o });
   try {
     assert.equal((await save({ salePrice: c1.price / 100 })).status, 400, "لازم أقل من الأساسي");
     assert.equal((await save({ salePrice: 160, saleUntil: today() })).status, 200);
-    const page = (await visitor.text("/courses/java-1")).replace(/<!--.*?-->/g, ""); assert.ok(page.includes("\u20C1\u00a0160") && new RegExp(`<s [^>]*>\u2066\u20C1\u00a0${c1.price / 100}\u2069</s>`).test(page));
+    const page = (await visitor.text("/courses/java-2")).replace(/<!--.*?-->/g, ""); assert.ok(page.includes("\u20C1\u00a0160") && new RegExp(`<s [^>]*>\u2066\u20C1\u00a0${c1.price / 100}\u2069</s>`).test(page));
     assert.equal((await st.call("checkout", { courseId: c1.id, expected: c1.price })).status, 409);
     const r = await st.call("checkout", { courseId: c1.id, expected: 16000 }); assert.equal(r.status, 200, JSON.stringify(r.body));
     const [o] = await db.select().from(orders).where(eq(orders.id, r.body.url.split("order=")[1])); assert.deepEqual([o.price, o.discount, o.total], [16000, 0, 16000]);
     await db.update(courses).set({ saleUntil: addDays(today(), -1) }).where(eq(courses.id, c1.id));
-    assert.ok(!(await visitor.text("/courses/java-1")).includes("\u20C1\u00a0160"), "انتهى التخفيض");
+    assert.ok(!(await visitor.text("/courses/java-2")).includes("\u20C1\u00a0160"), "انتهى التخفيض");
     assert.equal((await st.call("checkout", { courseId: c1.id, expected: c1.price })).status, 200);
   } finally { await db.update(courses).set({ salePrice: null, saleUntil: null }).where(eq(courses.id, c1.id)); }
 });
@@ -841,7 +841,7 @@ test("معاينة كطالب: للإدارة بس، وما تشتري ولا ت
     assert.ok((await admin.text("/my")).includes("Java 2")); assert.ok((await admin.text(`/lesson/${quiz.id}`)).includes("ابدأ الاختبار") || (await admin.text(`/lesson/${quiz.id}`)).includes("إعادة الاختبار"));
     assert.equal((await admin.call("coupon", { courseId: c2.id, code: "TEST20" })).status, 400); assert.equal((await admin.call("ask", { itemId: free.id, sec: null, body: "سؤال تجربة" })).status, 400);
     assert.ok((await admin.text("/admin/sales")).includes("إجمالي المبيعات"), "لوحة التحكم تبقى مفتوحة له");
-    assert.equal((await admin.call("preview", { mode: "visitor" })).status, 200); assert.ok((await admin.text(`/lesson/${paid.id}`)).includes("هذا الدرس للمشتركين"));
+    assert.equal((await admin.call("preview", { mode: "visitor" })).status, 200); assert.ok((await admin.text(`/lesson/${paid.id}`)).includes("للمشتركين"));
   } finally { await admin.call("preview", { mode: "off" }); }
   assert.ok((await admin.text("/courses/java-2")).includes("عرض الإدارة"));
   // كوكي يحطه طالب بنفسه ما يفتح له شيء

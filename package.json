@@ -17,6 +17,7 @@
     "db:demo": "tsx --env-file-if-exists=.env scripts/demo.ts",
     "cron": "tsx --env-file-if-exists=.env scripts/cron.ts",
     "typecheck": "tsc --noEmit",
+    "docs:api": "tsx scripts/api-doc.mts",
     "test": "tsx --test tests/unit.test.ts",
     "test:providers": "tsx --env-file-if-exists=.env --test tests/providers.test.ts",
     "test:e2e": "tsx --env-file-if-exists=.env --test tests/api.test.ts"

@@ -7,13 +7,15 @@ import { ago } from "@/lib/fmt";
 import { call } from "./client";
 import type { IconName } from "./icons";
 import { ADMIN_GROUPS } from "@/lib/perms";
+import { useTrap } from "./focus";
 import { useGlide } from "./glide";
+import { MenuGroup } from "./menu-group";
 import { PreviewBtn } from "./preview";
 import { Bd, Ic, Logo } from "./ui";
 
 type Me = { role: "student" | "assistant" | "admin"; name: string; contact: string } | null;
 type Notif = { id: string; type: string; text: string; link: string; read: boolean; at: string };
-const NICON: Record<string, [IconName, string]> = { content: ["video", "t-video"], ann: ["mega", "t-exam"], expiry: ["clock", "t-quiz"], reply: ["check", "t-text"] };
+const NICON: Record<string, [IconName, string]> = { content: ["video", "t-video"], ann: ["mega", "t-exam"], expiry: ["clock", "t-quiz"], reply: ["check", "t-text"], answer: ["note", "t-text"], refund: ["undo", "t-pdf"] };
 
 export function NotifRow({ n, onOpen }: { n: Notif; onOpen?: () => void }) {
   const [i, c] = NICON[n.type] ?? NICON.reply;
@@ -46,19 +48,20 @@ function Menu({ me, admin, courses, bank, path, onClose }: { me: Me; admin: Admi
   useEffect(() => { const f = () => shut(); window.addEventListener("menu-close", f); return () => window.removeEventListener("menu-close", f); }, []);
   useEffect(() => () => { clearTimeout(end.current); end.current = 0; }, []);
   useGlide(box, `${adm}${to}`);
+  useTrap(root);
   useEffect(() => { const w = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = w; }; }, []);
   const on = (h: string, p = path) => (h === "/" || h === "/admin" ? p === h : p === h || p.startsWith(h + "/"));
   const row = (h: string) => ({ href: h, onClick: pick(h), className: on(h, to) ? "on" : "", "aria-current": on(h) ? "page" as const : undefined });
   const link = ([h, i, l]: L) => <Link key={h + l} {...row(h)}><Ic n={i} /><span><Bd>{l}</Bd></span></Link>;
   const group = (t: string, l: React.ReactNode) => <section key={t}>{t && <h3>{t}</h3>}{l}</section>;
   const exams: L[] = [[bank, "exam", "بنك الاختبارات"], ["/announcements", "mega", "الإعلانات"]];
-  const mine: L[] = [["/my", "home", "لوحتي"], ["/mistakes", "repeat", "أخطائي"], ["/notes", "note", "ملاحظاتي"]];
+  const mine: L[] = [["/my", "home", "لوحتي"], ["/mistakes", "repeat", "أخطائي"], ["/questions", "chat", "أسئلتي"], ["/notes", "note", "ملاحظاتي"]];
   return (
     <div className="drawer open" ref={root}><div className="bk" onClick={() => shut()} /><nav className="pn" aria-label="القائمة">
       <div className="mnh"><Logo sm /><span className="sp" /><button className="btn icon" onClick={() => shut()} aria-label="إغلاق" autoFocus><Ic n="x" /></button></div>
       {admin && <div className="seg" role="group" aria-label="القائمة المعروضة"><button aria-pressed={adm} onClick={() => setAdm(true)}>لوحة التحكم</button><button aria-pressed={!adm} onClick={() => setAdm(false)}>الموقع</button></div>}
       <div className="mnb" ref={box} onClick={(e) => { if ((e.target as Element).closest("button")) shut(); }}><i className="glide" aria-hidden="true" />
-        {adm && admin ? <>{ADMIN_GROUPS.map(([t, keys]) => { const l = keys.flatMap((k) => admin.find((x) => x.key === k) ?? []); return l.length > 0 && group(t, l.map((x) => <Link key={x.key} {...row(x.key === "home" ? "/admin" : `/admin/${x.key}`)}><Ic n={x.icon} /><span>{x.label}</span>{x.n > 0 && <em className="badge">{x.n}</em>}</Link>)); })}
+        {adm && admin ? <>{ADMIN_GROUPS.map(([t, keys]) => { const l = keys.flatMap((k) => admin.find((x) => x.key === k) ?? []); const rows = l.map((x) => <Link key={x.key} {...row(x.key === "home" ? "/admin" : `/admin/${x.key}`)}><Ic n={x.icon} /><span>{x.label}</span>{x.n > 0 && <em className="badge">{x.n}</em>}</Link>); return l.length > 0 && (t ? <MenuGroup key={t} title={t} on={keys.some((k) => on(k === "home" ? "/admin" : `/admin/${k}`, to))} n={l.reduce((a, x) => a + x.n, 0)}>{rows}</MenuGroup> : group(t, rows)); })}
           {group("شوف الموقع بعين الطالب", <><PreviewBtn to="/my" cls="mnp">كطالب مشترك</PreviewBtn><PreviewBtn to="/" mode="visitor" cls="mnp">كزائر</PreviewBtn></>)}</>
           : <>{group("", link(["/", "home", "الرئيسية"]))}
             {me?.role === "student" && group("مذاكرتي", mine.map(link))}

@@ -4,7 +4,7 @@ import { BULK_COLS } from "@/actions/content";
 import { audit } from "@/lib/audit";
 import { realUser } from "@/lib/auth";
 import { courseBySlug } from "@/lib/content";
-import { dayOf, today } from "@/lib/fmt";
+import { count, dayOf, today } from "@/lib/fmt";
 import { can, type Perm } from "@/lib/perms";
 import { salesBook, studentsBook } from "@/lib/reports";
 import { quizTemplate } from "@/lib/quiz-import";
@@ -22,7 +22,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ what: st
   if (what === "quiz-template") return file(writeBook(quizTemplate()), "details-quiz-template.xlsx", XLSX);
   if (what === "sales" || what === "students") {
     const id = q.get("course") ?? "", b = what === "sales" ? await salesBook({ course: id, term: q.get("term") ?? "", coupon: q.get("coupon") ?? "", marketer: q.get("marketer") ?? "", kind: q.get("kind") ?? "" }) : await studentsBook(/^[0-9a-f-]{36}$/.test(id) ? id : undefined);
-    await audit(u, what === "sales" ? "صدّر تقرير المبيعات" : "صدّر تقرير الطلاب", what === "sales" ? `${b.n} عملية` : `${b.n} اشتراك`);
+    await audit(u, what === "sales" ? "صدّر تقرير المبيعات" : "صدّر تقرير الطلاب", what === "sales" ? count(b.n, "عملية واحدة", "عمليتان", "عمليات", "عملية") : count(b.n, "اشتراك واحد", "اشتراكان", "اشتراكات", "اشتراكًا"));
     return file(writeBook(b.sheets), `details-${what}-${today()}.xlsx`, XLSX);
   }
   const c = await courseBySlug(q.get("course") ?? "");

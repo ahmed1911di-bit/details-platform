@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { GroupCreate, GroupPay, GroupShare } from "@/components/group";
 import { Bd, Ic, Lock } from "@/components/ui";
 import { currentUser, isStaff } from "@/lib/auth";
-import { activeEnrollments, courseBySlug, currentTerm } from "@/lib/content";
+import { activeEnrollments, courseBySlug, currentTerm, publicTree, readiness } from "@/lib/content";
 import { env, siteUrl } from "@/lib/env";
 import { fdate, people, sar } from "@/lib/fmt";
 import { groupByCode, isOpen, pendingGroups } from "@/lib/groups";
@@ -19,7 +19,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const wrap = (x: React.ReactNode) => <section className="band"><div className="wrap stackg" style={{ maxWidth: 620 }}>{x}</div></section>;
   if (code === "new") {
     const c = await courseBySlug(sp.c ?? "");
-    if (!c || c.hidden || !c.groupPrice || c.groupPrice >= priceNow(c)) notFound();
+    if (!c || c.hidden || !c.groupPrice || c.groupPrice >= priceNow(c) || readiness(await publicTree(c)).soon) notFound();
     return wrap(<><h1 style={{ margin: 0 }}>اشتراك مجموعة في <Bd>{c.name}</Bd></h1><div className="card stackg"><div className="row"><span className="price">{sar(c.groupPrice)}</span><span className="sm mut">للشخص بدل {sar(priceNow(c))}</span></div><Steps min={c.groupMin} price={c.groupPrice} />
       {!term ? <p className="mut" style={{ margin: 0 }}>التسجيل مقفل لين يبدأ الفصل الجاي.</p> : !user ? <Link className="btn pri big" href={`/login?next=${encodeURIComponent(`/group/new?c=${c.slug}`)}`}>سجّل دخولك وأنشئ المجموعة</Link> : isStaff(user) ? <p className="mut" style={{ margin: 0 }}>المجموعات ينشئها الطلاب، وتتابعها من لوحة التحكم.</p> : <GroupCreate courseId={c.id} />}</div></>);
   }

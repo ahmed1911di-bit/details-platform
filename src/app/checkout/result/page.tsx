@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { and, eq } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
+import { PayState } from "@/components/pay-state";
 import { WaitPayment } from "@/components/checkout";
 import { CourseGroups } from "@/components/course";
-import { Bd, Ic, NeedLogin } from "@/components/ui";
+import { NeedLogin } from "@/components/ui";
 import { Invoice } from "@/components/invoice";
 import { courses, db, orders, terms } from "@/db";
 import { currentUser } from "@/lib/auth";
@@ -26,9 +26,9 @@ export default async function Result({ searchParams }: { searchParams: Promise<{
   if (wait) redirect(`/group/${wait.code}`);
   return (
     <section className="band"><div className="wrap stackg" style={{ maxWidth: 640 }}>
-      {o.status === "paid" ? <><div className="card" style={{ textAlign: "center", padding: 30 }}><span className="tic" style={{ width: 64, height: 64, margin: "0 auto 12px", background: "var(--okb)", color: "var(--ok)" }}><Ic n="check" /></span><h1 style={{ fontSize: 30 }}>تم الدفع بنجاح</h1><p className="mut">انفتحت لك <Bd>{c.name}</Bd> كاملة حتى {fdate(t.endsOn)}.</p><Link className="btn pri big" href={`/courses/${c.slug}`}>ابدأ المادة الآن</Link><CourseGroups c={c} center /></div><Invoice o={o} c={c} name={user.name} /></>
-        : o.status === "pending" && !back ? <WaitPayment orderId={o.id} slug={c.slug} />
-          : <div className="card" style={{ textAlign: "center", padding: 30 }}><span className="tic" style={{ width: 64, height: 64, margin: "0 auto 12px", background: "var(--badb)", color: "var(--bad)" }}><Ic n="x" /></span><h1 style={{ fontSize: 30 }}>{o.status === "refunded" ? "تم استرداد المبلغ" : "ما تم الدفع"}</h1><p className="mut">{o.status === "refunded" ? "رجع المبلغ لنفس وسيلة الدفع." : "ما اكتملت العملية، وما انفتحت المادة. تقدر تحاول مرة ثانية ببطاقة أو طريقة ثانية."}</p><div className="row" style={{ justifyContent: "center" }}><Link className="btn pri big" href={`/checkout/${c.slug}`}>حاول مرة ثانية</Link><Link className="btn big" href="/contact">تواصل معنا</Link></div></div>}
+      {o.status === "pending" && !back ? <WaitPayment orderId={o.id} slug={c.slug} />
+        : <PayState kind={o.status === "paid" ? (o.total > 0 ? "paid" : "free") : o.status === "refunded" ? "refunded" : o.status === "pending" ? "cancelled" : "failed"} course={c.name} slug={c.slug} until={fdate(t.endsOn)} test={o.provider === "mock" && o.total > 0 && o.status !== "pending"}>{o.status === "paid" && <CourseGroups c={c} center />}</PayState>}
+      {o.status === "paid" && <Invoice o={o} c={c} name={user.name} />}
     </div></section>
   );
 }

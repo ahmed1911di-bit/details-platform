@@ -43,6 +43,7 @@ export function UploadBox({ kind, multiple, onDone }: { kind?: MediaKind; multip
     for (const f of multiple ? files : files.slice(0, 1)) {
       const k = kindOf(f.name), key = f.name + f.size + Date.now();
       if (!k || (kind && k !== kind)) { toast(kind ? PICK[kind].err : `الملف ${f.name} غير مدعوم`, true); continue; }
+      if (!f.size) { toast(`الملف ${f.name} فاضي`, true); continue; }
       const set = (v: object) => setJobs((l) => l.map((j) => (j.k === key ? { ...j, ...v } : j)));
       setJobs((l) => [...l, { k: key, name: f.name, p: 0 }]);
       try { const id = await uploadFile(f, k, (p) => set({ p })); set({ p: 101 }); toast(`انرفع ${f.name}`); onDone(id, f.name, k); setTimeout(() => setJobs((l) => l.filter((j) => j.k !== key)), 2500); } catch (e) { set({ err: (e as Error).message }); }

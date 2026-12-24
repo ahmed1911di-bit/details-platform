@@ -114,12 +114,16 @@ export async function refundOrder(orderId: string, reason: string, by: { id: str
   await applyRefund(o, by);
 }
 export async function applyRefund(o: Order, by: { id: string; name: string | null; role: string } | null) {
-  await db.transaction(async (tx) => {
+  const done = await db.transaction(async (tx) => {
     const [x] = await tx.update(orders).set({ status: "refunded" }).where(and(eq(orders.id, o.id), eq(orders.status, "paid"))).returning();
-    if (!x) return;
+    if (!x) return false;
     await tx.update(enrollments).set({ revokedAt: new Date() }).where(eq(enrollments.orderId, o.id));
     await audit(by, "سجّل استردادًا", `طلب ${o.number} — ${sarText(o.total)}`, tx);
+    return true;
   });
+  if (!done) return;
+  const [c] = await db.select({ name: courses.name }).from(courses).where(eq(courses.id, o.courseId));
+  await notify([o.userId], "refund", `تم استرداد ${sarText(o.total)} عن ${c?.name ?? "المادة"}، وانقفلت المادة`, `/invoice/${o.id}`).catch(console.error);
 }
 
 /** يرجع الكوبون إذا كان صالح الآن. المادة تنفحص في couponFits */

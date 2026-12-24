@@ -31,7 +31,10 @@ export function Toaster() {
     window.addEventListener("toast", on);
     return () => window.removeEventListener("toast", on);
   }, []);
-  return <div className="toasts" role="status" aria-live="polite">{list.map((t) => <div key={t.id} className={`toast ${t.bad ? "bad" : ""}`}>{t.text}</div>)}</div>;
+  // النافذة المفتوحة تغطي كل اللي تحتها، فنرفع التنبيه لطبقة فوقها
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { const b = box.current; if (!b?.showPopover) return; try { if (b.matches(":popover-open")) b.hidePopover(); if (list.length) b.showPopover(); } catch { /* متصفح قديم */ } }, [list.length]);
+  return <div className="toasts" ref={box} popover="manual" role="status" aria-live="polite">{list.map((t) => <div key={t.id} className={`toast ${t.bad ? "bad" : ""}`}>{t.text}</div>)}</div>;
 }
 
 /** يشغّل عملية مع حالة انتظار ورسالة نجاح أو خطأ وتحديث الصفحة */

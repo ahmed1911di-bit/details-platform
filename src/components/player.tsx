@@ -2,7 +2,8 @@
 import type Hls from "hls.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clock } from "@/lib/fmt";
-import { call, toast } from "./client";
+import { call, type CallError, toast } from "./client";
+import { VideoState } from "./video-state";
 import { Bd, Ic } from "./ui";
 
 type Stamp = { sec: number; label: string };
@@ -14,13 +15,13 @@ export const seekTo = (sec: number) => window.dispatchEvent(new CustomEvent("pla
 
 /** آخر مكان وقف عنده كل درس في هذه الجلسة: أدق من صفحة محمّلة من قبل */
 const LAST = new Map<string, number>();
-export function Player({ source, title, stamps = [], start: given = 0, exact, track, duration = 0 }: {
-  source: { itemId: string; mediaId?: string } | { introId: string }; title: string; stamps?: Stamp[]; start?: number; track?: string; duration?: number; /** جاي من رابط فيه دقيقة محددة */ exact?: boolean;
+export function Player({ source, title, stamps = [], start: given = 0, exact, track, duration = 0, mark = "" }: {
+  source: { itemId: string; mediaId?: string } | { introId: string }; title: string; stamps?: Stamp[]; start?: number; track?: string; duration?: number; /** جاي من رابط فيه دقيقة محددة */ exact?: boolean; /** جوال الطالب فوق الفيديو، يتنقل من مكان لمكان */ mark?: string;
 }) {
   const [start] = useState(() => (!exact && track ? LAST.get(track) : undefined) ?? given);
   const box = useRef<HTMLDivElement>(null), vid = useRef<HTMLVideoElement>(null), hls = useRef<Hls | null>(null);
   const [on, setOn] = useState(false), [t, setT] = useState(start), [len, setLen] = useState(duration), [buf, setBuf] = useState(0);
-  const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle"), [err, setErr] = useState(""), [idle, setIdle] = useState(false);
+  const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle"), [err, setErr] = useState(""), [code, setCode] = useState(-1), [idle, setIdle] = useState(false);
   const [rate, setRate] = useState(1), [levels, setLevels] = useState<{ h: number; i: number }[]>([]), [q, setQ] = useState(-1), [full, setFull] = useState(false), [wait, setWait] = useState(false);
   const key = "introId" in source ? source.introId : `${source.itemId}/${source.mediaId ?? ""}`;
   const pos = useRef(start), watched = useRef(0), replayed = useRef(new Set<number>()), hideT = useRef(0), retries = useRef(0), loading = useRef(false);
@@ -37,7 +38,7 @@ export function Player({ source, title, stamps = [], start: given = 0, exact, tr
   const load = useCallback(async (play: boolean) => {
     if (loading.current) return;
     loading.current = true;
-    setState("loading"); setErr("");
+    setState("loading"); setErr(""); setCode(-1);
     try {
       const r = "introId" in source ? await call("introVideo", { mediaId: source.introId }) : await call("video", source);
       const v = vid.current;
@@ -64,7 +65,7 @@ export function Player({ source, title, stamps = [], start: given = 0, exact, tr
         v.addEventListener("error", () => { setState("error"); setErr("تعذّر تشغيل الفيديو. حاول مرة ثانية."); }, { once: true });
         v.load();
       }
-    } catch (e) { setState("error"); setErr((e as Error).message); } finally { loading.current = false; }
+    } catch (e) { setState("error"); setErr((e as Error).message); setCode((e as CallError).status ?? -1); } finally { loading.current = false; }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, rate]);
 
@@ -126,14 +127,15 @@ export function Player({ source, title, stamps = [], start: given = 0, exact, tr
       onContextMenu={(e) => { e.preventDefault(); toast("التحميل غير متاح. المشاهدة داخل الموقع."); }}>
       {state === "idle" && <div className="scr"><h4 dir="auto"><Bd>{title}</Bd></h4></div>}
       <video ref={vid} playsInline preload="none" controlsList="nodownload noremoteplayback" disablePictureInPicture onClick={() => { if (woke.current) woke.current = false; else toggle(); }} style={state === "idle" ? { visibility: "hidden" } : undefined}
-        onPlay={() => { setOn(true); poke(); }} onPause={() => { setOn(false); flush(); }} onEnded={() => { setOn(false); flush(true); if (track) window.dispatchEvent(new CustomEvent("player-ended", { detail: track })); }} onWaiting={() => setWait(true)} onPlaying={() => { setWait(false); retries.current = 0; }}
+        onPlay={() => { setOn(true); poke(); }} onPause={() => { setOn(false); flush(); }} onEnded={() => { setOn(false); flush(true); if (track) window.dispatchEvent(new CustomEvent("player-ended", { detail: track })); if ("itemId" in source) window.dispatchEvent(new CustomEvent("player-done", { detail: source.itemId })); }} onWaiting={() => setWait(true)} onPlaying={() => { setWait(false); retries.current = 0; }}
         onLoadedMetadata={(e) => setLen(e.currentTarget.duration || duration)} onProgress={(e) => { const b = e.currentTarget.buffered; if (b.length) setBuf(b.end(b.length - 1)); }}
         onTimeUpdate={(e) => { const c = e.currentTarget.currentTime, d = c - pos.current; if (d > 0 && d < 3) watched.current += d / e.currentTarget.playbackRate; pos.current = c; setT(c); }} />
       {(state === "loading" || (wait && on)) && <span className="spin" />}
       {(state === "idle" || (state === "ready" && !on)) && <button className="big" onClick={toggle} aria-label="تشغيل"><Ic n="play" /></button>}
       {state === "ready" && [-10, 10].map((d) => <button key={d} className={`jump ${d < 0 ? "bk" : "fw"}`} onClick={() => jump(d)} aria-label={d < 0 ? "رجوع 10 ثواني" : "تقديم 10 ثواني"}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7.5 7.5 0 1 1-7.1 5.1M12 1.8 8.6 5 12 8.2" transform={d > 0 ? "matrix(-1 0 0 1 24 0)" : undefined} /><text x="12" y="15.3">10</text></svg></button>)}
-      {state === "error" && <div className="msg" dir="rtl"><p style={{ margin: 0 }}>{err}</p><button className="btn" onClick={toggle}>حاول مرة ثانية</button></div>}
+      {mark && state === "ready" && <span className="vmark" aria-hidden="true" data-at={Math.floor(t / 20) % 5}>{mark}</span>}
+      {state === "error" && <VideoState status={code} message={err} onRetry={toggle} />}
       <div className="ctl">
         <div className="bar"><div><b style={{ width: `${Math.min(100, (buf / n) * 100)}%` }} /><i style={{ width: `${Math.min(100, (t / n) * 100)}%` }} />{len > 0 && stamps.map((s) => <u key={s.sec} style={{ left: `${(s.sec / len) * 100}%` }} title={s.label} />)}
           <input type="range" min={0} max={Math.floor(len) || 0} value={Math.floor(t)} step={1} onChange={(e) => seek(+e.target.value)} aria-label="مكان التشغيل" aria-valuetext={`${clock(t)} من ${clock(len)}`} /></div></div>

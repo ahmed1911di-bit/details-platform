@@ -8,6 +8,7 @@ import { CodeBlock, CodeView } from "@/components/code";
 import { SectionBody } from "@/components/course";
 import { HereButton, IndexToggle, LessonBar, LessonNear, Stage, LessonActions, NotesBox, SurveyForm } from "@/components/lesson";
 import { AskBox, LessonFaq } from "@/components/ask";
+import { coverOf } from "@/components/cover";
 import { QuizPanel } from "@/components/quiz-panel";
 import { HtmlView } from "@/components/html";
 import { FileButton, PdfView } from "@/components/pdf";
@@ -86,7 +87,7 @@ export default async function Lesson({ params, searchParams }: P) {
   const mock = i.type === "exam" ? x.exam?.minutes ?? null : null, isVid = i.type === "video" || (i.type === "exam" && !mock);
   const solution = <>{mock && media}{x.vids.length > 0 && <div><h3>فيديوهات الحل</h3><div className="stamps">{x.vids.map((k) => <Link key={k.id} scroll={false} className={`btn ${k.id === vid?.id ? "soft" : ""}`} href={`/lesson/${id}?v=${k.id}`}><Bd>{k.title}</Bd>{k.durationSec > 0 && ` · ${duration(k.durationSec)}`}</Link>)}</div></div>}{x.exam?.answersMediaId && <FileButton itemId={id} mediaId={x.exam.answersMediaId} label="نموذج الإجابة" sub="PDF" open />}</>;
   return (
-    <section className="band" style={{ paddingTop: 20 }}><div className="wrap">
+    <section className={`band lcol cc${coverOf(c)}`}><div className="wrap">
       <div className="ltop"><nav className="crumbs" aria-label="مسار التنقل"><Link href={`/courses/${c.slug}`}><Bd>{c.name}</Bd></Link><span>›</span><span><Bd>{sec.title}</Bd></span>{folder && <><span>›</span><span>{folder.name}</span></>}</nav><IndexToggle off={hideIdx} /></div>
       <div className="lsn" data-idx={hideIdx ? "off" : "on"}><Stage id={id}>
         {isVid ? <>{media}{head}</> : <>{head}{!mock && media}</>}
@@ -108,6 +109,6 @@ export default async function Lesson({ params, searchParams }: P) {
         {x.files.length > 0 && <div><h3>الملفات المرفقة</h3><div className="grid" style={{ gap: 8 }}>{x.files.map((f) => <FileButton key={f.id} itemId={id} mediaId={f.mediaId} label={f.label} sub={bytes(f.size)} open />)}</div></div>}
       </Stage><aside className="idx card" aria-label="فهرس المادة">{index}</aside></div>
     </div>
-      <LessonBar {...pn} where={<><Bd>{sec.title.split("|")[0].trim()}</Bd>، {Math.max(1, mine.findIndex((k) => k.id === id) + 1)} من {Math.max(1, mine.length)}</>}>{index}</LessonBar></section>
+      <LessonBar {...pn} tone={`cc${coverOf(c)}`} where={<><Bd>{sec.title.split("|")[0].trim()}</Bd>، {Math.max(1, mine.findIndex((k) => k.id === id) + 1)} من {Math.max(1, mine.length)}</>}>{index}</LessonBar></section>
   );
 }

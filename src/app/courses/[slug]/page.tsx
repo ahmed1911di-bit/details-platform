@@ -42,7 +42,7 @@ export default async function CoursePage({ params, searchParams }: P) {
   const hasIntro = intro[0]?.status === "ready";
   return (
     <>
-      <section className="ptop crs"><div className="wrap"><div className="pt-t">
+      <section className={`ptop crs cc${coverOf(c)}`}><div className="wrap"><div className="pt-t">
         {tabs.some((x) => x.slug !== c.slug) && <div style={{ marginBottom: 22 }}><CourseTabs list={tabs} cur={c.slug} base="/courses" /></div>}
                   <div className="row" style={{ marginBottom: 6 }}><bdi className="chip mono">{c.code}</bdi>{v.student && <span className="chip ok">مشترك</span>}{c.hidden && <span className="chip warn">غير ظاهرة للطلاب</span>}</div>
           <h1><Bd>{c.name}</Bd><small>{c.nameAr}</small></h1><p><Bd>{c.description}</Bd></p>
@@ -51,7 +51,7 @@ export default async function CoursePage({ params, searchParams }: P) {
           {!v.own && !v.staff && (waiting ? <GroupWait g={waiting} /> : <GroupOffer c={c} />)}
         </div>{hasIntro ? <div className="pt-v"><Player source={{ introId: intro[0].id }} title={`تعريف بمادة ${c.name}`} duration={intro[0].durationSec} /></div> : <span className={`ctile cv${coverOf(c)}`}><CourseArt k={coverOf(c)} /></span>}
       </div></section>
-      <section className="wrap stackg" style={{ paddingTop: 28 }}>
+      <section className={`wrap stackg cc${coverOf(c)}`} style={{ paddingTop: 28 }}>
         {exam && <Countdown e={exam} course={c.name} href="#plan" />}
         {plan ? <div className="plan" id="plan"><div className="row"><b style={{ fontSize: 17 }}><Ic n="pin" /> <Bd>{plan.title}</Bd></b><span className="sp" /><span className="chip">{fdate(plan.day)}</span></div>
           {plan.body && (v.own ? <PlanText text={plan.body} /> : <p className="sm mut" style={{ margin: "6px 0 0" }}>تفاصيل الخطة للمشتركين في المادة.</p>)}

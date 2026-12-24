@@ -42,8 +42,10 @@ export function Header({ me, unread, notifs, courses }: { me: Me; unread: number
   }, [bell, open, acc]);
   const theme = () => {
     const r = document.documentElement, dark = r.dataset.theme === "dark" || (!r.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
-    r.dataset.theme = dark ? "light" : "dark";
-    document.cookie = `theme=${r.dataset.theme};path=/;max-age=31536000;samesite=lax`;
+    const to = dark ? "light" : "dark", set = () => { r.dataset.theme = to; };
+    // الألوان تتبدل بتلاشي خفيف بدل نقزة
+    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(set); else set();
+    document.cookie = `theme=${to};path=/;max-age=31536000;samesite=lax`;
   };
   const staff = me && me.role !== "student";
   const nav: [string, string, string][] = [["/", "الرئيسية", "/"], [`/courses/${first}`, "المواد", "/courses"], [`/exams/${first}`, "بنك الاختبارات", "/exams"], ["/announcements", "الإعلانات", "/announcements"], ["/about", "من أنا", "/about"]];
@@ -60,7 +62,7 @@ export function Header({ me, unread, notifs, courses }: { me: Me; unread: number
         <nav className="nav" aria-label="القائمة الرئيسية">{nav.map(([h, l, m]) => <Link key={m} href={h} className={on(m) ? "on" : ""} aria-current={on(m) ? "page" : undefined}>{l}</Link>)}</nav>
         <div className="hact">
           {me && <button className="btn icon bell" onClick={openBell} aria-label={`الإشعارات${fresh ? `، ${fresh} جديدة` : ""}`} aria-expanded={bell}><Ic n="bell" />{fresh > 0 && <em>{fresh > 99 ? "99+" : fresh}</em>}</button>}
-          <button className="btn icon" onClick={theme} aria-label="تبديل الوضع الفاتح والداكن"><Ic n="moon" /></button>
+          <button className="btn icon thm" onClick={theme} aria-label="تبديل الوضع الفاتح والداكن"><Ic n="moon" c="tm" /><Ic n="sun" c="ts" /></button>
           {!me ? <Link className="btn pri" href="/login">دخول</Link> : <><Link className="btn hide-m" href={staff ? "/admin" : "/my"}><Ic n="layers" /> {staff ? "لوحة التحكم" : "لوحتي"}</Link>
             <button className="btn soft bell" onClick={() => { setAcc(!acc); setBell(false); }} aria-label="حسابي" aria-expanded={acc}><Ic n="user" /><span className="hide-m">حسابي</span></button></>}
         </div>

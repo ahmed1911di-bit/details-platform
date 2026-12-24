@@ -36,11 +36,11 @@ export function Stage({ id, children }: { id: string; children: ReactNode }) {
 type Near = { href: string; title: string } | undefined;
 const Go = ({ to, d }: { to: Near; d: 1 | -1 }) => to ? <Link href={to.href} prefetch title={to.title} onClick={() => leave(d)}>{d > 0 && <Ic n="prev" />}<span>{d > 0 ? "السابق" : "التالي"}</span>{d < 0 && <Ic n="next" />}<Pend /></Link> : <span aria-hidden="true" />;
 /** شريط ثابت أسفل الشاشة في الجوال: السابق، وقائمة الدروس، والتالي. في مكانه نفسه بكل الدروس */
-export function LessonBar({ prev, next, where, children }: { prev: Near; next: Near; where: ReactNode; children: ReactNode }) {
+export function LessonBar({ prev, next, where, tone, children }: { prev: Near; next: Near; where: ReactNode; tone: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <><nav className="lbar" aria-label="التنقل بين الدروس"><Go to={prev} d={1} /><button onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}><b><Ic n="list" /> محتوى المادة</b><small>{where}</small></button><Go to={next} d={-1} /></nav>
-      {open && <Sheet label="محتوى المادة" onClose={() => setOpen(false)}>{children}</Sheet>}</>
+      {open && <Sheet tone={tone} label="محتوى المادة" onClose={() => setOpen(false)}>{children}</Sheet>}</>
   );
 }
 /** السابق والتالي في الكمبيوتر، ومعها عنوان الدرس */

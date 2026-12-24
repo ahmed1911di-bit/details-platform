@@ -212,7 +212,7 @@ async function drill(user: User, itemId: string, questionId: string, step: (q: Q
   return db.transaction(async (tx) => {
     const key = and(eq(drills.userId, user.id), eq(drills.itemId, itemId));
     await tx.insert(drills).values({ userId: user.id, itemId }).onConflictDoNothing();
-    const [row] = await tx.select().from(drills).where(key).for("update"), was = row.state[questionId] ?? { n: 0 }, now = was.d ? was : step(q, was);
+    const [row] = await tx.select().from(drills).where(key).for("update"), was = row.state[questionId] ?? { n: 0 }, res = step(q, was), now = was.d ? was : res; // المحلول ما يتغير، بس نصححه من جديد
     const state = { ...row.state, [questionId]: now }, finished = qs.every((x) => state[x.id]?.d);
     await tx.update(drills).set({ state, finishedAt: finished ? row.finishedAt ?? new Date() : null }).where(key);
     if (user.role === "student" && q.type !== "code") {
@@ -233,7 +233,7 @@ export const drillCheck = action("user", z.object({ itemId: id, questionId: id, 
     right = gradeAnswer(q, value);
     return right ? { ...s, d: "ok" } : { n: s.n + 1 };
   });
-  if (right) return { correct: true as const };
+  if (right) return { correct: true as const, explanation: q.explanation };
   let near = "";
   if (q.type === "complete") { const m = gradeBlanks(q, value), k = m.filter(Boolean).length; if (k) near = `الصح لين الحين ${k} من ${m.length}.`; }
   else if (q.type === "error") near = typeof value === "object" && value && "line" in value && +value.line === q.errorLine ? "رقم السطر صح. راجع التصحيح." : "الخطأ مو في هذا السطر.";
@@ -244,7 +244,7 @@ export const drillCheck = action("user", z.object({ itemId: id, questionId: id, 
 /** الحل: بعد محاولتين، أو لسؤال الكود يقارن حله بالنموذجي */
 export const drillShow = action("user", z.object({ itemId: id, questionId: id }), async ({ itemId, questionId }, user) => {
   const { q } = await drill(user, itemId, questionId, (q, s) => {
-    if (q.type !== "code" && s.n < 2) throw bad("حاول مرتين أول");
+    if (q.type !== "code" && !s.d && s.n < 2) throw bad("حاول مرتين أول");
     return { ...s, d: q.type === "code" ? "self" : "shown" };
   });
   return { correctIndex: q.correctIndex, errorLine: q.errorLine, accepted: q.accepted, explanation: q.explanation };

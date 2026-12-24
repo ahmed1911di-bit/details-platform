@@ -635,6 +635,9 @@ test("التدريب التفاعلي: تلميح بدون كشف الجواب،
   await check(a.id, 1); assert.equal((await show(a.id)).body.correctIndex, 2);
   r = await check(b.id, "23"); assert.equal(r.body.near, "");
   r = await check(b.id, "5"); assert.equal(r.body.correct, true);
+  // صفحة قديمة ترسل سؤال محلول: الصح يبقى صح، والغلط ما ينحسب عليه
+  assert.equal((await check(b.id, "5")).body.correct, true, "الجواب الصح ما يطلع غلط"); r = await check(b.id, "9"); assert.deepEqual([r.body.correct, r.body.tries], [false, 1]);
+  assert.equal((await show(b.id)).body.accepted[0], "5", "المحلول يرجع له ويشوف جوابه");
   assert.equal((await check(c.id, "x")).status, 404); assert.equal((await show(c.id)).body.accepted[0], "class A { }");
   page = (await st.text(`/lesson/${id}`)).replace(/<!--.*?-->/g, ""); assert.ok(page.includes("خلصت الأسئلة") && page.includes("حليت 0 من 2 من أول محاولة") && page.includes(`شرح-${mark}`));
   const [p] = await db.select().from(progress).where(and(eq(progress.userId, u.id), eq(progress.itemId, id))); assert.ok(p?.completedAt);

@@ -18,7 +18,7 @@ export async function DrillPanel({ id, user }: { id: string; user: User | null }
   const [row] = await db.select().from(drills).where(and(eq(drills.userId, user.id), eq(drills.itemId, id))), state = row?.state ?? {};
   if (qs.some((q) => !state[q.id]?.d))
     // الجواب والتلميح ما يخرجون للمتصفح إلا بعد المحاولة
-    return <div id="quiz" className="qhost"><Drill itemId={id} state={state} qs={qs.map((q) => ({ id: q.id, type: q.type, prompt: q.prompt, code: q.code, options: q.options, caseSensitive: q.caseSensitive, points: 1, answerMode: "text" as const, file: q.fileMediaId ? { itemId: id, mediaId: q.fileMediaId } : null }))} /></div>;
+    return <div id="quiz" className="qhost"><Drill itemId={id} uid={user.id} state={state} qs={qs.map((q) => ({ id: q.id, type: q.type, prompt: q.prompt, code: q.code, options: q.options, caseSensitive: q.caseSensitive, points: 1, answerMode: "text" as const, file: q.fileMediaId ? { itemId: id, mediaId: q.fileMediaId } : null }))} /></div>;
   const first = qs.filter((q) => state[q.id].d === "ok" && !state[q.id].n).length, graded = qs.filter((q) => q.type !== "code").length, ids = [...new Set(qs.flatMap((q) => q.lessonItemId ?? []))];
   const lessons = new Map((ids.length ? await db.select({ id: items.id, title: items.title }).from(items).where(inArray(items.id, ids)) : []).map((l) => [l.id, l.title]));
   return (

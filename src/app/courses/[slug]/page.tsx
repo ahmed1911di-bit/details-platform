@@ -8,7 +8,7 @@ import { Countdown, CourseGroups, GroupOffer, GroupWait, ItemRow } from "@/compo
 import { CourseSearch, OpenAt } from "@/components/course-client";
 import { SectionList } from "@/components/sections";
 import { Player } from "@/components/player";
-import { Bar, Bd, CourseTabs, Ic, Ring } from "@/components/ui";
+import { Bd, CourseTabs, Ic, Ring } from "@/components/ui";
 import { announcements, db, mediaAssets, progress } from "@/db";
 import { courseBySlug, coursesFor, nextExam, percent, publicTree, sectionPlans, viewer } from "@/lib/content";
 import { fdate } from "@/lib/fmt";
@@ -54,8 +54,7 @@ export default async function CoursePage({ params, searchParams }: P) {
         {free && <div className="card freebox" id="free"><h2>{free.length ? <>دروس <Bd>{c.name}</Bd> المجانية</> : "ما نزل درس مجاني لهذه المادة للحين"}</h2>{free.length ? free.map((i) => <ItemRow key={i.id} i={i} v={v} full />) : <p className="mut" style={{ margin: 0 }}>تقدر تتصفح محتوى المادة تحت.</p>}</div>}
         {exam && <Countdown e={exam} course={c.name} />}
         {pin && <div className="plan"><b><Ic n="pin" /> <Bd>{pin.title}</Bd></b>{!pin.membersOnly || v.own ? <p className="sm" style={{ margin: "6px 0 0", whiteSpace: "pre-wrap" }}><Bd>{pin.body}</Bd></p> : <p className="sm mut" style={{ margin: "6px 0 0" }}>التفاصيل للمشتركين في المادة.</p>}</div>}
-        {v.student ? <div className="card"><div className="row"><Ring p={p} /><div><b>نسبة الإنجاز</b><div className="sm mut">{p === 100 ? "خلصت المادة كاملة" : "كمّل من وين ما وقفت"}</div></div><span className="sp" />{last && <Link className="btn pri" href={`/lesson/${last.itemId}`}><Ic n="play" /> أكمل من حيث وقفت</Link>}</div>
-          <div className="grid" style={{ marginTop: 14, gap: "12px 18px", gridTemplateColumns: "repeat(auto-fill,minmax(130px,1fr))" }}>{t.sections.filter((x) => x.kind === "chapter").map((x) => { const y = percent(x.items, v.done); return <div key={x.id}><div className="row xs"><Bd>{`Chapter ${x.number}`}</Bd><span className="sp" /><b>{y}%</b></div><Bar p={y} /></div>; })}</div></div>
+        {v.student ? <div className="card"><div className="row"><Ring p={p} /><div><b>نسبة الإنجاز</b><div className="sm mut">{p === 100 ? "خلصت المادة كاملة" : "كمّل من وين ما وقفت"}</div></div><span className="sp" />{last && <Link className="btn pri" href={`/lesson/${last.itemId}`}><Ic n="play" /> أكمل من حيث وقفت</Link>}</div></div>
           : !v.own && <div className="alert info"><Ic n="lock" /> المحتوى المجاني مفتوح للجميع. اشترك وتنفتح لك كل الدروس وتتابع تقدّمك.</div>}
         <CourseSearch q={q} />
         <SectionList t={t} v={v} q={q} plans={plans} slug={c.slug} part={Number(sp.part) > 0 ? Math.floor(Number(sp.part)) - 1 : 0} open={open} />{open && <OpenAt id={open} />}

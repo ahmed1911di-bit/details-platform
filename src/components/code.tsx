@@ -15,9 +15,9 @@ export function CodeView({ files: every, groups, download, by = "" }: { files: J
   const sets = useMemo(() => (groups ?? []).filter((g) => every.some((f) => f.exercises.includes(g))), [groups, every]);
   const [ex, setEx] = useState(0), [tab, setTab] = useState(0), [size, setSize] = useState(14);
   const g = sets[Math.min(ex, sets.length - 1)], files = useMemo(() => (g ? ofGroup(every, g) : every), [every, g]);
-  const box = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null), tall = useRef(0), old = useRef<{ e: HTMLElement; y: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null), tall = useRef(0), old = useRef<{ e: HTMLElement; x: number; y: number } | null>(null);
   /** نحفظ الارتفاع قبل التبديل، عشان المربع يكبر ويصغر بنعومة بدل ما تنط الصفحة */
-  const open = (e: number, t: number) => { const b = body.current; tall.current = box.current?.getBoundingClientRect().height ?? 0; box.current?.querySelectorAll(":scope>.leave").forEach((x) => x.remove()); old.current = b && { e: b.cloneNode(true) as HTMLElement, y: b.scrollTop }; setEx(e); setTab(t); };
+  const open = (e: number, t: number) => { const b = body.current; tall.current = box.current?.getBoundingClientRect().height ?? 0; box.current?.querySelectorAll(":scope>.leave").forEach((x) => x.remove()); old.current = b && { e: b.cloneNode(true) as HTMLElement, x: b.scrollLeft, y: b.scrollTop }; setEx(e); setTab(t); };
   useEffect(() => {
     const f = (e: Event) => {
       const want = (e as CustomEvent<string>).detail, s = sets.indexOf(want);
@@ -32,7 +32,7 @@ export function CodeView({ files: every, groups, download, by = "" }: { files: J
   useLayoutEffect(() => {
     const w = was.current, b = body.current, c = box.current; if (w.key === key) return; was.current = { key, g };
     if (!b || !c) return;
-    b.scrollTop = 0; b.scrollLeft = 0; fadeOver(b, old.current?.e ?? null, old.current?.y ?? 0); old.current = null;
+    if (old.current) fadeOver(b, old.current.e, old.current.x, old.current.y); old.current = null;
     if (w.g !== g) enter(c.querySelectorAll(".cvtabs>button"));
     resize(c, tall.current);
   }, [key, g]);
@@ -48,7 +48,7 @@ export function CodeView({ files: every, groups, download, by = "" }: { files: J
           {files.length > 1 && <button onClick={() => copyText(files.map((x) => `// ===== ${x.name} =====\n${x.code}`).join("\n\n"), g ? `تم نسخ ملفات ${g}` : "تم نسخ كل الملفات")}>نسخ الكل</button>}
           {download && <button onClick={save} aria-label={`تحميل ${f.name}`}><Ic n="dl" /></button>}
           <button onClick={() => setSize((s) => Math.min(24, s + 2))} aria-label="تكبير الخط">A+</button><button onClick={() => setSize((s) => Math.max(10, s - 2))} aria-label="تصغير الخط">A−</button></div></div>
-      <div className="cvbody" ref={body} style={{ fontSize: size }} tabIndex={0} role="tabpanel" aria-label={f.name}><Lines n={n} /><pre className="src" tabIndex={0}><code dangerouslySetInnerHTML={{ __html: html }} /></pre></div>
+      <div className="cvbody" key={key} ref={body} style={{ fontSize: size }} tabIndex={0} role="tabpanel" aria-label={f.name}><Lines n={n} /><pre className="src" tabIndex={0}><code dangerouslySetInnerHTML={{ __html: html }} /></pre></div>
       <div className="cvfoot" dir="rtl"><span><bdi>{f.name}</bdi> · {n} سطر</span>{g ? !f.exercises.length && <span>مشترك بين الاكسرسايزات</span> : f.exercises.length > 0 && <span>حل <bdi>{f.exercises.join("، ")}</bdi></span>}</div>
     </div></>
   );

@@ -25,7 +25,7 @@ export function Bd({ children }: { children: string | null | undefined }) {
   return <>{parts.map((p, i) => (i % 2 ? <bdi dir="ltr" key={i}>{p}</bdi> : p))}</>;
 }
 export const Clock = ({ children }: { children: string }) => <bdi dir="ltr" className="mono">{children}</bdi>;
-export const Bar = ({ p }: { p: number }) => <div className="prog" role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label="نسبة الإنجاز"><i style={{ width: `${p}%` }} /></div>;
+export const Bar = ({ p }: { p: number }) => <span className="prog" role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label="نسبة الإنجاز"><i style={{ width: `${p}%` }} /></span>;
 export const Ring = ({ p, tone = "", children }: { p: number; tone?: string; children?: ReactNode }) => <span className={`ring ${tone}`} style={{ ["--p" as string]: p }}><b>{children ?? `${p}%`}</b></span>;
 export const Empty = ({ children }: { children: ReactNode }) => <div className="empty card">{children}</div>;
 export const Lock = ({ icon = "lock", title, children }: { icon?: IconName; title: string; children?: ReactNode }) => (

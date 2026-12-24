@@ -60,11 +60,11 @@ function fold(e: HTMLElement, open: boolean, done?: () => void) {
   e.animate(open ? [shut, full] : [full, shut], { duration: Math.min(420, 220 + h * 0.3), easing: open ? "cubic-bezier(.35,.15,.2,1)" : EASE, fill: open ? "none" : "forwards" }).onfinish = () => { e.style.overflow = was; e.style.contain = ""; done?.(); };
 }
 /** تلاشي متداخل: نسخة من المحتوى القديم تبهت فوق الجديد، فما يمر لحظة فاضية */
-export const fadeOver = (now: HTMLElement, old: HTMLElement | null, y: number) => {
-  if (!old || calm()) return;
+export const fadeOver = (now: HTMLElement, old: HTMLElement, x: number, y: number) => {
+  if (calm()) return;
   old.classList.add("leave"); old.inert = true; old.setAttribute("aria-hidden", "true");
   Object.assign(old.style, { position: "absolute", zIndex: "1", top: `${now.offsetTop}px`, left: "0", right: "0", background: "var(--cbg)" });
-  now.parentElement!.append(old); old.scrollTop = y;
+  now.parentElement!.append(old); old.scrollTop = y; old.scrollLeft = x;
   old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: "ease-out", fill: "forwards" }).onfinish = () => old.remove();
 };
 const SIZE = new WeakMap<HTMLElement, Animation>();

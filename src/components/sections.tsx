@@ -4,7 +4,7 @@ import { percent } from "@/lib/content";
 import { SectionBody, type View } from "./course";
 import type { IconName } from "./icons";
 import { KeepOpen, Parts } from "./parts";
-import { Bd, Empty, Ic } from "./ui";
+import { Bar, Bd, Empty, Ic } from "./ui";
 
 type Q = { t: Tree; v: View; plans: SecPlan[] };
 const Sec = ({ s, v, plans, all, open }: { s: Section; all?: boolean; open?: boolean } & Omit<Q, "t">) => {
@@ -12,7 +12,7 @@ const Sec = ({ s, v, plans, all, open }: { s: Section; all?: boolean; open?: boo
   const sub = v.own || !free ? "" : free === s.items.length ? "مجاني للجميع" : "فيه دروس مجانية", plan = all ? undefined : plans.find((x) => x.sectionId === s.id);
   return (
     <details id={`s-${s.id}`} className="sec" open={all || open}>
-      <summary className="sech"><span className="secn" aria-hidden="true">{s.kind === "chapter" ? s.number : <Ic n={s.kind === "exams" ? "exam" : s.kind === "start" ? "play" : s.kind === "end" ? "check" : "layers"} />}</span><span style={{ flex: 1 }}><b><Bd>{s.title}</Bd></b>{sub && <span className="xs mut" style={{ display: "block" }}>{sub}</span>}</span>{v.student && (s.kind === "chapter" || s.kind === "exams") && s.items.length > 0 && <span className="xs mut">{p}%</span>}{v.student && p === 100 && <Ic n="check" c="donec" />}<span className="chev"><Ic n="chev" /></span></summary>
+      <summary className="sech"><span className="secn" aria-hidden="true">{s.kind === "chapter" ? s.number : <Ic n={s.kind === "exams" ? "exam" : s.kind === "start" ? "play" : s.kind === "end" ? "check" : "layers"} />}</span><span style={{ flex: 1 }}><b><Bd>{s.title}</Bd></b>{sub && <span className="xs mut" style={{ display: "block" }}>{sub}</span>}{v.student && (s.kind === "chapter" || s.kind === "exams") && s.items.length > 0 && <span className="cprog"><Bar p={p} />{p}%</span>}</span>{v.student && p === 100 && <Ic n="check" c="donec" />}<span className="chev"><Ic n="chev" /></span></summary>
       <div className="secb">{plan && <Link className="planl" href={`/plan/${plan.id}`}><Ic n="list" /><span><b><Bd>{plan.title}</Bd></b><small>وش تذاكر وبأي ترتيب</small></span><Ic n={v.own ? "next" : "lock"} /></Link>}<SectionBody s={s} v={v} forceOpen={all} /></div>
     </details>
   );

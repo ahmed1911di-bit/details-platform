@@ -11,7 +11,7 @@ html{--font:var(--f-sar),var(--f-la),var(--f-ar);--mono:var(--f-mono)}
 --tv:light-dark(#e8efff,#1f2a4d);--tvi:light-dark(#2f5bd3,#86a8ff);--tp:light-dark(#fdecec,#3a1f26);--tpi:light-dark(#c03b3b,#ff9191);
 --tt:light-dark(#e3f6f3,#143331);--tti:light-dark(#0e7c6f,#5fd6c4);--tq:light-dark(#fff3dd,#3a2e15);--tqi:light-dark(#a86400,#ffc45e);
 --te:light-dark(#f1e9ff,#2c2248);--tei:light-dark(#7344c9,#c3a3ff);
---cbg:light-dark(#ffffff,#1e1e1e);--cfg:light-dark(#000000,#d4d4d4);--ck:light-dark(#0000ff,#569cd6);--ckc:light-dark(#af00db,#c586c0);--cs:light-dark(#a31515,#ce9178);--cc:light-dark(#008000,#6a9955);--cn:light-dark(#098658,#b5cea8);--ct:light-dark(#267f99,#4ec9b0);--cf:light-dark(#795e26,#dcdcaa);--cln:light-dark(#237893,#858585);--cbar:light-dark(#f3f3f3,#252526);--cbd:light-dark(#e5e5e5,#3c3c3c);
+--cbg:#141414;--cfg:#f5f5f7;--ck:#8c86ff;--ckc:#8c86ff;--cs:#7ee2a8;--cc:#8f96a3;--cn:#e681e6;--ct:#7cc4ff;--cf:#f2cf8d;--cln:#80808a;--cbar:#1d1d1f;--cbd:#343438;
 --tc:light-dark(#eaf2fb,#1b2a3a);--tci:light-dark(#1f6fb2,#75beff);--ts:light-dark(#fbeef7,#3a1f33);--tsi:light-dark(#a23b84,#f39ad8);
 --r:14px;--sh:0 1px 2px rgba(10,15,40,.06),0 6px 20px rgba(10,15,40,.06)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -48,7 +48,7 @@ pre,.scroll{overflow-x:auto}
 .chip{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:999px;font-size:13px;background:var(--card2);color:var(--mut);white-space:nowrap;font-weight:500}
 .chip.ok{background:var(--okb);color:var(--ok)}.chip.bad{background:var(--badb);color:var(--bad)}.chip.warn{background:var(--warnb);color:var(--warn)}.chip.pri{background:var(--acc2);color:var(--acc)}
 svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
-.prog{height:8px;background:var(--card2);border-radius:99px;overflow:hidden}.prog>i{display:block;height:100%;background:var(--pri);border-radius:99px;transition:width .4s}
+.prog{display:block;height:8px;background:var(--card2);border-radius:99px;overflow:hidden}.prog>i{display:block;height:100%;background:var(--pri);border-radius:99px;transition:width .4s}
 .ring{--p:0;width:64px;height:64px;border-radius:50%;background:conic-gradient(var(--rc,var(--pri)) calc(var(--p)*1%),var(--card2) 0);display:grid;place-items:center;flex:none}
 .ring>b{width:50px;height:50px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:14px}
 .empty{padding:28px;text-align:center;color:var(--mut)}
@@ -362,7 +362,7 @@ dialog{border:0;padding:0;background:none;max-width:none;max-height:none;color:i
 @media(max-width:600px){.stack tbody,.stack table{display:block}.stack td.num{text-align:start}.card{padding:16px}}
 @media print{.hd,.foot,.fab,.noprint{display:none!important}body{background:#fff}.card{box-shadow:none;border:0}}
 /* تباين AA في الوضع الداكن: البنفسجي للنص أفتح من بنفسجي الأشكال */
-:root{--acct:light-dark(#6c4df0,#a996ff);--cbt:light-dark(#1f6a82,#a9a9a9)}
+:root{--acct:light-dark(#6c4df0,#a996ff);--cbt:#b4b4bd}
 a,.chip.pri,.alert.info,.here,.cd{color:var(--acct)}.cd.hot{color:var(--warn)}
 .cvtabs button,.cvfoot{color:var(--cbt)}
 .btn.pri,a.btn.pri,.side a.on,.tabs .on{color:var(--on)}a.btn{color:var(--ink)}a.btn.soft{color:var(--prit)}a.btn.danger{color:var(--bad)}
@@ -665,3 +665,9 @@ main{overflow-x:clip}
 @media(max-width:760px){.cvtabs{flex:1 1 100%;border-bottom:1px solid var(--cbd)}.cvtools{flex:1}}
 .hsec.vid .wrap{max-width:900px}
 .cv{position:relative}
+/* الأكواد خلفيتها سودا في الوضعين، وكل اللي داخلها يمشي على ألوان الوضع الداكن */
+.cv,.code,.cb,.qtext{color-scheme:dark}.cvtools svg.i,.cvtabs svg.i{color:currentColor}.code .cp{background:var(--cbar);border-color:var(--cbd);color:var(--cfg)}
+/* مربع الكود ينسحب كقطعة وحدة، وأرقام الأسطر ثابتة على جنب */
+.cvbody pre{overflow:visible}.cvbody .src{flex:1 0 auto}.cvbody .lnum{z-index:1}@media(max-width:760px){.cv:not(.mini) .cvbody{max-height:none;overflow-y:visible;overflow-y:clip}}
+.cprog{display:flex;align-items:center;gap:10px;margin-top:7px;font-size:13px;font-weight:400;color:var(--mut)}.cprog .prog{flex:1;max-width:260px;height:6px}
+.cvbody .lnum{flex:none}

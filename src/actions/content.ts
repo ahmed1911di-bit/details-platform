@@ -34,9 +34,13 @@ export const chapterAdd = action(content, z.object({ courseId: id, title, folder
     await tx.execute(sql`select 1 from courses where id = ${courseId} for update`);
     const secs = await tx.select().from(sections).where(eq(sections.courseId, courseId)).orderBy(asc(sections.position));
     const n = Math.max(0, ...secs.filter((s) => s.kind === "chapter").map((s) => s.number ?? 0)) + 1;
-    const lastCh = secs.findLastIndex((s) => s.kind === "chapter"), lastBefore = lastCh >= 0 ? lastCh : secs.length - 1;
-    for (const [i, s] of secs.entries()) await tx.update(sections).set({ position: i > lastBefore ? i + 1 : i }).where(eq(sections.id, s.id));
-    const [s] = await tx.insert(sections).values({ courseId, kind: "chapter", number: n, title: `Chapter ${n} | ${title}`, position: lastBefore + 1 }).returning();
+    // بعد آخر Chapter. وإذا هذا أول واحد: في تبويب التشابترز، ولو ما كان موجود نسويه أول التبويبات
+    const lastCh = secs.findLastIndex((s) => s.kind === "chapter"), tab = secs.findIndex((s) => s.kind === "head" && /تشابتر|chapter/i.test(s.title)), firstHead = secs.findIndex((s) => s.kind === "head");
+    const end = (k: number) => { const x = secs.findIndex((s, i) => i > k && s.kind === "head"); return x < 0 ? secs.length : x; };
+    const newTab = lastCh < 0 && tab < 0 && firstHead >= 0, at = lastCh >= 0 ? lastCh + 1 : tab >= 0 ? end(tab) : firstHead >= 0 ? firstHead : secs.length, step = newTab ? 2 : 1;
+    for (const [i, s] of secs.entries()) await tx.update(sections).set({ position: i >= at ? i + step : i }).where(eq(sections.id, s.id));
+    if (newTab) await tx.insert(sections).values({ courseId, kind: "head", title: "التشابترز", position: at });
+    const [s] = await tx.insert(sections).values({ courseId, kind: "chapter", number: n, title: `Chapter ${n} | ${title}`, position: at + step - 1 }).returning();
     if (tpl.length) await tx.insert(folders).values(tpl.map((name, position) => ({ sectionId: s.id, name, position })));
     await audit(user, "أضاف Chapter من القالب", s.title, tx);
     return { id: s.id, title: s.title, folders: tpl.length };

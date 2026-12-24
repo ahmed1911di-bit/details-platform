@@ -941,3 +941,9 @@ test("مجلد داخل مجلد: إضافة ونقل وترتيب وحذف وت
   const nf = await db.select({ f: folders }).from(folders).innerJoin(sections, eq(sections.id, folders.sectionId)).where(and(eq(sections.courseId, nc.id), eq(sections.title, `ق-${m}`))); assert.equal(nf.length, 7); assert.equal(nf.filter((x) => x.f.parentId && nf.some((y) => y.f.id === x.f.parentId)).length, 5, "النسخة بنفس الترتيب"); await admin.call("cloneDelete", { courseId: nc.id });
   await db.delete(items).where(eq(items.sectionId, sec)); assert.equal((await admin.call("sectionDelete", { id: sec })).status, 200); const v = await back(); assert.equal(v.status, 200, JSON.stringify(v.body)); assert.equal((await all()).filter((f) => f.parentId).length, 5); await db.delete(sections).where(eq(sections.id, sec));
 });
+test("أول Chapter في مادة بدون تشابترز: يطلع في تبويب التشابترز قبل باقي التبويبات", async () => {
+  const [c3] = await db.select().from(courses).where(eq(courses.slug, "java-3")), list = () => db.select().from(sections).where(eq(sections.courseId, c3.id)).orderBy(sections.position), was = await list(); if (was.some((s) => s.kind === "chapter")) return;
+  for (const t of ["A1", "B2"]) assert.equal((await admin.call("chapterAdd", { courseId: c3.id, title: t })).status, 200); const now = await list(), i = now.findIndex((s) => s.title === "التشابترز");
+  assert.deepEqual(now.slice(i, i + 3).map((s) => s.title), ["التشابترز", "Chapter 1 | A1", "Chapter 2 | B2"]); assert.equal(now.findIndex((s) => s.kind === "head"), i); assert.deepEqual(now.filter((s) => was.some((w) => w.id === s.id)).map((s) => s.id), was.map((s) => s.id)); assert.equal(new Set(now.map((s) => s.position)).size, now.length);
+  await db.delete(sections).where(inArray(sections.id, now.filter((s) => !was.some((w) => w.id === s.id)).map((s) => s.id))); for (const [position, s] of was.entries()) await db.update(sections).set({ position }).where(eq(sections.id, s.id));
+});

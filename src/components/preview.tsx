@@ -30,11 +30,11 @@ export function PreviewBtn({ to, mode = "member", pri, cls, children }: { to: st
   return <button type="button" className={cls ?? `btn ${pri ? "pri" : ""} ${b ? "busy" : ""}`} onClick={() => { set(true); save({ url: location.pathname + location.search, y: scrollY }); void go(mode, to).then(() => setTimeout(() => set(false), 4000)); }}><Ic n="eye" /> {children}</button>;
 }
 export function PreviewBar({ mode }: { mode: "member" | "visitor" }) {
-  const here = () => location.pathname + location.search, path = usePathname();
+  const here = () => location.pathname + location.search, path = usePathname(), [cur, setCur] = useState(mode);
   if (path.startsWith("/admin")) return null;
   return (
     <div className="pvbar" role="region" aria-label="معاينة كطالب"><Ic n="eye" /><b>تشوف الموقع كـ</b>
-      <span className="pvsw">{([["member", "طالب مشترك"], ["visitor", "زائر"]] as const).map(([m, l]) => <button key={m} aria-pressed={m === mode} onClick={() => m !== mode && void go(m, here())}>{l}</button>)}</span>
+      <span className="pvsw">{([["member", "طالب مشترك"], ["visitor", "زائر"]] as const).map(([m, l]) => <button key={m} aria-pressed={m === cur} onClick={() => { if (m === cur) return; setCur(m); void go(m, here()); }}>{l}</button>)}</span>
       <button className="btn" onClick={() => void go("off", read()?.url ?? "/admin")}>خروج</button></div>
   );
 }

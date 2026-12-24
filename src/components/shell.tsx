@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AdminNav } from "@/lib/admin-nav";
 import { ago } from "@/lib/fmt";
@@ -19,7 +19,7 @@ export function NotifRow({ n, onOpen }: { n: Notif; onOpen?: () => void }) {
   const [i, c] = NICON[n.type] ?? NICON.reply;
   return (
     <Link className={`it ${n.read ? "" : "new"}`} href={n.link} onClick={() => { onOpen?.(); if (!n.read) void call("notifsRead", { id: n.id }, true).catch(() => {}); }}>
-      <span className={`tic ${c}`}><Ic n={i} /></span><span className="ti"><span style={{ display: "block" }}><Bd>{n.text}</Bd></span><span className="xs mut">{ago(n.at)}</span></span>
+      <span className={`tic ${c}`}><Ic n={i} /></span><span className="ti"><span style={{ display: "block" }}><Bd>{n.text}</Bd></span><span className="xs mut" suppressHydrationWarning>{ago(n.at)}</span></span>
     </Link>
   );
 }
@@ -28,13 +28,23 @@ const out = async () => { await call("logout"); window.location.replace("/"); };
 type L = [href: string, icon: IconName, label: string];
 /** قائمة الثلاث خطوط: مقسّمة أقسام. للإدارة تبويبين: لوحة التحكم، والموقع */
 function Menu({ me, admin, courses, bank, path, onClose }: { me: Me; admin: AdminNav | null; courses: { slug: string; name: string; tone: number }[]; bank: string; path: string; onClose: () => void }) {
-  const [adm, setAdm] = useState(!!admin && path.startsWith("/admin")), box = useRef<HTMLDivElement>(null), [to, setTo] = useState(path), [gone, setGone] = useState(false);
-  const at = useRef(0), from = useRef(path), end = useRef(0), done = useRef(onClose); done.current = onClose;
-  const shut = (wait = 0) => { clearTimeout(end.current); end.current = window.setTimeout(() => { setGone(true); end.current = window.setTimeout(() => done.current(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 190); }, wait); };
-  // الضغطة: شريط التحديد يروح للصفحة أول، ثم تتقفل القائمة على الصفحة الجديدة
-  const pick = (h: string) => (e: React.MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; if (e.defaultPrevented) return shut(); setTo(h); at.current = performance.now(); shut(1100); };
-  useEffect(() => { if (from.current === path) return; from.current = path; shut(Math.max(0, 340 - (performance.now() - at.current))); }, [path]);
-  useEffect(() => () => clearTimeout(end.current), []);
+  const [adm, setAdm] = useState(!!admin && path.startsWith("/admin")), box = useRef<HTMLDivElement>(null), [to, setTo] = useState(path), root = useRef<HTMLDivElement>(null), r = useRouter();
+  const from = useRef(path), end = useRef(0), done = useRef(onClose); done.current = onClose;
+  /** القائمة تنسحب لحظة الضغط، ما تنتظر الصفحة. go: يلحق شريط التحديد يتحرك وهي طالعة */
+  const shut = (go = false) => {
+    if (end.current) return;
+    const p = root.current?.querySelector<HTMLElement>(".pn"), b = root.current?.querySelector<HTMLElement>(".bk"), fin = () => { clearTimeout(end.current); done.current(); };
+    if (!p || !b || matchMedia("(prefers-reduced-motion: reduce)").matches) return fin();
+    const o = { duration: 250, delay: go ? 70 : 0, easing: "cubic-bezier(.45,0,.75,.5)", fill: "both" } as const;
+    root.current!.classList.add("out"); b.animate([{ opacity: 1 }, { opacity: 0 }], o);
+    p.animate([{ transform: "none" }, { transform: "translateX(102%)" }], o).onfinish = fin;
+    end.current = window.setTimeout(fin, 1200);
+  };
+  // الصفحة نفتحها بعد ما تبدأ حركة القائمة، عشان تجهيزها ما يقطع الحركة
+  const pick = (h: string) => (e: React.MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; if (e.defaultPrevented) return shut(); e.preventDefault(); setTo(h); shut(true); requestAnimationFrame(() => requestAnimationFrame(() => r.push(h))); };
+  useEffect(() => { if (from.current === path) return; from.current = path; shut(); }, [path]);
+  useEffect(() => { const f = () => shut(); window.addEventListener("menu-close", f); return () => window.removeEventListener("menu-close", f); }, []);
+  useEffect(() => () => { clearTimeout(end.current); end.current = 0; }, []);
   useGlide(box, `${adm}${to}`);
   useEffect(() => { const w = document.body.style.overflow; document.body.style.overflow = "hidden"; return () => { document.body.style.overflow = w; }; }, []);
   const on = (h: string, p = path) => (h === "/" || h === "/admin" ? p === h : p === h || p.startsWith(h + "/"));
@@ -44,19 +54,19 @@ function Menu({ me, admin, courses, bank, path, onClose }: { me: Me; admin: Admi
   const exams: L[] = [[bank, "exam", "بنك الاختبارات"], ["/announcements", "mega", "الإعلانات"]];
   const mine: L[] = [["/my", "home", "لوحتي"], ["/mistakes", "repeat", "أخطائي"], ["/notes", "note", "ملاحظاتي"]];
   return (
-    <div className={`drawer open ${gone ? "out" : ""}`}><div className="bk" onClick={() => shut()} /><nav className="pn" aria-label="القائمة">
+    <div className="drawer open" ref={root}><div className="bk" onClick={() => shut()} /><nav className="pn" aria-label="القائمة">
       <div className="mnh"><Logo sm /><span className="sp" /><button className="btn icon" onClick={() => shut()} aria-label="إغلاق" autoFocus><Ic n="x" /></button></div>
       {admin && <div className="seg" role="group" aria-label="القائمة المعروضة"><button aria-pressed={adm} onClick={() => setAdm(true)}>لوحة التحكم</button><button aria-pressed={!adm} onClick={() => setAdm(false)}>الموقع</button></div>}
-      <div className="mnb" ref={box}><i className="glide" aria-hidden="true" />
+      <div className="mnb" ref={box} onClick={(e) => { if ((e.target as Element).closest("button")) shut(); }}><i className="glide" aria-hidden="true" />
         {adm && admin ? <>{ADMIN_GROUPS.map(([t, keys]) => { const l = keys.flatMap((k) => admin.find((x) => x.key === k) ?? []); return l.length > 0 && group(t, l.map((x) => <Link key={x.key} {...row(x.key === "home" ? "/admin" : `/admin/${x.key}`)}><Ic n={x.icon} /><span>{x.label}</span>{x.n > 0 && <em className="badge">{x.n}</em>}</Link>)); })}
           {group("شوف الموقع بعين الطالب", <><PreviewBtn to="/my" cls="mnp">كطالب مشترك</PreviewBtn><PreviewBtn to="/" mode="visitor" cls="mnp">كزائر</PreviewBtn></>)}</>
           : <>{group("", link(["/", "home", "الرئيسية"]))}
             {me?.role === "student" && group("مذاكرتي", mine.map(link))}
             {group(me?.role === "student" ? "موادي" : "المواد", courses.map((c) => <Link key={c.slug} {...row(`/courses/${c.slug}`)}><i className={`mdot cv${c.tone}`}><Ic n="code" /></i><span><Bd>{c.name}</Bd></span></Link>))}
             {group("اختبارات وأخبار", exams.map(link))}
-            {me ? group("حسابي", <>{link(["/account", "user", "بيانات حسابي"])}<button onClick={() => void out()}><Ic n="logout" /><span>تسجيل خروج</span></button></>) : <Link className="btn pri" href="/login" onClick={onClose}>تسجيل / دخول</Link>}</>}
+            {me ? group("حسابي", <>{link(["/account", "user", "بيانات حسابي"])}<button onClick={() => void out()}><Ic n="logout" /><span>تسجيل خروج</span></button></>) : <Link className="btn pri" href="/login" onClick={() => shut()}>تسجيل / دخول</Link>}</>}
       </div>
-      {!adm && <div className="mnf">{[["/about", "من أنا"], ["/contact", "تواصل"], ["/legal/terms", "الشروط"], ["/legal/privacy", "الخصوصية"]].map(([h, l]) => <Link key={h} href={h} onClick={onClose}>{l}</Link>)}</div>}</nav></div>
+      <div className={`mnf ${adm ? "no" : ""}`} inert={adm}>{[["/about", "من أنا"], ["/contact", "تواصل"], ["/legal/terms", "الشروط"], ["/legal/privacy", "الخصوصية"]].map(([h, l]) => <Link key={h} href={h} onClick={() => shut()}>{l}</Link>)}</div></nav></div>
   );
 }
 

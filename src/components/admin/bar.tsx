@@ -33,7 +33,7 @@ export function AdminBody({ ops, pv, children }: { pv: boolean; ops: { undo: Op;
     const link = (e: MouseEvent) => {
       const a = (e.target as Element).closest?.("a");
       if (!a || !live().size || a.target || e.metaKey || e.ctrlKey || a.origin !== location.origin) return;
-      e.preventDefault(); e.stopPropagation(); setLeave(a.pathname + a.search);
+      e.preventDefault(); e.stopPropagation(); window.dispatchEvent(new Event("menu-close")); setLeave(a.pathname + a.search);
     };
     el.addEventListener("input", change); el.addEventListener("change", change); el.addEventListener("click", click); el.addEventListener("submit", submit, true);
     window.addEventListener("act-fail", fail); window.addEventListener("beforeunload", out); document.addEventListener("click", link, true);

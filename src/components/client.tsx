@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Registry } from "@/actions";
 import { Ic } from "./ui";
 
@@ -66,6 +66,8 @@ export function Modal({ title, wide, onClose, children }: { title: ReactNode; wi
     document.body.style.overflow = "hidden";
     return () => { d.removeEventListener("cancel", cancel); document.body.style.overflow = ""; if (d.open) d.close(); };
   }, []);
+  // مكان السحب داخل النافذة، عشان تتلاشى من مكانها
+  useLayoutEffect(() => { const b = ref.current!.querySelector<HTMLElement>(".box")!; return () => { b.dataset.y = String(b.scrollTop); }; }, []);
   return (
     <dialog ref={ref} aria-label={typeof title === "string" ? title : undefined}>
       <div className="modal" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

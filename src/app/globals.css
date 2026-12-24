@@ -335,7 +335,7 @@ details.sec[open]>.sech .chev,details.fold[open]>.foldh .chev,details.isec[open]
 .sk{background:linear-gradient(90deg,var(--card2) 25%,var(--line) 50%,var(--card2) 75%);background-size:200% 100%;animation:sk 1.3s infinite;border-radius:12px}
 @keyframes sk{to{background-position:-200% 0}}
 .modal{animation:fade .18s ease}.modal .box{animation:tin .2s ease}@keyframes fade{from{opacity:0}}
-.drawer .pn{animation:slide .2s ease}@keyframes slide{from{transform:translateX(40px);opacity:0}}
+
 dialog{border:0;padding:0;background:none;max-width:none;max-height:none;color:inherit}
 .chkrow{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:400;cursor:pointer}.chkrow input[type=checkbox],.chkrow input[type=radio]{width:20px;height:20px;min-height:0;flex:none;accent-color:var(--prit)}
 .pay input{width:20px;height:20px;accent-color:var(--prit)}
@@ -648,4 +648,10 @@ main{overflow-x:clip}
 /* شريط التحديد ينتقل للصفحة المضغوطة */
 .sidew .side,.mnb{position:relative}.glide{position:absolute;top:0;inset-inline:8px;opacity:0;border-radius:10px;background:var(--pri);pointer-events:none;transition:transform .3s cubic-bezier(.3,.8,.3,1),height .3s}.mnb .glide{inset-inline:12px;border-radius:14px;background:var(--pri2)}
 .side section>a,.mnb section>a{position:relative;transition:color .2s}.side.gl a.on,.drawer .mnb.gl a.on{background:none}.side.gl a.on:hover{background:none}
-.drawer .pn,.drawer .bk{transition:transform .19s ease-in,opacity .19s ease-in}.drawer.out .pn{transform:translateX(60px);opacity:0}.drawer.out .bk{opacity:0}.drawer.out{pointer-events:none}.drawer .bk{animation:fade .2s ease}
+.drawer .pn{animation:slide .3s cubic-bezier(.2,.8,.25,1)}@keyframes slide{from{transform:translateX(100%)}}.drawer .bk{animation:fade .24s ease}
+.drawer.out{pointer-events:none}.drawer.out .glide{transition-duration:.2s}
+.mnf{max-height:150px;overflow:hidden;transition:max-height .3s cubic-bezier(.3,.8,.3,1),padding .3s,opacity .2s,visibility .3s}.mnf.no{max-height:0;padding-block:0;opacity:0;visibility:hidden;border-top-color:transparent}
+/* لون الاختيار ينزلق بين الأزرار */
+.tabs,.fchips,.seg,.pvsw,.nav{position:relative;isolation:isolate}.pill{position:absolute;left:0;top:0;z-index:-1;pointer-events:none;will-change:transform}
+.mv>:not(.pill){background:none!important}.mv-to{box-shadow:none!important;border-color:transparent!important}.mv-from{transition:color .22s!important}.seg button,.pvsw button,.nav a,.fchips a,.fchips button{transition:color .2s ease,border-color .2s ease}
+.leave,.leave *{animation:none!important;pointer-events:none!important}

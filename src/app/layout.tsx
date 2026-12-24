@@ -5,6 +5,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { Toaster } from "@/components/client";
+import { Motion } from "@/components/motion";
 import { Folds } from "@/components/folds";
 import { NavProgress } from "@/components/nav";
 import { Header } from "@/components/shell";
@@ -63,6 +64,7 @@ export default async function Root({ children }: { children: ReactNode }) {
         {site.whatsapp && <a className="fab" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener" aria-label="تواصل واتساب"><Ic n="wa" /></a>}
         <Reveal />
         <Folds />
+        <Motion />
         <Suspense><NavProgress /></Suspense>
         <Toaster />
       </body>

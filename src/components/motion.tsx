@@ -4,7 +4,7 @@ import { useEffect } from "react";
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const EASE = "cubic-bezier(.3,.8,.3,1)";
 /** أزرار الاختيار اللي وحد منها بس مختار: اللون ينزلق من الزر القديم للجديد */
-const BARS = ".tabs,.ptabs,.fchips,.seg,.pvsw,.nav", ON = ":scope>:is(.on,[aria-pressed=true],[aria-selected=true])";
+const BARS = ".tabs,.ptabs,.fchips,.seg,.pvsw,.nav,.cvtabs", ON = ":scope>:is(.on,[aria-pressed=true],[aria-selected=true])";
 const NOW = new WeakMap<Element, HTMLElement>(), LIVE = new WeakMap<Element, { stop: () => void; pill: HTMLElement }>();
 /** آخر حركة لكل شريط: لو انفتحت الصفحة الجديدة قبل ما تخلص، تكمل من مكانها */
 const LAST = new Map<string, { i: number; t: number }>();
@@ -47,7 +47,7 @@ function check(box: Element) {
   slide(box, old.getBoundingClientRect(), now, old);
   if (now.tagName !== "BUTTON") return;
   if (box.matches(".seg")) enter(box.nextElementSibling?.querySelectorAll(":scope>section,:scope>.btn") ?? [], now.offsetLeft < old.offsetLeft ? -30 : 30);
-  else if (box.matches(".tabs,.fchips")) below(box);
+  else if (box.matches(".tabs:not(.exs),.fchips")) below(box);
 }
 /** عنصر ينضاف أو ينشال داخل صفحة مفتوحة: مكانه يتوسع أو ينطوي بنعومة، واللي تحته ينزل ويطلع معه */
 const GROW = ".pdfbox,.alert,fieldset.svq,.card,.mdr,.uline,[data-grow]";
@@ -59,6 +59,22 @@ function fold(e: HTMLElement, open: boolean, done?: () => void) {
   const was = e.style.overflow; e.style.overflow = "hidden"; e.style.contain = "layout paint";
   e.animate(open ? [shut, full] : [full, shut], { duration: Math.min(420, 220 + h * 0.3), easing: open ? "cubic-bezier(.35,.15,.2,1)" : EASE, fill: open ? "none" : "forwards" }).onfinish = () => { e.style.overflow = was; e.style.contain = ""; done?.(); };
 }
+/** تلاشي متداخل: نسخة من المحتوى القديم تبهت فوق الجديد، فما يمر لحظة فاضية */
+export const fadeOver = (now: HTMLElement, old: HTMLElement | null, y: number) => {
+  if (!old || calm()) return;
+  old.classList.add("leave"); old.inert = true; old.setAttribute("aria-hidden", "true");
+  Object.assign(old.style, { position: "absolute", zIndex: "1", top: `${now.offsetTop}px`, left: "0", right: "0", background: "var(--cbg)" });
+  now.parentElement!.append(old); old.scrollTop = y;
+  old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: "ease-out", fill: "forwards" }).onfinish = () => old.remove();
+};
+const SIZE = new WeakMap<HTMLElement, Animation>();
+/** المحتوى تبدّل وصار أطول أو أقصر: المربع يتغير ارتفاعه بنعومة من الارتفاع القديم */
+export const resize = (e: HTMLElement, from: number) => {
+  SIZE.get(e)?.cancel(); const to = e.offsetHeight;
+  if (calm() || !from || Math.abs(to - from) < 3) return;
+  const a = e.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: Math.min(440, 260 + Math.abs(to - from) * 0.4), easing: "cubic-bezier(.35,.15,.2,1)" });
+  SIZE.set(e, a); a.onfinish = () => SIZE.delete(e);
+};
 /** عنصرين تبادلوا المحتوى: كل واحد يتحرك من مكان الثاني */
 export const swap = (a: HTMLElement, b: HTMLElement) => {
   if (calm()) return;
@@ -103,7 +119,7 @@ export function Motion() {
       const nav = location.href !== url; url = location.href;
       for (const m of l) {
         if (m.type === "attributes") { const p = m.target.parentElement; if (p?.matches(BARS)) bars.add(p); continue; }
-        const box = m.target as Element;
+        const box = m.target as Element; if (box.matches?.(BARS)) bars.add(box);
         for (const n of m.addedNodes) if (n instanceof HTMLElement && !n.matches(".pill,.leave")) {
           if (n.matches(BARS)) bars.add(n);
           n.querySelectorAll(BARS).forEach((b) => bars.add(b));

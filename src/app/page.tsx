@@ -45,8 +45,10 @@ export default async function Home() {
         <div><h1>{(site.heroTitle || HERO.title).split("\n").filter(Boolean).map((l, k) => <span key={k} className={k ? "hl" : ""}><Bd>{l}</Bd></span>)}</h1><p className="lead"><Bd>{site.heroText || HERO.text}</Bd></p>
           <div className="row">{member ? <Link className="btn pri big" href="/my">أكمل مذاكرتك</Link> : <a className="btn pri big" href="#courses">شوف المواد</a>}{!member && free.some((x) => x.n) && <FreePick list={free.map(({ c, n }) => ({ slug: c.slug, position: c.position, name: c.name, nameAr: c.nameAr, note: n ? freeN(n) : "ما نزل درس مجاني للحين", has: n > 0 }))} />}</div>
           <p className="for">لطلاب كلية الحاسب في جامعة الإمام</p></div>
-        {video ? <div className="hvid"><Player source={{ introId: video.id }} title="مقطع تعريفي" duration={video.durationSec} /></div> : <Scene />}
+        {video && site.introAt !== "own" ? <div className="hvid"><Player source={{ introId: video.id }} title="مقطع تعريفي" duration={video.durationSec} /></div> : <Scene />}
       </div></section>
+
+      {video && site.introAt === "own" && <section className="hsec vid"><div className="wrap"><h2>تعرّف على ديتيلز</h2><Player source={{ introId: video.id }} title="مقطع تعريفي" duration={video.durationSec} /></div></section>}
 
       {list.length > 0 && <Says list={list} sample={sample} />}
 

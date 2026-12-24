@@ -788,7 +788,7 @@ test("لوحة التحكم: كل الأزرار الباقية تشتغل وأ�
 test("إعدادات الموقع: كل خانة تنحفظ وتظهر للزائر، وترجع مثل ما كانت", async () => {
   const m = crypto.randomUUID().slice(0, 8), was = await db.select().from(settings), v = (k: string) => was.find((x) => x.key === k)?.value as never;
   const ok = async (n: string, x: unknown) => { const r = await admin.call(n, x); assert.equal(r.status, 200, `${n}: ${JSON.stringify(r.body)}`); };
-  const site = { heroTitle: `عنوان-${m}`, heroText: `نص-${m}`, showPath: false, teacher: `اسم-${m}`, bio: `سيرة-${m}`, aboutShort: `نبذة-${m}`, introMediaId: null, whatsapp: "0512345678", askWhatsapp: "0512345679", email: `${m}@example.com`, telegram: "https://t.me/x", x: "" };
+  const site = { heroTitle: `عنوان-${m}`, heroText: `نص-${m}`, showPath: false, teacher: `اسم-${m}`, bio: `سيرة-${m}`, aboutShort: `نبذة-${m}`, introMediaId: null, introAt: "own", whatsapp: "0512345678", askWhatsapp: "0512345679", email: `${m}@example.com`, telegram: "https://t.me/x", x: "" };
   try {
     await ok("siteSave", site); const home = await see(visitor, "/"); assert.ok(home.includes(`عنوان-${m}`) && home.includes(`نص-${m}`) && !home.includes("وش تلقى في المواد")); assert.ok((await see(visitor, "/about")).includes(`سيرة-${m}`)); const ct = await visitor.text("/contact"); assert.ok(ct.includes("966512345678") && ct.includes(`${m}@example.com`));
     assert.equal((await admin.call("siteSave", { ...site, telegram: "javascript:alert(1)" })).status, 400);

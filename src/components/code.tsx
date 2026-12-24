@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { highlight, lineCount } from "@/lib/java";
-import { copyText, toast } from "./client";
-import { enter } from "./motion";
+import { copyText } from "./client";
+import { enter, fadeOver, resize } from "./motion";
 import { Ic } from "./ui";
 
 const Lines = ({ n }: { n: number }) => <pre className="lnum" aria-hidden="true">{Array.from({ length: n }, (_, i) => i + 1).join("\n")}</pre>;
@@ -15,30 +15,35 @@ export function CodeView({ files: every, groups, download, by = "" }: { files: J
   const sets = useMemo(() => (groups ?? []).filter((g) => every.some((f) => f.exercises.includes(g))), [groups, every]);
   const [ex, setEx] = useState(0), [tab, setTab] = useState(0), [size, setSize] = useState(14);
   const g = sets[Math.min(ex, sets.length - 1)], files = useMemo(() => (g ? ofGroup(every, g) : every), [every, g]);
+  const box = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null), tall = useRef(0), old = useRef<{ e: HTMLElement; y: number } | null>(null);
+  /** نحفظ الارتفاع قبل التبديل، عشان المربع يكبر ويصغر بنعومة بدل ما تنط الصفحة */
+  const open = (e: number, t: number) => { const b = body.current; tall.current = box.current?.getBoundingClientRect().height ?? 0; box.current?.querySelectorAll(":scope>.leave").forEach((x) => x.remove()); old.current = b && { e: b.cloneNode(true) as HTMLElement, y: b.scrollTop }; setEx(e); setTab(t); };
   useEffect(() => {
     const f = (e: Event) => {
       const want = (e as CustomEvent<string>).detail, s = sets.indexOf(want);
-      if (s >= 0) { setEx(s); setTab(0); return toast(`فتحنا حل ${want}`); }
-      const k = files.findIndex((x) => x.exercises.includes(want)); if (k >= 0) { setTab(k); toast(`فتحنا ${files[k].name}`); }
+      if (s >= 0) return open(s, 0);
+      const k = files.findIndex((x) => x.exercises.includes(want)); if (k >= 0) open(ex, k);
     };
     window.addEventListener("java-file", f);
     return () => window.removeEventListener("java-file", f);
-  }, [files, sets]);
+  }, [files, sets, ex]);
   const f = files[Math.min(tab, files.length - 1)];
-  const body = useRef<HTMLDivElement>(null), key = `${g}/${f?.id}`, was = useRef({ key, tab, ex });
+  const key = `${g}/${f?.id}`, was = useRef({ key, g });
   useLayoutEffect(() => {
-    const w = was.current; if (w.key === key) return; was.current = { key, tab, ex };
-    const d = w.ex === ex ? (tab > w.tab ? 24 : -24) : ex > w.ex ? -24 : 24;
-    if (body.current) { body.current.scrollTop = 0; enter(body.current.children, d); }
-  }, [key, tab, ex]);
+    const w = was.current, b = body.current, c = box.current; if (w.key === key) return; was.current = { key, g };
+    if (!b || !c) return;
+    b.scrollTop = 0; b.scrollLeft = 0; fadeOver(b, old.current?.e ?? null, old.current?.y ?? 0); old.current = null;
+    if (w.g !== g) enter(c.querySelectorAll(".cvtabs>button"));
+    resize(c, tall.current);
+  }, [key, g]);
   const html = useMemo(() => (f ? highlight(f.code) : ""), [f]);
   if (!f) return <div className="empty card">ما فيه ملفات منشورة للحين.</div>;
   const n = lineCount(f.code);
   const save = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([by ? `// ${by}\n${f.code}` : f.code], { type: "text/x-java;charset=utf-8" })); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   return (
-    <>{sets.length > 0 && <div className="tabs exs" role="group" aria-label="الاكسرسايزات">{sets.map((x, i) => <button key={x} type="button" className={x === g ? "on" : ""} aria-pressed={x === g} onClick={() => { setEx(i); setTab(0); }}><bdi>{x}</bdi></button>)}</div>}
-    <div className="cv" dir="ltr">
-      <div className="cvbar"><div className="cvtabs" role="tablist" aria-label="ملفات الحل">{files.map((x, i) => <button key={x.id} role="tab" aria-selected={x === f} className={x === f ? "on" : ""} onClick={() => setTab(i)}><Ic n="code" />{x.name}</button>)}</div>
+    <>{sets.length > 0 && <div className="tabs exs" role="group" aria-label="الاكسرسايزات">{sets.map((x, i) => <button key={x} type="button" className={x === g ? "on" : ""} aria-pressed={x === g} onClick={() => x !== g && open(i, 0)}><bdi>{x}</bdi></button>)}</div>}
+    <div className="cv" dir="ltr" ref={box}>
+      <div className="cvbar"><div className="cvtabs" role="tablist" aria-label="ملفات الحل">{files.map((x, i) => <button key={x.id} role="tab" aria-selected={x === f} className={x === f ? "on" : ""} onClick={() => x !== f && open(ex, i)}><Ic n="code" />{x.name}</button>)}</div>
         <div className="cvtools" dir="rtl"><button className="pri" onClick={() => copyText(f.code, `تم نسخ ${f.name}`)}><Ic n="copy" /> نسخ</button>
           {files.length > 1 && <button onClick={() => copyText(files.map((x) => `// ===== ${x.name} =====\n${x.code}`).join("\n\n"), g ? `تم نسخ ملفات ${g}` : "تم نسخ كل الملفات")}>نسخ الكل</button>}
           {download && <button onClick={save} aria-label={`تحميل ${f.name}`}><Ic n="dl" /></button>}

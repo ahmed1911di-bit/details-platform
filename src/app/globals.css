@@ -711,3 +711,6 @@ button.sc-p{border:0;padding:0;cursor:pointer;transition:transform .2s,box-shado
 .vmark{position:absolute;z-index:2;pointer-events:none;user-select:none;font:500 13px var(--mono),monospace;color:#fff;opacity:.34;text-shadow:0 1px 3px rgba(0,0,0,.8);top:14%;left:8%;transition:opacity .4s}.vmark[data-at="1"]{top:24%;left:62%}.vmark[data-at="2"]{top:58%;left:14%}.vmark[data-at="3"]{top:44%;left:42%}.vmark[data-at="4"]{top:10%;left:70%}
 /* معرض الحالات */
 .st1{margin:0;display:grid;gap:10px;align-content:start}.st1 figcaption{display:grid}.stg h2{margin:0}
+
+/* شريط التبويبات وهو ثابت: لون الصفحة حوله، عشان ما تطلع حواف البطاقة اللي تمر تحته */
+.ptabs{box-shadow:0 0 0 7px var(--bg),0 -6px 0 7px var(--bg)}

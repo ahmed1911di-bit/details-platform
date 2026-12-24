@@ -25,16 +25,16 @@ export function SectionList({ t, v, q, plans, slug, part = 0, open }: Q & { q: s
     return l.length ? <div>{l.map((s) => <Sec key={s.id} s={s} v={v} plans={plans} all />)}</div> : <Empty>ما لقينا «{q}» في المادة. جرّب كلمة ثانية.</Empty>;
   }
   const top: Section[] = [], groups: { title: string; secs: Section[] }[] = [];
-  // «نهاية المادة» تطلع تحت التبويبات كلها، مثل ما «ابدأ هنا» فوقها، وإلا تنحسب من آخر تبويب
-  const last = t.sections.filter((s) => s.kind === "end");
   for (const s of t.sections) if (s.kind === "end") continue; else if (s.kind === "head") groups.push({ title: s.title, secs: [] }); else (groups.at(-1)?.secs ?? top).push(s);
+  // «نهاية المادة» لها مكان واحد: آخر تبويب فيه محتوى غير الاختبارات («إضافي»، وإذا ما فيه فالتشابترز)
+  const home = groups.filter((g) => g.secs.length && !g.secs.some((s) => s.kind === "exams")).at(-1)?.secs ?? top;
+  home.push(...t.sections.filter((s) => s.kind === "end"));
   const parts = groups.filter((g) => g.secs.length), sec = (s: Section) => <Sec key={s.id} s={s} v={v} plans={plans} open={s.id === open} />;
   const icon = (g: Section[]): IconName => (g.some((s) => s.kind === "chapter") ? "layers" : g.some((s) => s.kind === "exams") ? "exam" : "folder");
   const body = (g: Section[]) => <>{g.map(sec)}{g.some((s) => s.kind === "exams") && <Link className="card banklink" href={`/exams/${slug}`}><Ic n="search" /><span><b>تدور اختبار معيّن؟</b><small>بنك الاختبارات يجمعها كلها، وتصفّيها بالفصل والدكتور والتشابتر.</small></span><Ic n="next" /></Link>}</>;
   return (
     <div id="secs">{top.map(sec)}
       {parts.length > 1 ? <Parts start={Math.max(0, open ? parts.findIndex((g) => g.secs.some((s) => s.id === open)) : part < parts.length ? part : 0)} list={parts.map((g) => ({ label: g.title, icon: <Ic n={icon(g.secs)} />, body: body(g.secs) }))} /> : parts[0] && body(parts[0].secs)}
-      {last.map(sec)}
-      {!top.length && !parts.length && !last.length && <Empty>ما نزل محتوى لهذه المادة للحين.</Empty>}<KeepOpen /></div>
+      {!top.length && !parts.length && <Empty>ما نزل محتوى لهذه المادة للحين.</Empty>}<KeepOpen /></div>
   );
 }

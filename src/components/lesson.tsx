@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useTransition, type React
 import { clock } from "@/lib/fmt";
 import { call, toast, useAct } from "./client";
 import { playerNow, seekTo } from "./player";
+import { navStart } from "./nav";
 import { Sheet } from "./sheet";
 import { Bd, Ic } from "./ui";
 
@@ -37,7 +38,7 @@ function useGo() {
     e.preventDefault(); way.d = d;
     const s = document.querySelector<HTMLElement>(".stage"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     s?.style.setProperty("--w", String(d)); s?.classList.add("go"); setTimeout(() => s?.classList.remove("go"), 10_000);
-    window.dispatchEvent(new CustomEvent("nav-start", { detail: "نفتح لك الدرس" }));
+    navStart("نفتح لك الدرس");
     setTimeout(() => start(() => r.push(href)), still ? 0 : OUT);
   } };
 }

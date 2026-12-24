@@ -5,7 +5,7 @@ import { call, Modal, Switch, useAct } from "../client";
 import { Bd, Ic } from "../ui";
 import { QuizHow, type How } from "./quiz-options";
 
-export type Places = { course: string; sections: { id: string; title: string; folders: { id: string; name: string }[] }[] }[];
+export type Places = { id: string; course: string; sections: { id: string; title: string; folders: { id: string; name: string }[] }[] }[];
 /** مكان الاختبار: التشابتر، ثم المجلد إذا كان فيه مجلدات */
 function Where({ places, value, onChange }: { places: Places; value: string; onChange: (v: string) => void }) {
   const [sec, fold] = value.split(":"), many = places.length > 1, fs = places.flatMap((c) => c.sections).find((s) => s.id === sec)?.folders ?? [];

@@ -25,3 +25,5 @@ export const shortTitle = (t: string) => { const m = CH.exec(t); return !m ? t :
 export const splitTitle = (t: string) => { const m = CH.exec(t); return m ? { title: m[3], chapter: m[1] } : { title: t, chapter: "" }; };
 
 export const HERO = { title: "تعلّم البرمجة\nخطوة بخطوة", text: "نفهم الفكرة على كود، وتتدرب عليها، ثم نحل اللابات وأسئلة الاختبارات السابقة." };
+/** عنوان مقترح من اسم الملف: CH2_P1.mp4 تصير CH2 P1 */
+export const fileTitle = (name: string) => name.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim() || name;

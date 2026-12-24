@@ -1,6 +1,6 @@
 /** يطبّق هيكل القنوات على المواد مرة وحدة. يضيف الناقص فقط: ما يحذف محتوى ولا يغيّر عنوانًا عدّله المدير. */
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { courses, db, folders, items, pastExams, sections, settings, studyPlans, type Tx } from "../src/db";
+import { courses, db, examDates, folders, items, pastExams, sections, settings, studyPlans, type Tx } from "../src/db";
 import { EXAM_FOLDERS, EXAM_KINDS } from "../src/lib/labels";
 import type { Faq, Legal, Site } from "../src/lib/settings";
 import { DATA, type Exam, type Row } from "./structure-data";
@@ -141,6 +141,38 @@ export async function applyPrices() {
     for (const [slug, price, groupPrice] of [["java-1", 19900, 14900], ["java-2", 19900, 14900], ["java-3", 24900, 19900]] as const) await tx.update(courses).set({ price, groupPrice, groupMin: 5 }).where(eq(courses.slug, slug));
     const [f] = await tx.select().from(settings).where(eq(settings.key, "faq"));
     if (f) await tx.update(settings).set({ value: (f.value as Faq).map((x) => (/أشخاص أو أكثر/.test(x.a) ? { ...x, a: "نعم. إذا كنتم مجموعة من 5 أشخاص يصير سعر Java 1 و Java 2 للشخص 149 ريال بدل 199، و Java 3 بـ 199 بدل 249. واحد ينشئ رابط المجموعة من صفحة المادة ويرسله للباقين، وكل واحد يدفع لنفسه. تنفتح المادة للكل أول ما يكتمل العدد." } : x)) }).where(eq(settings.key, "faq"));
+    await tx.insert(settings).values({ key: K, value: 1 });
+  });
+}
+
+/** خطة ميد Java 2 مقسّمة مراحل، بنفس كلام المدرس في القناة، كنموذج للخطط الكبيرة (مرة وحدة). ما تلمس خطة عدّلها */
+export async function applyPlanModel() {
+  const K = "planModelV1";
+  if ((await db.select().from(settings).where(eq(settings.key, K)))[0]) return;
+  await db.transaction(async (tx) => {
+    const [c] = await tx.select().from(courses).where(eq(courses.slug, "java-2"));
+    const [x] = c ? await tx.select({ p: studyPlans }).from(studyPlans).innerJoin(sections, eq(sections.id, studyPlans.sectionId)).where(and(eq(studyPlans.courseId, c.id), eq(sections.title, "Midterm"))) : [];
+    if (x && !x.p.steps.length && x.p.body.startsWith("مبدئيًا شرح التشابتر")) {
+      const all = await tx.select({ id: items.id, title: items.title, position: items.position }).from(items).where(eq(items.courseId, c.id)).orderBy(asc(items.position));
+      const plain = (t: string) => t.replace(/\s+/g, " ").trim(), pick = (...t: (string | RegExp)[]) => [...new Set(t.flatMap((y) => all.filter((i) => (typeof y === "string" ? plain(i.title) === y : y.test(plain(i.title)))).map((i) => i.id)))];
+      const ch = (n: number, ex: number, more = "") => ({ title: `Chapter ${n}`, text: `شرح التشابتر، ثم تتوريال أحمد ${n} (اكسرسايز ${ex})، ثم تجميعات التشابتر.${more}`, itemIds: pick(`Chapter ${n} | ملخص التشابتر`, `Tutorial ${n} | Exercise ${ex}`, new RegExp(`^Chapter ${n} \\| .*ورقة التجميعات`), new RegExp(`^Chapter ${n} \\| (MCQs|Output|Errors|Complete)`)) });
+      const past = all.filter((i) => /^Midterm \| الفصل/.test(plain(i.title))).map((i) => i.id), star = pick("Midterm | الفصل الأول 1447"), mock = pick(/^Midterm \| اختبار تجريبي/);
+      const group = (title: string) => ({ title, text: "", itemIds: [] as string[] });
+      const steps = [
+        group("المرحلة الأولى: التشابترز"), ch(1, 1), ch(2, 1), ch(3, 2), ch(4, 1, "\n\nأغلب أسئلة إكمال الكود تجي على هذا التشابتر، فأعطه وقته."),
+        group("المرحلة الثانية: التدريب على الاختبار"),
+        { title: "ميد الفصل الأول 1447", text: "عليه علامة «مهم جدًا». ابدأ فيه قبل غيره.", itemIds: star },
+        { title: "باقي الميدات", text: "تراجعونها عشان تتعودون على طريقة الأسئلة.", itemIds: past.filter((i) => !star.includes(i)) },
+        { title: "الاختبارات التجريبية", text: "تحلونها على الورق خلال ساعة، وبعدها شوفوا الحل.", itemIds: mock },
+        group("إذا وقتك ضيق"),
+        { title: "أهم التجميعات", text: "## Chapter 2\nالخيارات\n\n## Chapter 3\n- الخيارات من سؤال 14\n- الآوتبوت من سؤال 6\n- الإيرورز 11 و 13 و 14 و 15\n- سؤال الإكمال\n\n## Chapter 4\n- الخيارات من سؤال 23\n- الآوتبوت من سؤال 9\n- الإيرورز من سؤال 10\n- أسئلة الإكمال كاملة", itemIds: [] as string[] },
+      ];
+      const body = "شرح التشابتر والتتوريال إذا مذاكرينه من أول ما يحتاج تعيدونه.\n\n## توزيع الاختبار\n| الجزء | الدرجة |\n| 8 خيارات | 4 |\n| آوتبوت | 5 |\n| 4 إيرورز | 6 |\n| إكمال الكود | 5 |\n\nفي الإيرورز: نص درجة على تحديد الخطأ، ودرجة على التوضيح أو التصحيح.";
+      await tx.update(studyPlans).set({ title: "خطة الميد", body, steps }).where(eq(studyPlans.id, x.p.id));
+      // الموعد التجريبي كان مربوط بخطة تجريبية فيها 4 دروس بس: نربطه بالخطة الكاملة
+      const [old] = await tx.select().from(studyPlans).where(and(eq(studyPlans.courseId, c.id), eq(studyPlans.title, "خطة المذاكرة لميد Java 2"), isNull(studyPlans.sectionId)));
+      if (old && !old.steps.length && !old.body) { await tx.update(examDates).set({ planId: x.p.id }).where(eq(examDates.planId, old.id)); await tx.delete(studyPlans).where(eq(studyPlans.id, old.id)); }
+    }
     await tx.insert(settings).values({ key: K, value: 1 });
   });
 }

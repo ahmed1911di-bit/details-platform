@@ -101,6 +101,8 @@ export const mediaAssets = pgTable("media_assets", {
   provider: text("provider").notNull(),
   ref: text("ref").notNull(),
   durationSec: integer("duration_sec").notNull().default(0),
+  /** المواد اللي حطه المدير لها في المكتبة */
+  courseIds: jsonb("course_ids").$type<string[]>().notNull().default([]),
   error: text("error"),
   createdAt: created(),
 });
@@ -343,6 +345,8 @@ export const coupons = pgTable("coupons", {
   value: integer("value").notNull(), // نسبة مئوية أو هللات
   expiresOn: date("expires_on").notNull(),
   maxUses: integer("max_uses").notNull(),
+  /** المواد اللي ينطبق عليها. فاضي = كل المواد */
+  courseIds: jsonb("course_ids").$type<string[]>().notNull().default([]),
   /** غير مستخدم: صار المسوّق من جدول المسوّقين */
   marketer: text("marketer").notNull().default(""),
   marketerId: uuid("marketer_id").references((): AnyPgColumn => marketers.id, { onDelete: "set null" }),

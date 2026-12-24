@@ -85,7 +85,7 @@ export type Enrollment = typeof enrollments.$inferSelect;
 export const activeEnrollments = cache(async (userId: string): Promise<Enrollment[]> => {
   const u = await currentUser();
   // معاينة الإدارة: كأنه مشترك في كل المواد
-  if (u?.preview && u.id === userId) return (await everyCourse()).filter((c) => !c.hidden).map((c) => ({ id: c.id, userId, courseId: c.id, source: "grant" as const, orderId: null, expiresOn: addDays(today(), 60), revokedAt: null, remindedAt: null, createdAt: new Date() }));
+  if (u?.preview && u.id === userId) { const end = (await currentTerm())?.endsOn ?? addDays(today(), 60); return (await everyCourse()).filter((c) => !c.hidden).map((c) => ({ id: c.id, userId, courseId: c.id, source: "grant" as const, orderId: null, expiresOn: end, revokedAt: null, remindedAt: null, createdAt: new Date() })); }
   return db.select().from(enrollments).where(and(eq(enrollments.userId, userId), isNull(enrollments.revokedAt), gte(enrollments.expiresOn, today())));
 });
 

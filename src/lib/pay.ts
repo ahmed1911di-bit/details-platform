@@ -122,6 +122,8 @@ export async function applyRefund(o: Order, by: { id: string; name: string | nul
   });
 }
 
+/** يرجع الكوبون إذا كان صالح الآن. المادة تنفحص في couponFits */
+export const couponFits = (k: { courseIds: string[] }, courseId: string) => !k.courseIds.length || k.courseIds.includes(courseId);
 export async function findCoupon(code: string, day: string) {
   const [c] = await db.select().from(coupons).where(eq(coupons.code, code.trim().toUpperCase()));
   if (!c || !c.active || c.expiresOn < day) return null;

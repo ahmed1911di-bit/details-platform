@@ -15,7 +15,10 @@ export const TypeIcon = ({ t }: { t: ItemKind }) => <span className={`tic t-${t}
 
 /** يعزل النص الإنجليزي والأرقام داخل العربي عشان ما تنقلب الأقواس: Chapter 7 (Part 3) | Processing Arrays */
 export function Bd({ children }: { children: string | null | undefined }) {
-  const parts = String(children ?? "").split(/((?:^\d+- )?(?:[A-Za-z@][A-Za-z0-9 .()|&,:+\-#'_/<>=]*[A-Za-z0-9)>]|[A-Za-z]))/); // «2- Loops» رقمها يسار العنوان الإنجليزي
+  // ما نحط ^ داخل النمط: محرك الآيفون يطلع نتيجة غير السيرفر، والصفحة تنرسم مرتين
+  const all = String(children ?? ""), num = /^\d+- (?=[A-Za-z@])/.exec(all)?.[0] ?? ""; // «2- Loops» رقمها يسار العنوان الإنجليزي
+  const parts = all.slice(num.length).split(/([A-Za-z@][A-Za-z0-9 .()|&,:+\-#'_/<>=]*[A-Za-z0-9)>]|[A-Za-z])/);
+  if (num) { if (parts.length > 1 && !parts[0]) parts[1] = num + parts[1]; else parts[0] = num + parts[0]; }
   // قوس الإغلاق اللي انفتح برا النص الإنجليزي يرجع للعربي: «شروحات إضافية (Tutorials)»
   for (let i = 1; i < parts.length; i += 2) while (parts[i].endsWith(")") && parts[i].split(")").length > parts[i].split("(").length) { parts[i] = parts[i].slice(0, -1); parts[i + 1] = ")" + parts[i + 1]; }
   if (parts.length === 3 && !parts[0] && !parts[2]) return <bdi dir="ltr" className="bl">{parts[1]}</bdi>;

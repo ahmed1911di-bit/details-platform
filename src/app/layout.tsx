@@ -3,9 +3,11 @@ import localFont from "next/font/local";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Toaster } from "@/components/client";
-import { Header, NavProgress } from "@/components/shell";
+import { Folds } from "@/components/folds";
+import { NavProgress } from "@/components/nav";
+import { Header } from "@/components/shell";
 import { Reveal } from "@/components/reveal";
 import { Ic, Logo } from "@/components/ui";
 import { db, notifications } from "@/db";
@@ -60,7 +62,8 @@ export default async function Root({ children }: { children: ReactNode }) {
         </div></div></footer>
         {site.whatsapp && <a className="fab" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener" aria-label="تواصل واتساب"><Ic n="wa" /></a>}
         <Reveal />
-        <NavProgress />
+        <Folds />
+        <Suspense><NavProgress /></Suspense>
         <Toaster />
       </body>
     </html>

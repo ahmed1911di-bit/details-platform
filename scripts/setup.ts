@@ -5,7 +5,7 @@
 import { eq } from "drizzle-orm";
 import { closeDb, courses, db, folders, items, sections, settings, surveyQuestions, users } from "../src/db";
 import { DEFAULTS } from "../src/lib/settings";
-import { applyStructure, applyTexts, applyTweaks, applyWords, applyHeads, applyPrices } from "./structure";
+import { applyStructure, applyTexts, applyTweaks, applyWords, applyHeads, applyPlanModel, applyPrices } from "./structure";
 import { applyIntros } from "./intros";
 import { LEGAL } from "./texts";
 
@@ -54,6 +54,7 @@ await applyTexts();
 await applyWords();
 await applyHeads();
 await applyPrices();
+await applyPlanModel();
 // الفيديو النموذج كماليات: لو تعذّر ما يوقف تشغيل الموقع
 await applyIntros().catch((e) => console.error("تعذّر فيديو التعريف النموذج", e));
 

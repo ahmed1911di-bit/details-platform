@@ -11,7 +11,7 @@ import { audit } from "./audit";
 const UNDOABLE = new Set(`chapterAdd sectionAdd sectionRename sectionDelete sectionOrder folderAdd folderRename folderDelete folderOrder itemAdd itemSave itemDelete itemMove publishMany
 stampsSave filesSave javaUpload javaSave javaOrder javaDelete examSave cloneCourse cloneActivate cloneDelete mediaRename bulkImport quizSettings quizAdd quizPlace questionSave questionDelete questionOrder
 annAdd annSave annDelete planSave planDelete examDateSave examDateDelete askSave askDelete codeGrade answerReject surveyAdd surveyEdit surveyDelete grant revoke suspend termAdd termSave extendAll extendOne
-couponAdd couponToggle couponMarketer marketerSave marketerDelete questionsImport courseAdd courseShow courseDelete siteSave courseSave faqSave legalSave testimonialAdd testimonialDelete`.split(/\s+/));
+couponAdd couponToggle couponSave mediaPlace marketerSave marketerDelete questionsImport courseAdd courseShow courseDelete siteSave courseSave faqSave legalSave testimonialAdd testimonialDelete`.split(/\s+/));
 export const canUndo = (name: string) => UNDOABLE.has(name);
 const DAYS = 7;
 

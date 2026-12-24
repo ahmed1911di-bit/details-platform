@@ -1,7 +1,7 @@
 /** اختبارات القبول عبر HTTP ضد خادم شغال ببيئة تجربة (npm run db:demo قبلها). */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { closeDb, courses, db, enrollments, items, notifications, orders, otpCodes, passwords, pendingReviews, progress, questions, rateLimits, users, mediaAssets, sections, attempts, replayEvents, javaFiles, studyPlans, itemFiles, folders, examDates, groups, lessonQuestions, notes, devices, announcements, timestamps, surveyQuestions, terms, coupons, settings, testimonials } from "../src/db";
 import { hmac } from "../src/lib/crypto";
@@ -876,4 +876,20 @@ test("مادة جديدة: مخفية، ثم تظهر، وتنحذف إذا ما
   assert.deepEqual((await db.select().from(sections).where(eq(sections.courseId, c.id)).orderBy(sections.position)).map((s) => s.title), ["ابدأ هنا", "التشابترز", "Chapter 1 | Intro", "Chapter 2 | Loops", "الاختبارات", "Midterm", "Final"]);
   assert.equal((await admin.call("courseShow", { id: c.id, hidden: false })).status, 200); assert.ok((await visitor.text(`/courses/${slug}`)).includes("Loops")); assert.equal((await admin.call("courseDelete", { id: c.id })).status, 400, "ظاهرة");
   await admin.call("courseShow", { id: c.id, hidden: true }); assert.equal((await admin.call("courseDelete", { id: c.id })).status, 200); assert.equal((await db.select().from(courses).where(eq(courses.id, c.id))).length, 0);
+});
+test("كوبون لمواد محددة: ينقبل في مادته بس، ويتعدل", async () => {
+  const [c1] = await db.select().from(courses).where(eq(courses.slug, "java-1")), m = crypto.randomUUID().slice(0, 6).toUpperCase(), base = { type: "pct" as const, value: 10, expiresOn: addDays(today(), 5), maxUses: 5, marketerId: null }, st = new Client(); await st.login(rnd());
+  assert.equal((await admin.call("couponAdd", { ...base, code: `C${m}`, courseIds: [c1.id] })).status, 200); const [cp] = await db.select().from(coupons).where(eq(coupons.code, `C${m}`)); assert.deepEqual(cp.courseIds, [c1.id]);
+  const no = await st.call("coupon", { courseId: c2.id, code: `C${m}` }); assert.equal(no.status, 400); assert.ok(JSON.stringify(no.body).includes(c1.name)); assert.equal((await st.call("checkout", { courseId: c2.id, coupon: `C${m}` })).status, 400, "ولا وقت الدفع");
+  assert.equal((await st.call("coupon", { courseId: c1.id, code: `C${m}` })).status, 200);
+  const edit = await admin.call("couponSave", { id: cp.id, expiresOn: base.expiresOn, maxUses: 5, marketerId: null, courseIds: [c1.id, c2.id] }); assert.equal(edit.status, 200, JSON.stringify(edit.body)); assert.equal((await st.call("coupon", { courseId: c2.id, code: `C${m}` })).status, 200);
+  assert.notEqual((await admin.call("couponSave", { id: cp.id, expiresOn: base.expiresOn, maxUses: 5, marketerId: null, courseIds: [crypto.randomUUID()] })).status, 200, "مادة مو موجودة"); await db.delete(coupons).where(eq(coupons.id, cp.id));
+});
+test("ملف واحد لأكثر من مادة، وقسم جديد في تبويب جديد", async () => {
+  const [c1] = await db.select().from(courses).where(eq(courses.slug, "java-1")), m = crypto.randomUUID().slice(0, 6), [f] = await db.select().from(mediaAssets).limit(1), was = f.courseIds;
+  const s = await admin.call("sectionAdd", { courseId: c2.id, kind: "tutorials", title: `ق-${m}`, tab: `ت-${m}` }); assert.equal(s.status, 200);
+  const l = await db.select().from(sections).where(eq(sections.courseId, c2.id)).orderBy(sections.position); assert.deepEqual(l.slice(-2).map((x) => x.title), [`ت-${m}`, `ق-${m}`]); assert.equal(l.at(-2)!.kind, "head");
+  const r = await admin.call("mediaPlace", { files: [{ id: f.id, title: `درس-${m}` }], courseIds: [c1.id, c2.id], spots: [{ sectionId: s.body.id }] }); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(r.body.added, 1);
+  const [it] = await db.select().from(items).where(eq(items.title, `درس-${m}`)); assert.equal(it.status, "draft"); assert.equal(it.mediaId, f.id); assert.deepEqual([...(await db.select().from(mediaAssets).where(eq(mediaAssets.id, f.id)))[0].courseIds].sort(), [c1.id, c2.id].sort());
+  await db.delete(items).where(eq(items.id, it.id)); await db.delete(sections).where(inArray(sections.id, l.slice(-2).map((x) => x.id))); await db.update(mediaAssets).set({ courseIds: was }).where(eq(mediaAssets.id, f.id));
 });

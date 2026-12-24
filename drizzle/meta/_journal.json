@@ -99,6 +99,13 @@
       "when": 1798110061403,
       "tag": "0013_plan_ticks",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798115732289,
+      "tag": "0014_coupon_media_courses",
+      "breakpoints": true
     }
   ]
 }

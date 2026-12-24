@@ -1,11 +1,12 @@
 import { and, asc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { z } from "zod";
 import { courses, db, examVideos, folders, itemFiles, items, javaFiles, mediaAssets, pastExams, questions, quizzes, sections, studyPlans, timestamps, type Db, type Tx } from "@/db";
-import { bad, missing } from "@/lib/api";
+import { bad, forbidden, missing } from "@/lib/api";
+import { can } from "@/lib/perms";
 import { audit } from "@/lib/audit";
 import { clock, elements, parseClock } from "@/lib/fmt";
 import { cleanCode } from "@/lib/java";
-import { BADGE_KEYS, blanksOf, EXAM_FOLDERS, EXAM_KINDS, QTYPE, shortTitle, type QType } from "@/lib/labels";
+import { BADGE_KEYS, blanksOf, EXAM_FOLDERS, EXAM_KINDS, fileTitle, QTYPE, shortTitle, type QType } from "@/lib/labels";
 import { parseRow, Q_COLS } from "@/lib/quiz-import";
 import { deleteAsset, finishUpload, refreshAsset, startUpload } from "@/lib/media";
 import { regrade } from "@/lib/quiz";
@@ -41,14 +42,16 @@ export const chapterAdd = action(content, z.object({ courseId: id, title, folder
   });
 });
 /** قسم جديد أو عنوان يجمع الأقسام اللي تحته (head)، قبل القسم المختار أو في الآخر */
-export const sectionAdd = action(content, z.object({ courseId: id, kind: z.enum(["exams", "tutorials", "head"]), title, before: id.nullable().default(null), folders: z.array(z.string().trim().min(1).max(60)).max(20).optional() }), async ({ courseId, kind, title, before, folders: own }, user) => db.transaction(async (tx) => {
+export const sectionAdd = action(content, z.object({ courseId: id, kind: z.enum(["exams", "tutorials", "head"]), title, before: id.nullable().default(null), tab: z.string().trim().min(1, "اكتب اسم التبويب").max(40).optional(), folders: z.array(z.string().trim().min(1).max(60)).max(20).optional() }), async ({ courseId, kind, title, before, tab, folders: own }, user) => db.transaction(async (tx) => {
   await tx.execute(sql`select 1 from courses where id = ${courseId} for update`);
   const secs = await tx.select().from(sections).where(eq(sections.courseId, courseId)).orderBy(asc(sections.position)), k = before ? secs.findIndex((s) => s.id === before) : -1, at = k >= 0 ? k : secs.length;
   for (const [i, s] of secs.entries()) await tx.update(sections).set({ position: i >= at ? i + 1 : i }).where(eq(sections.id, s.id));
-  const [s] = await tx.insert(sections).values({ courseId, kind, title, position: at }).returning();
+  // تبويب جديد في الآخر ومعه أول قسم فيه
+  if (tab && kind !== "head") await tx.insert(sections).values({ courseId, kind: "head", title: tab, position: secs.length });
+  const [s] = await tx.insert(sections).values({ courseId, kind, title, position: tab && kind !== "head" ? secs.length + 1 : at }).returning();
   const names = kind === "head" ? [] : own ?? (kind === "exams" ? EXAM_FOLDERS : []);
   if (names.length) await tx.insert(folders).values(names.map((name, position) => ({ sectionId: s.id, name, position })));
-  await audit(user, kind === "head" ? "أضاف عنوانًا" : "أضاف قسمًا", title, tx);
+  await audit(user, kind === "head" ? "أضاف تبويبًا" : "أضاف قسمًا", title, tx);
   return { id: s.id };
 }));
 export const sectionRename = action(content, z.object({ id, title }), async ({ id, title }, user) => {
@@ -61,7 +64,7 @@ export const sectionDelete = action(content, z.object({ id }), async ({ id }, us
   const n = (await db.select({ id: items.id }).from(items).where(eq(items.sectionId, id))).length;
   if (n) throw bad(`القسم فيه ${elements(n)}. انقلها أو احذفها أولًا.`);
   await db.delete(sections).where(eq(sections.id, id));
-  await audit(user, s.kind === "head" ? "حذف عنوانًا" : "حذف قسمًا", s.title);
+  await audit(user, s.kind === "head" ? "حذف تبويبًا" : "حذف قسمًا", s.title);
   return { ok: true };
 });
 export const sectionOrder = action(content, z.object({ courseId: id, ids: z.array(id).max(200) }), async ({ courseId, ids }, user) => {
@@ -340,6 +343,29 @@ export const uploadFinish = action(media, z.object({ assetId: id }), async ({ as
   const a = one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, assetId)));
   if (a.status === "uploading") { await finishUpload(a); await audit(user, "رفع ملفًا", a.name); }
   return { ok: true };
+});
+/** يحط ملفات في مادة أو أكثر داخل المكتبة، وممكن يضيفها كدروس (مسودات) في أكثر من قسم بضغطة وحدة. الملف نفسه ما يتكرر */
+export const mediaPlace = action(media, z.object({ files: z.array(z.object({ id, title: z.string().trim().max(200).default("") })).min(1).max(50), courseIds: z.array(id).max(50), spots: z.array(z.object({ sectionId: id, folderId: id.nullable().default(null) })).max(20).default([]) }), async ({ files, courseIds, spots }, user) => {
+  if (spots.length && !can(user, "content")) throw forbidden("إضافة الدروس تحتاج صلاحية المحتوى");
+  if (courseIds.length && (await db.select({ id: courses.id }).from(courses).where(inArray(courses.id, courseIds))).length !== new Set(courseIds).size) throw missing("المادة غير موجودة");
+  return db.transaction(async (tx) => {
+    const list = await tx.select().from(mediaAssets).where(inArray(mediaAssets.id, files.map((f) => f.id)));
+    if (list.length !== files.length) throw missing("فيه ملف ما عاد موجود في المكتبة");
+    for (const a of list) await tx.update(mediaAssets).set({ courseIds: [...new Set(courseIds)] }).where(eq(mediaAssets.id, a.id));
+    let added = 0;
+    for (const x of spots) {
+      const s = one(await tx.select().from(sections).where(eq(sections.id, x.sectionId)), "القسم غير موجود");
+      if (s.kind === "head") throw bad("اختر القسم اللي داخل التبويب");
+      if (x.folderId) one(await tx.select({ id: folders.id }).from(folders).where(and(eq(folders.id, x.folderId), eq(folders.sectionId, s.id))), "المجلد غير موجود في هذا القسم");
+      let position = await nextPos(tx, s.id);
+      for (const f of files) {
+        const a = list.find((y) => y.id === f.id)!;
+        await tx.insert(items).values({ courseId: s.courseId, sectionId: s.id, folderId: x.folderId, type: a.kind, title: f.title || fileTitle(a.name), mediaId: a.id, position: position++ }); added++;
+      }
+    }
+    await audit(user, added ? "أضاف ملفات كدروس" : "رتّب ملفات المكتبة", list.map((a) => a.name).join("، ").slice(0, 200), tx);
+    return { added };
+  });
 });
 export const assetStatus = action(media, z.object({ ids: z.array(id).max(50) }), async ({ ids }) => {
   if (!ids.length) return [];

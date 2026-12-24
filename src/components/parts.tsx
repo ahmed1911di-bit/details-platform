@@ -1,19 +1,40 @@
 "use client";
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { stagger } from "./folds";
+import { intoView } from "./tabs";
 
-/** أقسام المادة جنب بعض: كل زر يعرض اللي يخصه بس */
+/** أقسام المادة جنب بعض: كل زر يعرض اللي يخصه بس. إذا كثرت ينسحب الشريط، وتقدر تسحب المحتوى نفسه يمين ويسار */
 export function Parts({ list, start }: { list: { label: string; icon: ReactNode; body: ReactNode }[]; start: number }) {
-  const [at, setAt] = useState(start);
+  const [at, setAt] = useState(start), box = useRef<HTMLDivElement>(null), was = useRef(start), touch = useRef<{ x: number; y: number } | null>(null);
   // رجع من درس: المتصفح يعرض نسخة الصفحة القديمة، فنقرأ القسم من الرابط
-  useLayoutEffect(() => { const q = new URLSearchParams(location.search), k = Number(q.get("part")) - 1; if (!q.get("open") && list[k]) setAt(k); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { const q = new URLSearchParams(location.search), k = Number(q.get("part")) - 1; if (!q.get("open") && list[k] && k !== at) { was.current = k; setAt(k); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const go = (k: number) => {
+    if (k === at || !list[k]) return;
     setAt(k);
     // ينحفظ في الرابط: إذا دخل درس ورجع يلقى نفس القسم
-    const u = new URL(location.href); if (k) u.searchParams.set("part", String(k + 1)); else u.searchParams.delete("part");
+    const u = new URL(location.href); u.searchParams.delete("open"); if (k) u.searchParams.set("part", String(k + 1)); else u.searchParams.delete("part");
     history.replaceState(history.state, "", u);
   };
+  useLayoutEffect(() => {
+    const e = box.current!; intoView(e.querySelector<HTMLElement>("[role=tab][aria-selected=true]"), was.current !== at);
+    if (was.current === at) return;
+    const x = at > was.current ? -26 : 26; was.current = at;
+    const panel = e.querySelector<HTMLElement>(`#pp${at}`)!, l = [...panel.children] as HTMLElement[];
+    l.forEach((c) => c.classList.contains("rv") && c.classList.add("in", "still"));
+    stagger(l.slice(0, 10), 75, x);
+    // كان نازل تحت والقسم الجديد أقصر: نرجع لأول القائمة بدل ما تطلع له مساحة فاضية
+    const top = e.getBoundingClientRect().top; if (top < 0) window.scrollTo({ top: scrollY + top - 84, behavior: "auto" });
+  }, [at]);
+  useEffect(() => {
+    const e = box.current!;
+    const free = (t: EventTarget | null) => { for (let n = t as HTMLElement | null; n && n !== e; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return false; return true; };
+    const s = (v: TouchEvent) => { const p = v.touches[0]; touch.current = v.touches.length === 1 && p.clientX > 28 && p.clientX < innerWidth - 28 && free(v.target) ? { x: p.clientX, y: p.clientY } : null; };
+    const f = (v: TouchEvent) => { const a = touch.current, p = v.changedTouches[0]; touch.current = null; if (!a) return; const dx = p.clientX - a.x, dy = p.clientY - a.y; if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) go(at + (dx > 0 ? 1 : -1)); };
+    e.addEventListener("touchstart", s, { passive: true }); e.addEventListener("touchend", f, { passive: true });
+    return () => { e.removeEventListener("touchstart", s); e.removeEventListener("touchend", f); };
+  });
   return (
-    <div className="parts"><div className="ptabs" role="tablist" aria-label="أقسام المادة" onKeyDown={(e) => { const d = e.key === "ArrowLeft" ? 1 : e.key === "ArrowRight" ? -1 : 0; if (!d) return; const k = (at + d + list.length) % list.length; go(k); (e.currentTarget.children[k] as HTMLElement).focus(); }}>
+    <div className="parts" ref={box}><div className="ptabs" role="tablist" aria-label="أقسام المادة" onKeyDown={(e) => { const d = e.key === "ArrowLeft" ? 1 : e.key === "ArrowRight" ? -1 : 0; if (!d) return; e.preventDefault(); const k = (at + d + list.length) % list.length; go(k); (e.currentTarget.children[k] as HTMLElement).focus({ preventScroll: true }); }}>
       {list.map((x, k) => <button key={k} id={`pt${k}`} role="tab" aria-selected={k === at} aria-controls={`pp${k}`} tabIndex={k === at ? 0 : -1} onClick={() => go(k)}>{x.icon}<bdi>{x.label}</bdi></button>)}</div>
       {list.map((x, k) => <div key={k} id={`pp${k}`} role="tabpanel" aria-labelledby={`pt${k}`} hidden={k !== at} className="ppanel">{x.body}</div>)}</div>
   );

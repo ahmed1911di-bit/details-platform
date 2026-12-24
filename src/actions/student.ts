@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   attempts, courses, db, devices, enrollments, favorites, htmlStates, itemFiles, mediaAssets, mistakes, notes, notifications, orders, planTicks, lessonQuestions, passwords, pastExams, pendingReviews, progress, pushSubscriptions, questions, quizzes, replayEvents, sessions, surveyQuestions, surveyResponses, users, watchDays,
@@ -14,7 +14,7 @@ import { env } from "@/lib/env";
 import { clock, today } from "@/lib/fmt";
 import { gradeAnswer, gradeBlanks, isBlank, isClose, manual, normOutput } from "@/lib/grade";
 import { fileUrl, playbackUrl } from "@/lib/media";
-import { createCheckout, discountOf, findCoupon, reconcile, settle } from "@/lib/pay";
+import { couponFits, createCheckout, discountOf, findCoupon, reconcile, settle } from "@/lib/pay";
 import { addMistake, completeItem, finishAttempt, type Question, lessonsOf, liveQuestions, totalOf, openAttempt, UNTIMED } from "@/lib/quiz";
 import { priceNow } from "@/lib/price";
 import { limit } from "@/lib/ratelimit";
@@ -288,11 +288,13 @@ export const survey = action("student", z.object({ itemId: id, answers: z.record
 
 /* ---------- الشراء ---------- */
 const COUPON_BAD = "الكوبون غير صالح أو منتهي";
+const couponFor = async (k: { courseIds: string[] }) => `هذا الكوبون لـ ${(await db.select({ n: courses.name }).from(courses).where(inArray(courses.id, k.courseIds))).map((c) => c.n).join(" و ") || "مادة ثانية"} بس`;
 export const coupon = action("student", z.object({ courseId: id, code: z.string().trim().min(1, "اكتب الكود").max(40) }), async ({ courseId, code }, user) => {
   await limit(`coupon:${user.id}`, 15, 600);
   const [c] = await db.select().from(courses).where(eq(courses.id, courseId));
   const k = await findCoupon(code, today());
   if (!c || c.hidden || !k) throw bad(COUPON_BAD);
+  if (!couponFits(k, c.id)) throw bad(await couponFor(k));
   const price = priceNow(c), discount = discountOf(price, k);
   return { code: k.code, discount, total: price - discount };
 });
@@ -309,6 +311,7 @@ export const checkout = action("student", z.object({ courseId: id, code: z.strin
   await db.update(orders).set({ status: "failed" }).where(and(eq(orders.userId, user.id), eq(orders.courseId, c.id), eq(orders.status, "pending")));
   const k = code && !g ? await findCoupon(code, today()) : null;
   if (code && !g && !k) throw bad(COUPON_BAD);
+  if (k && !couponFits(k, c.id)) throw bad(await couponFor(k));
   const price = priceNow(c), discount = g ? Math.max(0, price - g.price) : k ? discountOf(price, k) : 0, total = price - discount;
   if (total !== expected) throw new ApiError(409, "تغيّر السعر. حدّث الصفحة وراجع المبلغ قبل الدفع.");
   if (total > 0 && total < 100) throw bad(COUPON_BAD);

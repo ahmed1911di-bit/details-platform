@@ -110,22 +110,3 @@ export function Header({ me, admin, unread, notifs, courses }: { admin: AdminNav
     </>
   );
 }
-
-/** شريط تحميل علوي مع أي انتقال، ومع الدروس يطلع معه تنبيه صغير إذا طوّل */
-export function NavProgress() {
-  const path = usePathname(), [st, setSt] = useState<"" | "on" | "end">(""), [msg, setMsg] = useState(""), live = useRef(false);
-  useEffect(() => { if (!live.current) return; live.current = false; setSt("end"); const t = setTimeout(() => setSt(""), 450); return () => clearTimeout(t); }, [path]);
-  useEffect(() => {
-    let t = 0, k = 0;
-    const show = (m: string) => { clearTimeout(k); live.current = true; setMsg(m); setSt("on"); k = window.setTimeout(() => { live.current = false; setSt(""); }, 15_000); };
-    const go = (e: Event) => { clearTimeout(t); show((e as CustomEvent<string>).detail); };
-    const f = (e: MouseEvent) => {
-      const a = (e.target as Element).closest?.("a");
-      if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || a.target || a.hasAttribute("download") || a.origin !== location.origin || a.pathname === location.pathname || a.pathname.startsWith("/api/")) return;
-      clearTimeout(t); t = window.setTimeout(() => show(""), 80);
-    };
-    document.addEventListener("click", f, true); window.addEventListener("nav-start", go);
-    return () => { document.removeEventListener("click", f, true); window.removeEventListener("nav-start", go); clearTimeout(t); clearTimeout(k); };
-  }, []);
-  return st ? <><div className={`navp ${st}`} role="progressbar" aria-label="جاري فتح الصفحة" />{st === "on" && msg && <div className="navt" role="status"><i className="spin" />{msg}</div>}</> : null;
-}

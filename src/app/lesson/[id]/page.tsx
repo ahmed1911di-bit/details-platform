@@ -10,6 +10,7 @@ import { HereButton, IndexToggle, LessonBar, LessonNear, Stage, LessonActions, N
 import { AskBox, LessonFaq } from "@/components/ask";
 import { coverOf } from "@/components/cover";
 import { QuizPanel } from "@/components/quiz-panel";
+import { BackLink } from "@/components/nav";
 import { HtmlView } from "@/components/html";
 import { FileButton, PdfView } from "@/components/pdf";
 import { Player, Stamps } from "@/components/player";
@@ -18,13 +19,13 @@ import { MockExam } from "@/components/mock";
 import { BadgeChip, Bar, Bd, Ic, Lock, TYPE_LABEL } from "@/components/ui";
 import { db, favorites, items, lessonQuestions, notes, progress, surveyQuestions, surveyResponses } from "@/db";
 import { currentUser } from "@/lib/auth";
-import { accessTo, courseById, getItem, lessonExtras, percent, publicTree, loadTree, viewer } from "@/lib/content";
+import { accessTo, courseById, getItem, lessonExtras, percent, planById, publicTree, loadTree, viewer } from "@/lib/content";
 import { bytes, duration, fdate, sar } from "@/lib/fmt";
 import { DRILL, shortTitle } from "@/lib/labels";
 import { can } from "@/lib/perms";
 import { getSettings } from "@/lib/settings";
 
-type P = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; v?: string; r?: string }> };
+type P = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; v?: string; r?: string; plan?: string }> };
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const i = await getItem((await params).id);
   if (!i || i.status === "draft") return { robots: { index: false } };
@@ -60,6 +61,7 @@ export default async function Lesson({ params, searchParams }: P) {
     db.select({ id: lessonQuestions.id, sec: lessonQuestions.sec, body: lessonQuestions.body, answer: lessonQuestions.answer }).from(lessonQuestions).where(and(eq(lessonQuestions.itemId, id), eq(lessonQuestions.status, "published"))).orderBy(asc(lessonQuestions.sec), asc(lessonQuestions.createdAt)),
     getSettings(),
   ]);
+  const plan = sp.plan ? await planById(sp.plan).then((x) => (x?.p.courseId === c.id ? x : null)) : null;
   const by = user ? [user.name, user.phone ?? user.email].filter(Boolean).join(" - ") : "ديتيلز";
   const hideIdx = jar.get("idx")?.value === "off";
   const done = !!prog[0]?.completedAt, from = Number(sp.t);
@@ -89,7 +91,7 @@ export default async function Lesson({ params, searchParams }: P) {
   const solution = <>{mock && media}{x.vids.length > 0 && <div><h3>فيديوهات الحل</h3><div className="stamps">{x.vids.map((k) => <Link key={k.id} scroll={false} className={`btn ${k.id === vid?.id ? "soft" : ""}`} href={`/lesson/${id}?v=${k.id}`}><Bd>{k.title}</Bd>{k.durationSec > 0 && ` · ${duration(k.durationSec)}`}</Link>)}</div></div>}{x.exam?.answersMediaId && <FileButton itemId={id} mediaId={x.exam.answersMediaId} label="نموذج الإجابة" sub="PDF" open />}</>;
   return (
     <section className={`band lcol cc${coverOf(c)}`}><div className="wrap">
-      <div className="ltop"><nav className="crumbs" aria-label="مسار التنقل"><Link href={`/courses/${c.slug}`}><Bd>{c.name}</Bd></Link><span>›</span><span><Bd>{sec.title}</Bd></span>{folder && <><span>›</span><span>{folder.name}</span></>}</nav><IndexToggle off={hideIdx} /></div>
+      <div className="ltop"><div className="lback">{plan && <BackLink cls="btn s" href={`/plan/${plan.p.id}`}><Ic n="prev" /> رجوع للخطة</BackLink>}<nav className="crumbs" aria-label="مسار التنقل"><BackLink cls="cback" href={`/courses/${c.slug}?open=${sec.id}`}>{!plan && <Ic n="prev" />}<Bd>{c.name}</Bd></BackLink><span>›</span><span><Bd>{sec.title}</Bd></span>{folder && <><span>›</span><span>{folder.name}</span></>}</nav></div><IndexToggle off={hideIdx} /></div>
       <div className="lsn" data-idx={hideIdx ? "off" : "on"}><Stage id={id}>
         {isVid ? <>{media}{head}</> : <>{head}{!mock && media}</>}
         <div className="lact">

@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import {
@@ -280,14 +280,20 @@ export const marketerDelete = action(p("marketers"), z.object({ id }), async ({ 
   await audit(user, "حذف مسوّقًا", m.name);
   return ok;
 });
-export const couponMarketer = action(p("coupons"), z.object({ id, marketerId: id.nullable() }), async ({ id, marketerId }, user) => {
-  if (marketerId) one(await db.select().from(marketers).where(eq(marketers.id, marketerId)), "المسوّق غير موجود");
-  const c = one(await db.update(coupons).set({ marketerId }).where(eq(coupons.id, id)).returning());
-  await audit(user, marketerId ? "ربط كوبون بمسوّق" : "فك كوبون من مسوّقه", c.code);
+const couponBits = { expiresOn: day, maxUses: z.number().int().min(1).max(100_000), marketerId: id.nullable().default(null), courseIds: z.array(id).max(50).default([]) };
+const couponOk = async (v: { marketerId: string | null; courseIds: string[] }) => {
+  if (v.marketerId) one(await db.select().from(marketers).where(eq(marketers.id, v.marketerId)), "المسوّق غير موجود");
+  if (v.courseIds.length && (await db.select({ id: courses.id }).from(courses).where(inArray(courses.id, v.courseIds))).length !== new Set(v.courseIds).size) throw missing("المادة غير موجودة");
+};
+/** تعديل كوبون موجود. الكود والخصم ثابتين لأن فواتير سابقة ممكن تكون عليه */
+export const couponSave = action(p("coupons"), z.object({ id, ...couponBits }), async ({ id, ...v }, user) => {
+  await couponOk(v);
+  const c = one(await db.update(coupons).set(v).where(eq(coupons.id, id)).returning());
+  await audit(user, "عدّل كوبونًا", c.code);
   return ok;
 });
-export const couponAdd = action(p("coupons"), z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,24}$/, "الكود حروف إنجليزية وأرقام، من 3 إلى 24"), type: z.enum(["pct", "amt"]), value: z.number().positive("القيمة لازم تكون أكبر من صفر"), expiresOn: day, maxUses: z.number().int().min(1).max(100_000), marketerId: id.nullable().default(null) }), async (v, user) => {
-  if (v.marketerId) one(await db.select().from(marketers).where(eq(marketers.id, v.marketerId)), "المسوّق غير موجود");
+export const couponAdd = action(p("coupons"), z.object({ code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{3,24}$/, "الكود حروف إنجليزية وأرقام، من 3 إلى 24"), type: z.enum(["pct", "amt"]), value: z.number().positive("القيمة لازم تكون أكبر من صفر"), ...couponBits }), async (v, user) => {
+  await couponOk(v);
   if (v.type === "pct" && (v.value > 100 || !Number.isInteger(v.value))) throw bad("النسبة رقم صحيح من 1 إلى 100");
   if (v.expiresOn < today()) throw bad("تاريخ الانتهاء لازم يكون قادم");
   const [c] = await db.insert(coupons).values({ ...v, value: v.type === "amt" ? Math.round(v.value * 100) : v.value }).onConflictDoNothing().returning();

@@ -12,6 +12,13 @@ import { Bd, Ic } from "./ui";
 export function LessonActions({ itemId, done, fav, canDone, course }: { itemId: string; done: boolean; fav: boolean; canDone: boolean; course: string }) {
   const [d, setD] = useState(done), [f, setF] = useState(fav), { busy, run } = useAct();
   useEffect(() => { void call("opened", { itemId }).catch(() => {}); }, [itemId]);
+  // خلص الفيديو لآخره: ينحسب الدرس مكتمل بدون ما يضغط
+  useEffect(() => {
+    if (!canDone || d) return;
+    const f = (e: Event) => { if ((e as CustomEvent<string>).detail !== itemId) return; setD(true); void run(() => call("done", { itemId, done: true }), `خلصت الدرس، وتحدّث تقدّمك في ${course}`).then((x) => { if (!x) setD(false); }); };
+    window.addEventListener("player-ended", f);
+    return () => window.removeEventListener("player-ended", f);
+  }, [canDone, d, itemId, course, run]);
   return (
     <>{canDone ? <button className={`btn ${d ? "soft" : "pri"} ${busy ? "busy" : ""}`} aria-pressed={d} onClick={async () => { const v = !d; setD(v); if (!(await run(() => call("done", { itemId, done: v }), v ? `تم! تحدّث تقدّمك في ${course}` : "ألغينا تحديد الإكمال"))) setD(!v); }}><Ic n="check" /> {d ? "مكتمل — تراجع" : "تم"}</button>
       : done ? <span className="chip ok"><Ic n="check" /> مكتمل</span> : null}

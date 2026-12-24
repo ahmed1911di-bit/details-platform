@@ -64,7 +64,7 @@ export default async function Lesson({ params, searchParams }: P) {
   const done = !!prog[0]?.completedAt, from = Number(sp.t);
   const start = Number.isInteger(from) && from >= 0 && sp.t ? from : prog[0]?.positionSec ?? 0;
   const vid = x.vids.find((k) => k.id === sp.v) ?? x.vids[0];
-  const media = i.type === "video" ? (x.asset ? <Player key={i.id + start} source={{ itemId: id }} title={shortTitle(i.title)} stamps={x.stamps} start={start} exact={!!sp.t} track={student ? id : undefined} duration={x.asset.durationSec} /> : <div className="card empty">ما انرفع الفيديو للحين.</div>)
+  const media = i.type === "video" ? (x.asset ? <Player key={`${i.id}@${sp.t ?? ""}`} source={{ itemId: id }} title={shortTitle(i.title)} stamps={x.stamps} start={start} exact={!!sp.t} track={student ? id : undefined} duration={x.asset.durationSec} /> : <div className="card empty">ما انرفع الفيديو للحين.</div>)
     : i.type === "exam" && vid ? <Player key={vid.id} source={{ itemId: id, mediaId: vid.mediaId }} title={`${i.title} — ${vid.title}`} duration={vid.durationSec} />
       : i.type === "pdf" ? (i.mediaId ? <PdfView itemId={id} mediaId={i.mediaId} title={i.title} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
         : i.type === "html" ? (i.mediaId ? <HtmlView key={i.mediaId} itemId={id} mediaId={i.mediaId} title={i.title} download={i.allowDownload} /> : <div className="card empty">ما انرفع الملف للحين.</div>)

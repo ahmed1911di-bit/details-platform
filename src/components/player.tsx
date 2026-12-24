@@ -117,17 +117,22 @@ export function Player({ source, title, stamps = [], start: given = 0, exact, tr
     const m: Record<string, () => void> = { " ": toggle, k: toggle, ArrowRight: () => seek(pos.current + 5), ArrowLeft: () => seek(pos.current - 5), l: () => seek(pos.current + 10), j: () => seek(pos.current - 10), f: () => void fullscreen() };
     if (m[e.key]) { e.preventDefault(); poke(); m[e.key](); }
   };
+  const jump = (d: number) => { poke(); seek(pos.current + d); };
+  /** لمسة على الفيديو والأزرار مخفية: تظهرها بدون ما توقف المقطع */
+  const woke = useRef(false);
   const n = len || 1;
   return (
-    <div ref={box} className={`player ${on ? "on" : ""} ${idle ? "idle" : ""}`} dir="ltr" tabIndex={0} role="region" aria-label={`مشغّل الفيديو: ${title}`} onKeyDown={keys} onPointerMove={poke} onPointerDown={poke}
+    <div ref={box} className={`player ${on ? "on" : ""} ${idle ? "idle" : ""}`} dir="ltr" tabIndex={0} role="region" aria-label={`مشغّل الفيديو: ${title}`} onKeyDown={keys} onPointerMove={poke} onPointerDown={(e) => { woke.current = e.pointerType === "touch" && on && idle; poke(); }}
       onContextMenu={(e) => { e.preventDefault(); toast("التحميل غير متاح. المشاهدة داخل الموقع."); }}>
       {state === "idle" && <div className="scr"><h4 dir="auto"><Bd>{title}</Bd></h4></div>}
-      <video ref={vid} playsInline preload="none" controlsList="nodownload noremoteplayback" disablePictureInPicture onClick={toggle} style={state === "idle" ? { visibility: "hidden" } : undefined}
-        onPlay={() => { setOn(true); poke(); }} onPause={() => { setOn(false); flush(); }} onEnded={() => { setOn(false); flush(true); }} onWaiting={() => setWait(true)} onPlaying={() => { setWait(false); retries.current = 0; }}
+      <video ref={vid} playsInline preload="none" controlsList="nodownload noremoteplayback" disablePictureInPicture onClick={() => { if (woke.current) woke.current = false; else toggle(); }} style={state === "idle" ? { visibility: "hidden" } : undefined}
+        onPlay={() => { setOn(true); poke(); }} onPause={() => { setOn(false); flush(); }} onEnded={() => { setOn(false); flush(true); if (track) window.dispatchEvent(new CustomEvent("player-ended", { detail: track })); }} onWaiting={() => setWait(true)} onPlaying={() => { setWait(false); retries.current = 0; }}
         onLoadedMetadata={(e) => setLen(e.currentTarget.duration || duration)} onProgress={(e) => { const b = e.currentTarget.buffered; if (b.length) setBuf(b.end(b.length - 1)); }}
         onTimeUpdate={(e) => { const c = e.currentTarget.currentTime, d = c - pos.current; if (d > 0 && d < 3) watched.current += d / e.currentTarget.playbackRate; pos.current = c; setT(c); }} />
       {(state === "loading" || (wait && on)) && <span className="spin" />}
       {(state === "idle" || (state === "ready" && !on)) && <button className="big" onClick={toggle} aria-label="تشغيل"><Ic n="play" /></button>}
+      {state === "ready" && [-10, 10].map((d) => <button key={d} className={`jump ${d < 0 ? "bk" : "fw"}`} onClick={() => jump(d)} aria-label={d < 0 ? "رجوع 10 ثواني" : "تقديم 10 ثواني"}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a7.5 7.5 0 1 1-7.1 5.1M12 1.8 8.6 5 12 8.2" transform={d > 0 ? "matrix(-1 0 0 1 24 0)" : undefined} /><text x="12" y="15.3">10</text></svg></button>)}
       {state === "error" && <div className="msg" dir="rtl"><p style={{ margin: 0 }}>{err}</p><button className="btn" onClick={toggle}>حاول مرة ثانية</button></div>}
       <div className="ctl">
         <div className="bar"><div><b style={{ width: `${Math.min(100, (buf / n) * 100)}%` }} /><i style={{ width: `${Math.min(100, (t / n) * 100)}%` }} />{len > 0 && stamps.map((s) => <u key={s.sec} style={{ left: `${(s.sec / len) * 100}%` }} title={s.label} />)}

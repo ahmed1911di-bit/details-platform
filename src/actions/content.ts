@@ -30,7 +30,7 @@ export const chapterAdd = action(content, z.object({ courseId: id, title }), asy
     await tx.execute(sql`select 1 from courses where id = ${courseId} for update`);
     const secs = await tx.select().from(sections).where(eq(sections.courseId, courseId)).orderBy(asc(sections.position));
     const n = Math.max(0, ...secs.filter((s) => s.kind === "chapter").map((s) => s.number ?? 0)) + 1;
-    const lastBefore = secs.reduce((a, s, i) => (s.kind === "start" || s.kind === "chapter" ? i : a), -1);
+    const lastCh = secs.findLastIndex((s) => s.kind === "chapter"), lastBefore = lastCh >= 0 ? lastCh : secs.length - 1;
     for (const [i, s] of secs.entries()) await tx.update(sections).set({ position: i > lastBefore ? i + 1 : i }).where(eq(sections.id, s.id));
     const [s] = await tx.insert(sections).values({ courseId, kind: "chapter", number: n, title: `Chapter ${n} | ${title}`, position: lastBefore + 1 }).returning();
     if (tpl.length) await tx.insert(folders).values(tpl.map((name, position) => ({ sectionId: s.id, name, position })));
@@ -38,15 +38,14 @@ export const chapterAdd = action(content, z.object({ courseId: id, title }), asy
     return { id: s.id, title: s.title, folders: tpl.length };
   });
 });
-/** قسم اختبار جديد (بمجلداته الثلاثة) أو قسم إضافي مثل Project، قبل «نهاية المادة» */
-export const sectionAdd = action(content, z.object({ courseId: id, kind: z.enum(["exams", "tutorials"]), title }), async ({ courseId, kind, title }, user) => db.transaction(async (tx) => {
+/** قسم جديد أو عنوان يجمع الأقسام اللي تحته (head)، قبل القسم المختار أو في الآخر */
+export const sectionAdd = action(content, z.object({ courseId: id, kind: z.enum(["exams", "tutorials", "head"]), title, before: id.nullable().default(null) }), async ({ courseId, kind, title, before }, user) => db.transaction(async (tx) => {
   await tx.execute(sql`select 1 from courses where id = ${courseId} for update`);
-  const secs = await tx.select().from(sections).where(eq(sections.courseId, courseId)).orderBy(asc(sections.position));
-  const last = secs.findLastIndex((s) => s.kind === kind), end = secs.findIndex((s) => s.kind === "end"), at = last >= 0 ? last + 1 : end >= 0 ? end : secs.length;
+  const secs = await tx.select().from(sections).where(eq(sections.courseId, courseId)).orderBy(asc(sections.position)), k = before ? secs.findIndex((s) => s.id === before) : -1, at = k >= 0 ? k : secs.length;
   for (const [i, s] of secs.entries()) await tx.update(sections).set({ position: i >= at ? i + 1 : i }).where(eq(sections.id, s.id));
   const [s] = await tx.insert(sections).values({ courseId, kind, title, position: at }).returning();
   if (kind === "exams") await tx.insert(folders).values(EXAM_FOLDERS.map((name, position) => ({ sectionId: s.id, name, position })));
-  await audit(user, "أضاف قسمًا", title, tx);
+  await audit(user, kind === "head" ? "أضاف عنوانًا" : "أضاف قسمًا", title, tx);
   return { id: s.id };
 }));
 export const sectionRename = action(content, z.object({ id, title }), async ({ id, title }, user) => {
@@ -56,11 +55,10 @@ export const sectionRename = action(content, z.object({ id, title }), async ({ i
 });
 export const sectionDelete = action(content, z.object({ id }), async ({ id }, user) => {
   const s = one(await db.select().from(sections).where(eq(sections.id, id)));
-  if (s.kind === "start" || s.kind === "end") throw bad("الأقسام الأساسية ما تنحذف");
   const n = (await db.select({ id: items.id }).from(items).where(eq(items.sectionId, id))).length;
   if (n) throw bad(`القسم فيه ${elements(n)}. انقلها أو احذفها أولًا.`);
   await db.delete(sections).where(eq(sections.id, id));
-  await audit(user, "حذف قسمًا", s.title);
+  await audit(user, s.kind === "head" ? "حذف عنوانًا" : "حذف قسمًا", s.title);
   return { ok: true };
 });
 export const sectionOrder = action(content, z.object({ courseId: id, ids: z.array(id).max(200) }), async ({ courseId, ids }, user) => {
@@ -98,6 +96,7 @@ export const itemAdd = action(content, z.object({
   status: status.default("draft"), mediaId: id.nullable().default(null),
 }), async (v, user) => {
   const s = one(await db.select().from(sections).where(eq(sections.id, v.sectionId)), "القسم غير موجود");
+  if (s.kind === "head") throw bad("هذا عنوان. اختر القسم اللي تحته");
   if (v.type === "exam" && s.kind !== "exams") throw bad("الاختبار السابق ينضاف في أقسام الاختبارات مثل Midterm أو Final");
   if (v.mediaId) {
     const m = one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, v.mediaId)), "الملف غير موجود في المكتبة");
@@ -152,6 +151,7 @@ export const itemMove = action(content, z.object({ id, sectionId: id, folderId: 
   const i = await theItem(id);
   const s = one(await db.select().from(sections).where(eq(sections.id, sectionId)));
   if (s.courseId !== i.courseId) throw bad("النقل داخل نفس المادة فقط");
+  if (s.kind === "head") throw bad("هذا عنوان. اختر القسم اللي تحته");
   if (i.type === "exam" && s.kind !== "exams") throw bad("الاختبار السابق مكانه أقسام الاختبارات فقط");
   if (folderId) one(await db.select().from(folders).where(and(eq(folders.id, folderId), eq(folders.sectionId, sectionId))), "المجلد غير موجود");
   await db.transaction(async (tx) => {
@@ -322,7 +322,7 @@ export const cloneActivate = action(content, z.object({ courseId: id }), async (
   if (o.hidden) throw bad("المادة الأصلية انتقلت من قبل");
   await db.transaction(async (tx) => {
     await tx.update(courses).set({ slug: `${o.slug}-old-${Date.now().toString(36)}`, name: `${o.name} (نسخة سابقة)`, hidden: true, clonedFrom: null }).where(eq(courses.id, o.id));
-    await tx.update(courses).set({ slug: o.slug, name: o.name, price: o.price, position: o.position, hidden: false, clonedFrom: null, groupUrl: n.groupUrl || o.groupUrl }).where(eq(courses.id, n.id));
+    await tx.update(courses).set({ slug: o.slug, name: o.name, price: o.price, salePrice: o.salePrice, saleUntil: o.saleUntil, position: o.position, hidden: false, clonedFrom: null, groupUrl: n.groupUrl || o.groupUrl }).where(eq(courses.id, n.id));
     await audit(user, "اعتمد نسخة الفصل القادم", o.name, tx);
   });
   return { slug: o.slug };
@@ -391,7 +391,7 @@ async function checkRows(rows: string[][]) {
 const plain = (t: string) => t.toLowerCase().replace(/[\s()|\-_]+/g, "");
 const matchSection = (s: { title: string; kind: string; number: number | null }, name: string) => {
   const ch = /^chapter\s+(\d+)/i.exec(name);
-  return ch ? s.kind === "chapter" && s.number === +ch[1] : s.title.trim() === name.trim();
+  return ch ? s.kind === "chapter" && s.number === +ch[1] : s.kind !== "head" && s.title.trim() === name.trim();
 };
 export const bulkPreview = action(bulk, z.object({ b64: z.string().max(14_000_000) }), async ({ b64 }) => {
   const all = readXlsx(new Uint8Array(Buffer.from(b64, "base64")));
@@ -416,7 +416,7 @@ export const bulkImport = action(bulk, z.object({ rows: z.array(z.array(z.string
       const secs = await tx.select().from(sections).where(eq(sections.courseId, co.id)).orderBy(asc(sections.position));
       let s = secs.find((x) => matchSection(x, section));
       if (!s) {
-        const num = +/\d+/.exec(section)![0], at = secs.reduce((a, x, i) => (x.kind === "start" || (x.kind === "chapter" && (x.number ?? 0) < num) ? i : a), -1) + 1;
+        const num = +/\d+/.exec(section)![0], less = secs.findLastIndex((x) => x.kind === "chapter" && (x.number ?? 0) < num), next = secs.findIndex((x) => x.kind === "chapter"), at = less >= 0 ? less + 1 : next >= 0 ? next : secs.length;
         for (const [i, x] of secs.entries()) if (i >= at) await tx.update(sections).set({ position: i + 1 }).where(eq(sections.id, x.id));
         [s] = await tx.insert(sections).values({ courseId: co.id, kind: "chapter", number: num, title: section, position: at }).returning();
         await tx.insert(folders).values(tpl.map((name, position) => ({ sectionId: s!.id, name, position })));
@@ -452,6 +452,7 @@ export const quizSettings = action(quiz, z.object({ itemId: id, minutes: z.numbe
 /** يضيف اختبار جديد ويحدد مكانه في المادة، من صفحة الاختبارات نفسها */
 const place = async (sectionId: string, folderId: string | null) => {
   const s = one(await db.select().from(sections).where(eq(sections.id, sectionId)), "اختر مكان الاختبار");
+  if (s.kind === "head") throw bad("هذا عنوان. اختر القسم اللي تحته");
   if (folderId) one(await db.select().from(folders).where(and(eq(folders.id, folderId), eq(folders.sectionId, sectionId))), "المجلد غير موجود");
   return s;
 };

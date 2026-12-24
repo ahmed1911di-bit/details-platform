@@ -115,3 +115,20 @@ export async function applyWords() {
   await db.execute(sql`update announcements set title = replace(title, 'ميدترم', 'ميد'), body = replace(body, 'ميدترم', 'ميد') where concat(title, body) like '%ميدترم%'`);
   await db.insert(settings).values({ key: K, value: 1 });
 }
+
+/** العناوين اللي تجمع الأقسام صارت من المحتوى نفسه، والمدرس يعدلها ويضيف عليها (مرة وحدة) */
+export async function applyHeads() {
+  const K = "headsV1", NAME: Record<string, string> = { chapter: "التشابترز", exams: "الاختبارات", tutorials: "إضافي" };
+  if ((await db.select().from(settings).where(eq(settings.key, K)))[0]) return;
+  await db.transaction(async (tx) => {
+    for (const c of await tx.select({ id: courses.id }).from(courses)) {
+      const secs = await tx.select().from(sections).where(eq(sections.courseId, c.id)).orderBy(asc(sections.position));
+      let p = 0, was = "";
+      for (const s of secs) {
+        if (NAME[s.kind] && s.kind !== was) await tx.insert(sections).values({ courseId: c.id, kind: "head", title: NAME[s.kind], position: p++ });
+        await tx.update(sections).set({ position: p++ }).where(eq(sections.id, s.id)); was = s.kind;
+      }
+    }
+    await tx.insert(settings).values({ key: K, value: 1 });
+  });
+}

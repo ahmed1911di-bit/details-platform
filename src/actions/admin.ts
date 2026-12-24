@@ -321,12 +321,14 @@ export const siteSave = action(cfg, z.object({
   await audit(user, "عدّل بيانات الموقع");
   return ok;
 });
-export const courseSave = action(cfg, z.object({ id, description: opt(600), price: z.number().min(0).max(10_000), groupUrl: http, introMediaId: id.nullable(), groupPrice: z.number().min(1, "أقل سعر ريال واحد").max(10_000).nullable().default(null), groupMin: z.number().int().min(2, "المجموعة من شخصين وأكثر").max(50).default(5) }), async ({ id, price, groupPrice, ...v }, user) => {
+export const courseSave = action(cfg, z.object({ id, description: opt(600), price: z.number().min(0).max(10_000), groupUrl: http, introMediaId: id.nullable(), groupPrice: z.number().min(1, "أقل سعر ريال واحد").max(10_000).nullable().default(null), groupMin: z.number().int().min(2, "المجموعة من شخصين وأكثر").max(50).default(5), salePrice: z.number().min(1, "أقل سعر ريال واحد").max(10_000).nullable().default(null), saleUntil: z.iso.date("اختر تاريخًا صحيحًا").nullable().default(null) }), async ({ id, price, groupPrice, salePrice, saleUntil, ...v }, user) => {
   await checkVideo(v.introMediaId);
   const old = await theCourse(id), halalas = Math.round(price * 100);
   if (halalas > 0 && halalas < 100) throw bad("أقل سعر ريال واحد");
-  await db.update(courses).set({ ...v, price: halalas, groupPrice: groupPrice === null ? null : Math.round(groupPrice * 100) }).where(eq(courses.id, id));
-  await audit(user, old.price !== halalas ? `غيّر السعر من ${old.price / 100} إلى ${price} ر.س` : "عدّل بيانات مادة", old.name);
+  const sale = salePrice === null ? null : Math.round(salePrice * 100);
+  if (sale !== null && sale >= halalas) throw bad("السعر المخفض لازم يكون أقل من السعر الأساسي");
+  await db.update(courses).set({ ...v, price: halalas, salePrice: sale, saleUntil: sale === null ? null : saleUntil, groupPrice: groupPrice === null ? null : Math.round(groupPrice * 100) }).where(eq(courses.id, id));
+  await audit(user, old.price !== halalas ? `غيّر السعر من ${old.price / 100} إلى ${price} ر.س` : old.salePrice !== sale ? (sale === null ? "شال التخفيض" : `حط سعر مخفض ${salePrice} ر.س`) : "عدّل بيانات مادة", old.name);
   return ok;
 });
 export const faqSave = action(cfg, z.object({ faq: z.array(z.object({ q: line("اكتب السؤال", 300), a: line("اكتب الجواب", 2000) })).max(30) }), async ({ faq }, user) => { await saveSetting("faq", faq); await audit(user, "عدّل الأسئلة الشائعة"); return ok; });

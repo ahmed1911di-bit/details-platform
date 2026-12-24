@@ -50,7 +50,7 @@ export default async function Home() {
 
       <section className="hsec" id="courses"><div className="wrap"><h2>{member ? "مادتك" : "المواد"}</h2><div className="grid g3">{cards.map((x) => <CourseCard key={x.c.id} {...x} />)}</div></div></section>
 
-      <section className="hsec steps"><div className="wrap"><h2>كيف تذاكر معنا</h2><ol>{STEPS.map(([t, d], k) => <li key={t}><span className={`stn n${k}`}>{k + 1}</span><h3>{t}</h3><p>{d}</p></li>)}</ol></div></section>
+      <section className="hsec steps"><div className="wrap"><h2>كيف تذاكر معنا</h2><ol>{STEPS.map(([t, d], k) => <li key={t}><span className="stn">{k + 1}</span><h3>{t}</h3><p>{d}</p></li>)}</ol></div></section>
 
       {site.showPath && <section className="hsec path"><div className="wrap"><h2>وش تلقى في المواد</h2>
         <ul>{PATH.map(([t, h, d]) => <li key={h}><TypeIcon t={t} /><div><h3>{h}</h3><p>{d}</p></div></li>)}</ul></div></section>}
@@ -64,7 +64,7 @@ export default async function Home() {
 
       {more.length > 0 && <section className="hsec"><div className="wrap"><h2>مواد ثانية</h2><div className="grid g3">{more.map((x) => <CourseCard key={x.c.id} {...x} />)}</div></div></section>}
 
-      {!member && <section className="hsec last"><div className="wrap"><div className="fin"><Pixels /><h2>جاهز تبدأ؟</h2><p>اختر مادتك، وابدأ من أول درس.</p><a className="btn big" href="#courses">شوف المواد</a></div></div></section>}
+      {!member && <section className="hsec last"><div className="wrap"><div className="fin"><h2>جاهز تبدأ؟</h2><p>اختر مادتك، وابدأ من أول درس.</p><a className="btn big" href="#courses">شوف المواد</a></div></div></section>}
     </>
   );
 }

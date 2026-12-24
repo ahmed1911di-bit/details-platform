@@ -15,6 +15,7 @@ import { gradeAnswer, gradeBlanks, isBlank, isClose, normOutput } from "@/lib/gr
 import { fileUrl, playbackUrl } from "@/lib/media";
 import { createCheckout, discountOf, findCoupon, reconcile, settle } from "@/lib/pay";
 import { addMistake, completeItem, finishAttempt, type Question, liveQuestions, totalOf, openAttempt } from "@/lib/quiz";
+import { priceNow } from "@/lib/price";
 import { limit } from "@/lib/ratelimit";
 import { action } from "./define";
 
@@ -279,8 +280,8 @@ export const coupon = action("student", z.object({ courseId: id, code: z.string(
   const [c] = await db.select().from(courses).where(eq(courses.id, courseId));
   const k = await findCoupon(code, today());
   if (!c || !k) throw bad(COUPON_BAD);
-  const discount = discountOf(c.price, k);
-  return { code: k.code, discount, total: c.price - discount };
+  const price = priceNow(c), discount = discountOf(price, k);
+  return { code: k.code, discount, total: price - discount };
 });
 export const checkout = action("student", z.object({ courseId: id, code: z.string().trim().max(40).default(""), expected: z.number().int(), group: z.string().max(20).default("") }), async ({ courseId, code, expected, group }, user) => {
   await limit(`checkout:${user.id}`, 12, 600);
@@ -295,10 +296,10 @@ export const checkout = action("student", z.object({ courseId: id, code: z.strin
   await db.update(orders).set({ status: "failed" }).where(and(eq(orders.userId, user.id), eq(orders.courseId, c.id), eq(orders.status, "pending")));
   const k = code && !g ? await findCoupon(code, today()) : null;
   if (code && !g && !k) throw bad(COUPON_BAD);
-  const discount = g ? Math.max(0, c.price - g.price) : k ? discountOf(c.price, k) : 0, total = c.price - discount;
+  const price = priceNow(c), discount = g ? Math.max(0, price - g.price) : k ? discountOf(price, k) : 0, total = price - discount;
   if (total !== expected) throw new ApiError(409, "تغيّر السعر. حدّث الصفحة وراجع المبلغ قبل الدفع.");
   if (total > 0 && total < 100) throw bad(COUPON_BAD);
-  const [o] = await db.insert(orders).values({ userId: user.id, courseId: c.id, termId: term.id, couponId: k?.id, groupId: g?.id, price: c.price, discount, total, provider: total ? env.payment() : "free" }).returning();
+  const [o] = await db.insert(orders).values({ userId: user.id, courseId: c.id, termId: term.id, couponId: k?.id, groupId: g?.id, price, discount, total, provider: total ? env.payment() : "free" }).returning();
   if (!total) {
     await settle(o.id, null, "كوبون");
     return { url: `/checkout/result?order=${o.id}` };
@@ -315,7 +316,7 @@ export const checkout = action("student", z.object({ courseId: id, code: z.strin
 export const groupCreate = action("student", z.object({ courseId: id }), async ({ courseId }, user) => {
   await limit(`group:${user.id}`, 10, 3600);
   const [c] = await db.select().from(courses).where(eq(courses.id, courseId)), term = await currentTerm();
-  if (!c || c.hidden || !c.groupPrice || c.groupPrice >= c.price) throw bad("عرض المجموعات غير متاح لهذه المادة");
+  if (!c || c.hidden || !c.groupPrice || c.groupPrice >= priceNow(c)) throw bad("عرض المجموعات غير متاح لهذه المادة");
   if (!term) throw bad("التسجيل مقفل لين يبدأ الفصل الجاي");
   if ((await activeEnrollments(user.id)).some((e) => e.courseId === c.id)) throw bad("أنت مشترك في هذه المادة");
   return { code: await openGroup(user.id, { id: c.id, groupPrice: c.groupPrice, groupMin: c.groupMin }, term.id) };

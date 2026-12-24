@@ -3,7 +3,9 @@ import type { Course, Item, Section, Tree } from "@/lib/content";
 import { percent } from "@/lib/content";
 import { count, days, daysUntil, duration, elements, fdate, fdateS, sar } from "@/lib/fmt";
 import { DRILL, shortTitle, splitTitle } from "@/lib/labels";
+import { priceNow } from "@/lib/price";
 import { CourseArt, coverOf } from "./cover";
+import { Price } from "./price";
 import { BadgeChip, Bar, Bd, Ic, TYPE_LABEL, TypeIcon } from "./ui";
 
 export type View = { own: boolean; student: boolean; staff: boolean; done: Set<string> };
@@ -56,13 +58,13 @@ export function CourseCard({ c, t, v }: { c: Course; t: Tree; v: View }) {
       <span style={{ flex: 1 }} />
       {v.student ? <><div><div className="row sm"><span>تقدّمك</span><span className="sp" /><b>{p}%</b></div><Bar p={p} /></div><Link className="btn pri" href={`/courses/${c.slug}`}>ادخل المادة</Link></>
         : v.staff ? <Link className="btn soft" href={`/courses/${c.slug}`}>عرض المادة</Link>
-          : <><div className="price">{sar(c.price)} <small>· للفصل الدراسي</small></div><div className="row"><Link className="btn pri" href={`/checkout/${c.slug}`} style={{ flex: 1 }}>اشترك الآن</Link><Link className="btn" href={`/courses/${c.slug}`}>التفاصيل</Link></div></>}
+          : <><div className="price"><Price c={c} /> <small>للفصل الدراسي</small></div><div className="row"><Link className="btn pri" href={`/checkout/${c.slug}`} style={{ flex: 1 }}>اشترك الآن</Link><Link className="btn" href={`/courses/${c.slug}`}>التفاصيل</Link></div></>}
     </div>
   );
 }
 /** عرض المجموعات: يوديه لصفحة إنشاء الرابط */
-export function GroupOffer({ c }: { c: Pick<Course, "slug" | "price" | "groupPrice" | "groupMin"> }) {
-  if (!c.groupPrice || c.groupPrice >= c.price) return null;
+export function GroupOffer({ c }: { c: Pick<Course, "slug" | "price" | "salePrice" | "saleUntil" | "groupPrice" | "groupMin"> }) {
+  if (!c.groupPrice || c.groupPrice >= priceNow(c)) return null;
   return <div className="goffer sm"><Ic n="users" /><span><b>معك زملاء؟</b> {sar(c.groupPrice)} للشخص إذا كنتم {c.groupMin} أو أكثر</span><Link className="btn" href={`/group/new?c=${c.slug}`}>اشتراك مجموعة</Link></div>;
 }
 

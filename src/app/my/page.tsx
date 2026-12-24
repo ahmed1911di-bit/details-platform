@@ -31,7 +31,7 @@ export default async function My() {
   const favItems = favs.map((f) => flat.get(f.id)).filter((x) => !!x), lastCourse = last ? await courseById(last.courseId) : null;
   const v = { own: true, student: true, staff: false, done };
   return (
-    <><PageTop tone={0} art="play" title={<>أهلًا {user.name ?? ""}</>} sub={term?.name} /><section className="band"><div className="wrap stackg">
+    <><PageTop art="play" title={<>أهلًا {user.name ?? ""}</>} sub={term?.name} /><section className="band"><div className="wrap stackg">
       {mine.filter((m) => daysUntil(m.e.expiresOn) <= 7).map((m) => { const n = daysUntil(m.e.expiresOn); return <div className="alert warn" key={m.c.id} role="alert"><Ic n="clock" /><span><b>{n === 0 ? "اليوم آخر يوم" : `باقي ${days(n)}`}</b> على انتهاء صلاحية <Bd>{m.c.name}</Bd>.</span></div>; })}
       {waits.map((g) => <GroupWait key={g.code} g={g} />)}
       {last && <Link className="card" href={`/lesson/${last.id}`} style={{ display: "flex", gap: 16, alignItems: "center", background: "var(--pri)", color: "var(--on)", border: 0, padding: 22 }}><span style={{ width: 58, height: 58, borderRadius: "50%", background: "rgba(255,255,255,.28)", display: "grid", placeItems: "center", flex: "none" }}><Ic n="play" /></span><span style={{ flex: 1 }}><b style={{ fontSize: 20, display: "block" }}>أكمل من حيث وقفت</b><span style={{ display: "block" }}><Bd>{lastCourse?.name}</Bd> · <Bd>{splitTitle(last.title).title}</Bd></span>{last.type === "video" && last.pos > 0 && <span>عند <bdi dir="ltr">{clock(last.pos)}</bdi></span>}</span><Ic n="next" /></Link>}

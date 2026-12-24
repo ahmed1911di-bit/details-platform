@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
   const mine = new Set((await Promise.all(courses.map(async (c) => ((await owns(user, c.id)) ? c.id : "")))).filter(Boolean));
   const cur = courses.find((c) => c.slug === course), list = all.filter((a) => (!a.courseId || courses.some((c) => c.id === a.courseId)) && (!cur || a.courseId === cur.id));
   return (
-    <><PageTop tone={3} art="bell" title="الإعلانات" sub="كل جديد عن المواد والاختبارات." /><section className="band"><div className="wrap stackg" style={{ maxWidth: 860 }}>
+    <><PageTop art="bell" title="الإعلانات" sub="كل جديد عن المواد والاختبارات." /><section className="band"><div className="wrap stackg" style={{ maxWidth: 860 }}>
       {courses.length > 1 && <div className="tabs"><Link className={!cur ? "on" : ""} href="/announcements">الكل</Link>{courses.map((c) => <Link key={c.id} className={cur?.id === c.id ? "on" : ""} href={`/announcements?course=${c.slug}`}><Bd>{c.name}</Bd></Link>)}</div>}
       {list.map((a) => { const c = courses.find((x) => x.id === a.courseId); return (
         <article className="card" key={a.id} style={a.pinned ? { borderColor: "color-mix(in srgb,var(--pri) 45%,var(--line))" } : undefined}><div className="row" style={{ marginBottom: 6 }}>{a.pinned && <span className="chip pri"><Ic n="pin" /> مثبّت</span>}<span className="chip">{c ? <Bd>{c.name}</Bd> : "عام"}</span><span className="sp" /><time className="xs mut" dateTime={a.createdAt.toISOString()}>{fdate(a.createdAt)}</time></div>

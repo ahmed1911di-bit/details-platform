@@ -1,3 +1,4 @@
+import { priceNow } from "@/lib/price";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, asc, eq, isNull } from "drizzle-orm";
@@ -5,7 +6,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { CodeBlock, CodeView } from "@/components/code";
 import { SectionBody } from "@/components/course";
-import { HereButton, IndexDrawer, IndexToggle, LessonActions, NotesBox, SurveyForm } from "@/components/lesson";
+import { HereButton, IndexToggle, LessonNav, LessonActions, NotesBox, SurveyForm } from "@/components/lesson";
 import { AskBox, LessonFaq } from "@/components/ask";
 import { QuizPanel } from "@/components/quiz-panel";
 import { HtmlView } from "@/components/html";
@@ -39,7 +40,7 @@ export default async function Lesson({ params, searchParams }: P) {
   if (access !== "open") return access === "soon" ? (
     <Lock icon="clock" title={i.title}><p className="mut">هذا الدرس قريبًا.{i.publishOn && <> موعد النزول: <b>{fdate(i.publishOn)}</b>.</>}</p><Link className="btn" href={`/courses/${c.slug}`}>رجوع للمادة</Link></Lock>
   ) : (
-    <Lock title={i.title}><p className="mut">هذا الدرس للمشتركين في <Bd>{c.name}</Bd>. اشترك وتنفتح لك كل الدروس فورًا حتى نهاية الفصل.</p><div className="row" style={{ justifyContent: "center" }}><Link className="btn pri big" href={`/checkout/${c.slug}`}>اشترك بـ {sar(c.price)}</Link><Link className="btn big" href={`/courses/${c.slug}`}>شاهد المجاني</Link></div></Lock>
+    <Lock title={i.title}><p className="mut">هذا الدرس للمشتركين في <Bd>{c.name}</Bd>. اشترك وتنفتح لك كل الدروس فورًا حتى نهاية الفصل.</p><div className="row" style={{ justifyContent: "center" }}><Link className="btn pri big" href={`/checkout/${c.slug}`}>اشترك بـ {sar(priceNow(c))}</Link><Link className="btn big" href={`/courses/${c.slug}`}>شاهد المجاني</Link></div></Lock>
   );
 
   const v = await viewer(c.id), drafts = can(user, "content"), student = user?.role === "student";
@@ -76,8 +77,10 @@ export default async function Lesson({ params, searchParams }: P) {
       {t.sections.filter((s) => s.items.length).map((s) => { const cur = s.id === sec.id, y = percent(s.items, v.done); return (
         <details key={s.id} className={`isec ${cur ? "cur" : ""}`} open={cur}><summary className="isech"><span style={{ flex: 1 }}><b><Bd>{s.title}</Bd></b></span>{v.student && s.kind === "chapter" && <span className="xs mut">{y}%</span>}{v.student && y === 100 && <Ic n="check" c="donec" />}<span className="chev"><Ic n="chev" /></span></summary><div className="isecb"><SectionBody s={s} v={v} cur={id} /></div></details>); })}</>
   );
+  const mine = sec.items.filter((k) => !k.soon || drafts);
+  const nav = <LessonNav key={`n${id}`} prev={prev && `/lesson/${prev.id}`} next={next && `/lesson/${next.id}`} title={<Bd>{sec.title.split("|")[0].trim()}</Bd>} at={Math.max(1, mine.findIndex((k) => k.id === id) + 1)} of={Math.max(1, mine.length)}>{index}</LessonNav>;
   const head = (
-    <div><div className="row"><span className="chip">{x.exam?.minutes ? "اختبار تجريبي" : flat[at]?.drill ? DRILL : TYPE_LABEL[i.type]}</span><BadgeChip b={i.badge} />{!!x.asset?.durationSec && <span className="chip"><Ic n="clock" /> {duration(x.asset.durationSec)}</span>}{i.isFree && !v.own && <span className="chip ok">مجاني</span>}{i.status === "draft" && <span className="chip warn">مسودة</span>}<span className="sp" /><IndexDrawer>{index}</IndexDrawer></div>
+    <div><div className="row"><span className="chip">{x.exam?.minutes ? "اختبار تجريبي" : flat[at]?.drill ? DRILL : TYPE_LABEL[i.type]}</span><BadgeChip b={i.badge} />{!!x.asset?.durationSec && <span className="chip"><Ic n="clock" /> {duration(x.asset.durationSec)}</span>}{i.isFree && !v.own && <span className="chip ok">مجاني</span>}{i.status === "draft" && <span className="chip warn">مسودة</span>}</div>
       <h1 style={{ fontSize: "clamp(22px,3.4vw,30px)", margin: "10px 0 0" }}><Bd>{shortTitle(i.title)}</Bd></h1>{i.note && <div className="alert info sm" style={{ marginTop: 10 }}><Ic n="note" /><span style={{ whiteSpace: "pre-wrap" }}><Bd>{i.note}</Bd></span></div>}</div>
   );
   const mock = i.type === "exam" ? x.exam?.minutes ?? null : null, isVid = i.type === "video" || (i.type === "exam" && !mock);
@@ -86,10 +89,9 @@ export default async function Lesson({ params, searchParams }: P) {
     <section className="band" style={{ paddingTop: 20 }}><div className="wrap">
       <div className="ltop"><nav className="crumbs" aria-label="مسار التنقل"><Link href={`/courses/${c.slug}`}><Bd>{c.name}</Bd></Link><span>›</span><span><Bd>{sec.title}</Bd></span>{folder && <><span>›</span><span>{folder.name}</span></>}</nav><IndexToggle off={hideIdx} /></div>
       <div className="lsn" data-idx={hideIdx ? "off" : "on"}><div className="stackg">
-        {isVid ? <>{media}{head}</> : <>{head}{!mock && media}</>}
+        {isVid ? <>{media}{head}{nav}</> : <>{head}{nav}{!mock && media}</>}
         <div className="lact">
           {student ? <LessonActions key={id} itemId={id} done={done || !!sent[0]} fav={!!fav[0]} canDone={i.type !== "quiz" && i.type !== "survey"} course={c.name} /> : !user && <Link className="btn pri" href={`/login?next=/lesson/${id}`}>سجّل دخولك لتتابع تقدّمك</Link>}
-          <span className="sp" />{prev && <Link className="btn" href={`/lesson/${prev.id}`} title={prev.title}><Ic n="prev" /> السابق</Link>}{next && <Link className="btn" href={`/lesson/${next.id}`} prefetch title={next.title}>التالي <Ic n="next" /></Link>}
         </div>
         {i.type === "exam" && x.exam?.questionsMediaId && <FileButton itemId={id} mediaId={x.exam.questionsMediaId} label="ورقة الأسئلة" sub="PDF" open />}
         {i.type === "exam" && x.exam && !x.vids.length && !x.exam.questionsMediaId && !x.exam.answersMediaId && <div className="card empty">ما انرفعت ملفات الاختبار للحين.</div>}

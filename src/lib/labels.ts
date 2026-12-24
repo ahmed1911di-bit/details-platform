@@ -23,4 +23,4 @@ export const shortTitle = (t: string) => { const m = CH.exec(t); return !m ? t :
 /** برا التشابتر: العنوان بدون رقم الجزء، والتشابتر لحاله */
 export const splitTitle = (t: string) => { const m = CH.exec(t); return m ? { title: m[3], chapter: m[1] } : { title: t, chapter: "" }; };
 
-export const HERO = { title: "تعلّم البرمجة\nخطوة بخطوة", text: "نفهم الفكرة على كود، وتتدرب عليها، ثم نحل اللابات وأسئلة الاختبارات السابقة. لمواد Java 1 و Java 2 و Java 3." };
+export const HERO = { title: "تعلّم البرمجة\nخطوة بخطوة", text: "نفهم الفكرة على كود، وتتدرب عليها، ثم نحل اللابات وأسئلة الاختبارات السابقة." };

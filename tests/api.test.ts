@@ -651,3 +651,31 @@ test("«ابدأ هنا»: كل درس فيه مجاني أو للمشتركين
   await admin.call("itemSave", { id: i.id, isFree: true }); assert.ok(!(await visitor.text(`/lesson/${i.id}`)).includes("هذا الدرس للمشتركين"));
   await db.delete(items).where(eq(items.id, i.id));
 });
+
+test("السعر المخفض: ينشطب الأساسي، والدفع والكوبون على المخفض، ويوقف بعد آخر يوم", async () => {
+  const [c1] = await db.select().from(courses).where(eq(courses.slug, "java-1")), st = new Client(); await st.login(rnd());
+  const save = (o: object) => admin.call("courseSave", { id: c1.id, description: c1.description, price: c1.price / 100, groupUrl: c1.groupUrl, introMediaId: c1.introMediaId, groupPrice: c1.groupPrice && c1.groupPrice / 100, groupMin: c1.groupMin, ...o });
+  try {
+    assert.equal((await save({ salePrice: c1.price / 100 })).status, 400, "لازم أقل من الأساسي");
+    assert.equal((await save({ salePrice: 160, saleUntil: today() })).status, 200);
+    const page = (await visitor.text("/courses/java-1")).replace(/<!--.*?-->/g, ""); assert.ok(page.includes("160 ر.س") && /<s [^>]*>200 ر\.س<\/s>/.test(page));
+    assert.equal((await st.call("checkout", { courseId: c1.id, expected: c1.price })).status, 409);
+    const r = await st.call("checkout", { courseId: c1.id, expected: 16000 }); assert.equal(r.status, 200, JSON.stringify(r.body));
+    const [o] = await db.select().from(orders).where(eq(orders.id, r.body.url.split("order=")[1])); assert.deepEqual([o.price, o.discount, o.total], [16000, 0, 16000]);
+    await db.update(courses).set({ saleUntil: addDays(today(), -1) }).where(eq(courses.id, c1.id));
+    assert.ok(!(await visitor.text("/courses/java-1")).includes("160 ر.س"), "انتهى التخفيض");
+    assert.equal((await st.call("checkout", { courseId: c1.id, expected: c1.price })).status, 200);
+  } finally { await db.update(courses).set({ salePrice: null, saleUntil: null }).where(eq(courses.id, c1.id)); }
+});
+test("أقسام المادة: المدرس يضيف العناوين ويعدلها ويرتبها ويحذفها", async () => {
+  const mark = crypto.randomUUID().slice(0, 6), secs = () => db.select().from(sections).where(eq(sections.courseId, c2.id)).orderBy(sections.position), was = await secs(), ch = was.find((s) => s.kind === "chapter" && s.number === 3)!;
+  const h = await admin.call("sectionAdd", { courseId: c2.id, kind: "head", title: `عنوان-${mark}`, before: ch.id }); assert.equal(h.status, 200);
+  let l = await secs(); assert.equal(l[l.findIndex((s) => s.id === ch.id) - 1].id, h.body.id);
+  assert.ok((await visitor.text("/courses/java-2")).includes(`عنوان-${mark}`));
+  assert.equal((await admin.call("sectionRename", { id: h.body.id, title: `معدل-${mark}` })).status, 200); assert.ok((await visitor.text("/courses/java-2")).includes(`معدل-${mark}`));
+  assert.equal((await admin.call("itemAdd", { sectionId: h.body.id, type: "text", title: "x" })).status, 400, "العنوان ما ينضاف داخله");
+  assert.equal((await admin.call("sectionDelete", { id: h.body.id })).status, 200);
+  const s = await admin.call("sectionAdd", { courseId: c2.id, kind: "tutorials", title: `قسم-${mark}` }); l = await secs(); assert.equal(l.at(-1)!.id, s.body.id);
+  assert.equal((await admin.call("sectionDelete", { id: s.body.id })).status, 200);
+  assert.deepEqual((await secs()).map((x) => x.id), was.map((x) => x.id));
+});

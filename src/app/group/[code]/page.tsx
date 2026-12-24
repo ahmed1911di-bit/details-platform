@@ -1,3 +1,4 @@
+import { priceNow } from "@/lib/price";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -19,8 +20,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const wrap = (x: React.ReactNode) => <section className="band"><div className="wrap stackg" style={{ maxWidth: 620 }}>{x}</div></section>;
   if (code === "new") {
     const c = await courseBySlug(sp.c ?? "");
-    if (!c || c.hidden || !c.groupPrice || c.groupPrice >= c.price) notFound();
-    return wrap(<><h1 style={{ margin: 0 }}>اشتراك مجموعة في <Bd>{c.name}</Bd></h1><div className="card stackg"><div className="row"><span className="price">{sar(c.groupPrice)}</span><span className="sm mut">للشخص بدل {sar(c.price)}</span></div><Steps min={c.groupMin} price={c.groupPrice} />
+    if (!c || c.hidden || !c.groupPrice || c.groupPrice >= priceNow(c)) notFound();
+    return wrap(<><h1 style={{ margin: 0 }}>اشتراك مجموعة في <Bd>{c.name}</Bd></h1><div className="card stackg"><div className="row"><span className="price">{sar(c.groupPrice)}</span><span className="sm mut">للشخص بدل {sar(priceNow(c))}</span></div><Steps min={c.groupMin} price={c.groupPrice} />
       {!term ? <p className="mut" style={{ margin: 0 }}>التسجيل مقفل لين يبدأ الفصل الجاي.</p> : !user ? <Link className="btn pri big" href={`/login?next=${encodeURIComponent(`/group/new?c=${c.slug}`)}`}>سجّل دخولك وأنشئ المجموعة</Link> : isStaff(user) ? <p className="mut" style={{ margin: 0 }}>المجموعات ينشئها الطلاب، وتتابعها من لوحة التحكم.</p> : <GroupCreate courseId={c.id} />}</div></>);
   }
   const x = await groupByCode(code);
@@ -29,7 +30,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const [own, mine] = student ? await Promise.all([activeEnrollments(user.id).then((l) => l.some((e) => e.courseId === c.id)), pendingGroups(user.id).then((l) => l.find((y) => y.courseId === c.id))]) : [false, undefined];
   const url = `${siteUrl()}/group/${g.code}`, waiting = mine?.code === g.code;
   return wrap(<><h1 style={{ margin: 0 }}>مجموعة <Bd>{c.name}</Bd></h1>
-    <div className="card stackg"><div className="row"><span className="price">{sar(g.price)}</span><span className="sm mut">للشخص{c.price > g.price && ` بدل ${sar(c.price)}`}</span></div>
+    <div className="card stackg"><div className="row"><span className="price">{sar(g.price)}</span><span className="sm mut">للشخص{priceNow(c) > g.price && ` بدل ${sar(priceNow(c))}`}</span></div>
       {g.activatedAt ? <div className="alert ok"><Ic n="check" /> المجموعة متفعلة، والمادة تنفتح لك أول ما تدفع.</div>
         : <div><div className="gdots" role="img" aria-label={`دفع ${paid} من ${g.min}`}>{Array.from({ length: g.min }, (_, i) => <span key={i} className={i < paid ? "on" : ""}>{i < paid ? <Ic n="check" /> : i + 1}</span>)}</div><p style={{ margin: "8px 0 0" }}><b>دفع {paid} من {g.min}.</b> {left > 0 && `باقي ${people(left)} وتنفتح المادة للكل.`}</p></div>}
       {own ? <Link className="btn pri big" href={`/courses/${c.slug}`}>ادخل المادة</Link>
@@ -37,7 +38,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           : mine ? <div className="alert warn">أنت دافع في مجموعة ثانية لنفس المادة. <Link href={`/group/${mine.code}`}>افتحها</Link></div>
             : !open ? <><div className="alert warn"><Ic n="lock" /> هذه المجموعة مقفلة وما تستقبل أحد جديد.</div><Link className="btn" href={`/courses/${c.slug}`}>صفحة المادة</Link></>
               : !user ? <Link className="btn pri big" href={`/login?next=/group/${g.code}`}>سجّل دخولك وانضم</Link>
-                : student ? <><GroupPay courseId={c.id} code={g.code} price={Math.min(g.price, c.price)} mock={env.payment() === "mock"} />{!g.activatedAt && <p className="sm mut" style={{ margin: 0 }}>المادة تنفتح لما يكتمل عدد اللي دفعوا، مو مباشرة بعد دفعك. إذا ما اكتملت المجموعة تواصل معنا ونرجع لك مبلغك.</p>}</>
+                : student ? <><GroupPay courseId={c.id} code={g.code} price={Math.min(g.price, priceNow(c))} mock={env.payment() === "mock"} />{!g.activatedAt && <p className="sm mut" style={{ margin: 0 }}>المادة تنفتح لما يكتمل عدد اللي دفعوا، مو مباشرة بعد دفعك. إذا ما اكتملت المجموعة تواصل معنا ونرجع لك مبلغك.</p>}</>
                   : <p className="mut" style={{ margin: 0 }}>حسابك إداري. تابع المجموعة من لوحة التحكم.</p>}
       {term && <p className="xs mut" style={{ margin: 0 }}>الصلاحية حتى {fdate(term.endsOn)}. كوبونات الخصم ما تنطبق على سعر المجموعة.</p>}</div>
     {open && !g.activatedAt && <div className="card stackg"><h2 style={{ fontSize: 18, margin: 0 }}>أرسل الرابط لزملائك</h2><GroupShare url={url} course={c.name} price={g.price} /></div>}</>);

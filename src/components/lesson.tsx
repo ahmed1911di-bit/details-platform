@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { clock } from "@/lib/fmt";
@@ -17,19 +18,29 @@ export function LessonActions({ itemId, done, fav, canDone, course }: { itemId: 
 }
 
 /** فهرس المادة: عمود جانبي في الكمبيوتر، ولوحة منزلقة في الجوال */
-export function IndexDrawer({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false), ref = useRef<HTMLDivElement>(null);
+/** شريط التنقل تحت الدرس: السابق، ومكانك في القسم، والتالي. الضغط على الوسط يطلع قائمة الدروس من تحت */
+export function LessonNav({ prev, next, title, at, of, children }: { prev?: string; next?: string; title: ReactNode; at: number; of: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false), [out, setOut] = useState(false), box = useRef<HTMLDivElement>(null), from = useRef(0);
+  const close = () => { setOut(true); setTimeout(() => { setOpen(false); setOut(false); }, 240); };
   useEffect(() => {
     if (!open) return;
-    ref.current?.querySelector(".it.cur")?.scrollIntoView({ block: "center" });
-    const k = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
+    const k = (e: KeyboardEvent) => e.key === "Escape" && close(), was = document.body.style.overflow;
+    document.body.style.overflow = "hidden"; window.addEventListener("keydown", k);
+    return () => { document.body.style.overflow = was; window.removeEventListener("keydown", k); };
   }, [open]);
+  // سحب المقبض لتحت يقفل القائمة
+  const drag = (dy: number) => { if (box.current) { box.current.style.transition = "none"; box.current.style.transform = `translateY(${Math.max(0, dy)}px)`; } };
+  const drop = (dy: number) => { if (!box.current) return; box.current.style.transition = ""; box.current.style.transform = ""; if (dy > 90) close(); };
+  const mid = <><b>{title}</b><small>{at} من {of}</small></>;
   return (
-    <><button className="btn idxb" onClick={() => setOpen(true)}><Ic n="list" /> محتوى المادة</button>
-      {open && <div className="drawer open"><div className="bk" onClick={() => setOpen(false)} /><div className="pn imap" style={{ padding: 0 }} ref={ref} role="dialog" aria-modal="true" aria-label="محتوى المادة" onClick={(e) => (e.target as Element).closest("a") && setOpen(false)}>
-        <div className="row" style={{ padding: 10, position: "sticky", top: 0, background: "var(--card)", zIndex: 2, borderBottom: "1px solid var(--line)" }}><b style={{ flex: 1 }}>محتوى المادة</b><button className="btn icon" onClick={() => setOpen(false)} aria-label="إغلاق" autoFocus><Ic n="x" /></button></div>{children}</div></div>}</>
+    <><nav className="lnav" aria-label="التنقل بين الدروس">
+      {prev ? <Link className="lnb" href={prev}><Ic n="prev" /><span>السابق</span></Link> : <span className="lnb" />}
+      <button className="lnm" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open} aria-label="افتح قائمة الدروس"><b><Ic n="list" />{title}</b><small>{at} من {of}</small><i aria-hidden="true"><i style={{ width: `${(at / of) * 100}%` }} /></i></button><span className="lnm lnt">{mid}<i aria-hidden="true"><i style={{ width: `${(at / of) * 100}%` }} /></i></span>
+      {next ? <Link className="lnb" href={next} prefetch><span>التالي</span><Ic n="next" /></Link> : <span className="lnb" />}</nav>
+      {open && <div className={`sheet ${out ? "out" : ""}`}><div className="bk" onClick={close} />
+        <div className="sbx" ref={box} role="dialog" aria-modal="true" aria-label="قائمة الدروس" onClick={(e) => (e.target as Element).closest("a") && close()}>
+          <div className="shd" onPointerDown={(e) => { if ((e.target as Element).closest("button")) return; from.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && drag(e.clientY - from.current)} onPointerUp={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && drop(e.clientY - from.current)} onPointerCancel={() => drop(0)}><i /><button className="btn icon" onClick={close} aria-label="إغلاق" autoFocus><Ic n="x" /></button></div>
+          <div className="pn imap">{children}</div></div></div>}</>
   );
 }
 /** زر يخفي عمود المحتوى ويرجّعه بدون ما يوقف الفيديو. الاختيار ينحفظ على الجهاز */

@@ -26,7 +26,7 @@ export default async function Exams({ params, searchParams }: P) {
   const list = all.filter(({ e }) => (!f.kind || e.kind === f.kind) && (!f.term || e.term === f.term) && (!f.doctor || e.doctor === f.doctor) && (!f.ch || e.chapters.includes(+f.ch)));
   const chs = t.sections.filter((s) => s.kind === "chapter").map((s) => [String(s.number), `Chapter ${s.number}`] as [string, string]);
   return (
-    <><PageTop tone={1} art="check" title="بنك الاختبارات" sub="كل اختبار سابق في بطاقة واحدة: ورقة الأسئلة، ونموذج الإجابة، وفيديوهات الحل." />
+    <><PageTop art="check" title="بنك الاختبارات" sub="كل اختبار سابق في بطاقة واحدة: ورقة الأسئلة، ونموذج الإجابة، وفيديوهات الحل." />
     <section className="band"><div className="wrap stackg">
       <CourseTabs list={tabs} cur={c.slug} base="/exams" />
       {all.length > 0 && <Filters defs={[{ key: "kind", label: "النوع", value: f.kind ?? "", options: uniq(EXAM_KINDS.filter((k) => all.some((x) => x.e.kind === k))) }, { key: "term", label: "الفصل الدراسي", value: f.term ?? "", options: uniq(all.map((x) => x.e.term)) }, { key: "doctor", label: "الدكتور أو الشعبة", value: f.doctor ?? "", options: uniq(all.map((x) => x.e.doctor)) }, { key: "ch", label: "Chapter", value: f.ch ?? "", options: chs }]} />}

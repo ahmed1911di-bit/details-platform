@@ -9,7 +9,7 @@ const at = (name: string) => timestamp(name, { withTimezone: true });
 const created = () => at("created_at").notNull().defaultNow();
 
 export const roleEnum = pgEnum("role", ["student", "assistant", "admin"]);
-export const sectionKind = pgEnum("section_kind", ["start", "chapter", "tutorials", "exams", "end"]);
+export const sectionKind = pgEnum("section_kind", ["start", "chapter", "tutorials", "exams", "end", "head"]);
 export const itemType = pgEnum("item_type", ["video", "pdf", "text", "code", "quiz", "exam", "survey", "html"]);
 export const itemStatus = pgEnum("item_status", ["draft", "published", "scheduled", "soon"]);
 export const orderStatus = pgEnum("order_status", ["pending", "paid", "failed", "refunded"]);
@@ -113,6 +113,9 @@ export const courses = pgTable("courses", {
   code: text("code").notNull(),
   description: text("description").notNull().default(""),
   price: integer("price").notNull(), // بالهللات
+  /** سعر مخفض مؤقت: السعر الأساسي ينشطب. saleUntil آخر يوم، فاضي = لين يشيله المدرس */
+  salePrice: integer("sale_price"),
+  saleUntil: date("sale_until"),
   /** سعر الشخص ضمن مجموعة (بالهللات)، وأقل عدد للمجموعة. فاضي = ما فيه عرض */
   groupPrice: integer("group_price"),
   groupMin: integer("group_min").notNull().default(5),

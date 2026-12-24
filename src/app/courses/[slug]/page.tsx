@@ -1,5 +1,5 @@
+import { Price } from "@/components/price";
 import { CourseArt, coverOf } from "@/components/cover";
-import { Pixels } from "@/components/pagetop";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, desc, eq } from "drizzle-orm";
@@ -33,8 +33,7 @@ export default async function CoursePage({ params, searchParams }: P) {
     c.introMediaId ? db.select().from(mediaAssets).where(eq(mediaAssets.id, c.introMediaId)) : [],
     sectionPlans(c.id),
   ]);
-  const exams = t.sections.filter((x) => x.kind === "exams"), firstCh = t.sections.find((x) => x.kind === "chapter");
-  const jump = exams.length > 1 ? [...(firstCh ? [{ id: firstCh.id, label: "التشابترز" }] : []), ...t.sections.filter((x) => x.kind === "exams" || x.kind === "tutorials").map((x) => ({ id: x.id, label: x.title }))] : [];
+  const jump = t.sections.filter((x) => x.kind === "head").map((x) => ({ id: x.id, label: x.title }));
   const p = percent(t.items, v.done), pin = pins[0];
   const planItems = plan ? await itemsByIds(plan.itemIds) : [];
   const ordered = plan ? plan.itemIds.map((id) => planItems.find((i) => i.id === id)).filter((x) => !!x) : [];
@@ -43,12 +42,12 @@ export default async function CoursePage({ params, searchParams }: P) {
   const hasIntro = intro[0]?.status === "ready";
   return (
     <>
-      <section className={`ptop crs tn${coverOf(c)}`}><Pixels /><div className="wrap"><div className="pt-t">
+      <section className="ptop crs"><div className="wrap"><div className="pt-t">
         {tabs.some((x) => x.slug !== c.slug) && <div style={{ marginBottom: 22 }}><CourseTabs list={tabs} cur={c.slug} base="/courses" /></div>}
                   <div className="row" style={{ marginBottom: 6 }}><bdi className="chip mono">{c.code}</bdi>{v.student && <span className="chip ok">مشترك</span>}{c.hidden && <span className="chip warn">غير ظاهرة للطلاب</span>}</div>
           <h1><Bd>{c.name}</Bd><small>{c.nameAr}</small></h1><p><Bd>{c.description}</Bd></p>
           {waiting ? null : v.own ? <div className="row" style={{ marginTop: 14 }}>{v.student ? <span className="sm">صلاحية الاشتراك حتى <b>{fdate(v.expiry!)}</b></span> : <span className="chip pri">عرض الإدارة: كل المحتوى مفتوح</span>}{c.groupUrl && <a className="btn soft" href={c.groupUrl} target="_blank" rel="noopener"><Ic n="users" /> قروب المادة</a>}</div>
-            : !v.staff && <div className="row" style={{ marginTop: 14 }}><span className="price">{sar(c.price)}</span><span className="sm mut">· صلاحية حتى نهاية الفصل الدراسي</span><Link className="btn pri hide-m" href={`/checkout/${c.slug}`}>اشترك الآن</Link></div>}
+            : !v.staff && <div className="row" style={{ marginTop: 14 }}><span className="price"><Price c={c} until /></span><span className="sm mut">صلاحية حتى نهاية الفصل الدراسي</span><Link className="btn pri hide-m" href={`/checkout/${c.slug}`}>اشترك الآن</Link></div>}
           {!v.own && !v.staff && (waiting ? <GroupWait g={waiting} /> : <GroupOffer c={c} />)}
         </div>{hasIntro ? <div className="pt-v"><Player source={{ introId: intro[0].id }} title={`تعريف بمادة ${c.name}`} duration={intro[0].durationSec} /></div> : <CourseArt k={coverOf(c)} />}
       </div></section>
@@ -62,10 +61,10 @@ export default async function CoursePage({ params, searchParams }: P) {
           <div className="grid g4" style={{ marginTop: 14 }}>{t.sections.filter((x) => x.kind === "chapter").map((x) => { const y = percent(x.items, v.done); return <div key={x.id}><div className="row xs"><Bd>{`Chapter ${x.number}`}</Bd><span className="sp" /><b>{y}%</b></div><Bar p={y} /></div>; })}</div></div>
           : !v.own && <div className="alert info"><Ic n="lock" /> المحتوى المجاني مفتوح للجميع. اشترك وتنفتح لك كل الدروس وتتابع تقدّمك.</div>}
         <div className="row"><CourseSearch q={q} /><Link className="btn" href={`/exams/${c.slug}`}><Ic n="exam" /> بنك الاختبارات</Link><OpenAll /></div>
-        {!q && jump.length > 0 && <Jump list={jump} />}
+        {!q && jump.length > 1 && <Jump list={jump} />}
         <SectionList t={t} v={v} q={q} plans={plans} />
       </section>
-      {!v.own && !v.staff && !waiting && <><div className="buybar" style={{ zIndex: 60 }}><div><b className="price" style={{ fontSize: 18 }}>{sar(c.price)}</b><div className="xs mut">حتى نهاية الفصل</div></div><span className="sp" /><Link className="btn pri big" href={`/checkout/${c.slug}`}>اشترك الآن</Link></div><BuyBarOn /></>}
+      {!v.own && !v.staff && !waiting && <><div className="buybar" style={{ zIndex: 60 }}><div><b className="price" style={{ fontSize: 18 }}><Price c={c} /></b><div className="xs mut">حتى نهاية الفصل</div></div><span className="sp" /><Link className="btn pri big" href={`/checkout/${c.slug}`}>اشترك الآن</Link></div><BuyBarOn /></>}
     </>
   );
 }

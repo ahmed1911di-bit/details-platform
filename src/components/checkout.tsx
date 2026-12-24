@@ -6,12 +6,12 @@ import { sar } from "@/lib/fmt";
 import { call, CallError, toast } from "./client";
 import { Ic } from "./ui";
 
-export function CheckoutForm({ courseId, price, mock }: { courseId: string; price: number; mock: boolean }) {
+export function CheckoutForm({ courseId, price, was, mock }: { courseId: string; price: number; was?: number; mock: boolean }) {
   const r = useRouter(), [code, setCode] = useState(""), [c, setC] = useState<{ code: string; discount: number; total: number } | null>(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const total = c?.total ?? price;
   const go = async (fn: () => Promise<void>) => { setBusy(true); setErr(""); try { await fn(); } catch (e) { setErr((e as Error).message); if ((e as CallError).status === 409) { setC(null); r.refresh(); } } finally { setBusy(false); } };
   return (
-    <><div className="row sm"><span>سعر المادة</span><span className="sp" /><span>{sar(price)}</span></div>
+    <><div className="row sm"><span>سعر المادة</span><span className="sp" /><span className="sale">{sar(price)}{was && <> <s aria-label={`بدل ${sar(was)}`}>{sar(was)}</s></>}</span></div>
       {c ? <div className="row sm" style={{ color: "var(--ok)" }}><span>خصم <bdi>{c.code}</bdi></span><button className="btn" onClick={() => { setC(null); setCode(""); }}>إزالة</button><span className="sp" /><span>− {sar(c.discount)}</span></div>
         : <form className="row" style={{ flexWrap: "nowrap" }} onSubmit={(e) => { e.preventDefault(); void go(async () => { const x = await call("coupon", { courseId, code }); setC(x); toast("تم تطبيق الكوبون"); }); }}><input dir="ltr" placeholder="كود الخصم" value={code} onChange={(e) => setCode(e.target.value)} aria-label="كود الخصم" autoCapitalize="characters" /><button className={`btn ${busy ? "busy" : ""}`}>تطبيق</button></form>}
       {err && <div className="alert bad sm" role="alert">{err}</div>}

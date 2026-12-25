@@ -1,6 +1,21 @@
 import { sql } from "drizzle-orm";
 import {
-  type AnyPgColumn, bigserial, boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, real, serial, text, timestamp, uniqueIndex, uuid,
+  type AnyPgColumn,
+  bigserial,
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  real,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
 } from "drizzle-orm/pg-core";
 import type { Badge } from "../lib/labels";
 
@@ -10,7 +25,16 @@ const created = () => at("created_at").notNull().defaultNow();
 
 export const roleEnum = pgEnum("role", ["student", "assistant", "admin"]);
 export const sectionKind = pgEnum("section_kind", ["start", "chapter", "tutorials", "exams", "end", "head"]);
-export const itemType = pgEnum("item_type", ["video", "pdf", "text", "code", "quiz", "exam", "survey", "html"]);
+export const itemType = pgEnum("item_type", [
+  "video",
+  "pdf",
+  "text",
+  "code",
+  "quiz",
+  "exam",
+  "survey",
+  "html",
+]);
 export const itemStatus = pgEnum("item_status", ["draft", "published", "scheduled", "soon"]);
 export const orderStatus = pgEnum("order_status", ["pending", "paid", "failed", "refunded"]);
 export const questionType = pgEnum("question_type", ["mcq", "output", "error", "complete", "code", "essay"]);
@@ -35,55 +59,87 @@ export const users = pgTable("users", {
   createdAt: created(),
 });
 
-export const staffPermissions = pgTable("staff_permissions", {
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  perm: text("perm").notNull(),
-}, (t) => [primaryKey({ columns: [t.userId, t.perm] })]);
+export const staffPermissions = pgTable(
+  "staff_permissions",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    perm: text("perm").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.perm] })],
+);
 
 /** في جدول منفصل عشان ما تنقرأ بالغلط مع بيانات المستخدم. القيمة مشفّرة باتجاه واحد */
 export const passwords = pgTable("passwords", {
-  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
   hash: text("hash").notNull(),
   updatedAt: at("updated_at").notNull().defaultNow(),
 });
 
-export const devices = pgTable("devices", {
-  id: id(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  keyHash: text("key_hash").notNull(),
-  name: text("name").notNull(),
-  city: text("city"),
-  createdAt: created(),
-  lastSeenAt: at("last_seen_at").notNull().defaultNow(),
-  revokedAt: at("revoked_at"),
-}, (t) => [uniqueIndex("devices_user_key").on(t.userId, t.keyHash)]);
+export const devices = pgTable(
+  "devices",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    keyHash: text("key_hash").notNull(),
+    name: text("name").notNull(),
+    city: text("city"),
+    createdAt: created(),
+    lastSeenAt: at("last_seen_at").notNull().defaultNow(),
+    revokedAt: at("revoked_at"),
+  },
+  (t) => [uniqueIndex("devices_user_key").on(t.userId, t.keyHash)],
+);
 
-export const sessions = pgTable("sessions", {
-  tokenHash: text("token_hash").primaryKey(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  deviceId: uuid("device_id").notNull().references(() => devices.id, { onDelete: "cascade" }),
-  expiresAt: at("expires_at").notNull(),
-  createdAt: created(),
-}, (t) => [index("sessions_user").on(t.userId)]);
+export const sessions = pgTable(
+  "sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => devices.id, { onDelete: "cascade" }),
+    expiresAt: at("expires_at").notNull(),
+    createdAt: created(),
+  },
+  (t) => [index("sessions_user").on(t.userId)],
+);
 
-export const loginEvents = pgTable("login_events", {
-  id: serial("id").primaryKey(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  deviceId: uuid("device_id"),
-  ip: text("ip"),
-  city: text("city"),
-  createdAt: created(),
-}, (t) => [index("login_events_user").on(t.userId, t.createdAt)]);
+export const loginEvents = pgTable(
+  "login_events",
+  {
+    id: serial("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    deviceId: uuid("device_id"),
+    ip: text("ip"),
+    city: text("city"),
+    createdAt: created(),
+  },
+  (t) => [index("login_events_user").on(t.userId, t.createdAt)],
+);
 
-export const otpCodes = pgTable("otp_codes", {
-  id: id(),
-  target: text("target").notNull(),
-  codeHash: text("code_hash").notNull(),
-  attempts: integer("attempts").notNull().default(0),
-  expiresAt: at("expires_at").notNull(),
-  consumedAt: at("consumed_at"),
-  createdAt: created(),
-}, (t) => [index("otp_target").on(t.target, t.createdAt)]);
+export const otpCodes = pgTable(
+  "otp_codes",
+  {
+    id: id(),
+    target: text("target").notNull(),
+    codeHash: text("code_hash").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    expiresAt: at("expires_at").notNull(),
+    consumedAt: at("consumed_at"),
+    createdAt: created(),
+  },
+  (t) => [index("otp_target").on(t.target, t.createdAt)],
+);
 
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").primaryKey(),
@@ -97,7 +153,10 @@ export const mediaAssets = pgTable("media_assets", {
   kind: text("kind").$type<"video" | "pdf" | "html">().notNull(),
   name: text("name").notNull(),
   size: real("size").notNull().default(0),
-  status: text("status").$type<"uploading" | "processing" | "ready" | "failed">().notNull().default("uploading"),
+  status: text("status")
+    .$type<"uploading" | "processing" | "ready" | "failed">()
+    .notNull()
+    .default("uploading"),
   provider: text("provider").notNull(),
   ref: text("ref").notNull(),
   durationSec: integer("duration_sec").notNull().default(0),
@@ -138,98 +197,151 @@ export const terms = pgTable("terms", {
   createdAt: created(),
 });
 
-export const sections = pgTable("sections", {
-  id: id(),
-  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
-  kind: sectionKind("kind").notNull(),
-  number: integer("number"),
-  title: text("title").notNull(),
-  position: integer("position").notNull().default(0),
-}, (t) => [index("sections_course").on(t.courseId, t.position)]);
+export const sections = pgTable(
+  "sections",
+  {
+    id: id(),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    kind: sectionKind("kind").notNull(),
+    number: integer("number"),
+    title: text("title").notNull(),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => [index("sections_course").on(t.courseId, t.position)],
+);
 
 export const folders = pgTable("folders", {
   id: id(),
-  sectionId: uuid("section_id").notNull().references(() => sections.id, { onDelete: "cascade" }),
+  sectionId: uuid("section_id")
+    .notNull()
+    .references(() => sections.id, { onDelete: "cascade" }),
   /** المجلد اللي هو داخله. حذف الرئيسي يطلّع اللي داخله وما يحذفها */
   parentId: uuid("parent_id").references((): AnyPgColumn => folders.id, { onDelete: "set null" }),
   name: text("name").notNull(),
   position: integer("position").notNull().default(0),
 });
 
-export const items = pgTable("items", {
-  id: id(),
-  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
-  sectionId: uuid("section_id").notNull().references(() => sections.id, { onDelete: "cascade" }),
-  folderId: uuid("folder_id").references(() => folders.id, { onDelete: "set null" }),
-  type: itemType("type").notNull(),
-  title: text("title").notNull(),
-  status: itemStatus("status").notNull().default("draft"),
-  publishOn: date("publish_on"),
-  isFree: boolean("is_free").notNull().default(false),
-  position: integer("position").notNull().default(0),
-  tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
-  mediaId: uuid("media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
-  body: text("body").notNull().default(""),
-  code: text("code").notNull().default(""),
-  allowDownload: boolean("allow_download").notNull().default(false),
-  solutionItemId: uuid("solution_item_id"),
-  /** ملفات الحل: مكتوبة = كل اكسرسايز لحاله بهذا الترتيب، فاضية = كلها جنب بعض */
-  codeGroups: jsonb("code_groups").$type<string[]>(),
-  /** علامة قصيرة (مهم، نادر يجي…) وملاحظة تظهر للطالب مع العنصر */
-  badge: text("badge").$type<Badge>(),
-  note: text("note").notNull().default(""),
-  notifiedAt: at("notified_at"),
-  createdAt: created(),
-}, (t) => [index("items_course").on(t.courseId), index("items_section").on(t.sectionId, t.position)]);
+export const items = pgTable(
+  "items",
+  {
+    id: id(),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    sectionId: uuid("section_id")
+      .notNull()
+      .references(() => sections.id, { onDelete: "cascade" }),
+    folderId: uuid("folder_id").references(() => folders.id, { onDelete: "set null" }),
+    type: itemType("type").notNull(),
+    title: text("title").notNull(),
+    status: itemStatus("status").notNull().default("draft"),
+    publishOn: date("publish_on"),
+    isFree: boolean("is_free").notNull().default(false),
+    position: integer("position").notNull().default(0),
+    tags: text("tags")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    mediaId: uuid("media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
+    body: text("body").notNull().default(""),
+    code: text("code").notNull().default(""),
+    allowDownload: boolean("allow_download").notNull().default(false),
+    solutionItemId: uuid("solution_item_id"),
+    /** ملفات الحل: مكتوبة = كل اكسرسايز لحاله بهذا الترتيب، فاضية = كلها جنب بعض */
+    codeGroups: jsonb("code_groups").$type<string[]>(),
+    /** علامة قصيرة (مهم، نادر يجي…) وملاحظة تظهر للطالب مع العنصر */
+    badge: text("badge").$type<Badge>(),
+    note: text("note").notNull().default(""),
+    notifiedAt: at("notified_at"),
+    createdAt: created(),
+  },
+  (t) => [index("items_course").on(t.courseId), index("items_section").on(t.sectionId, t.position)],
+);
 
-export const itemFiles = pgTable("item_files", {
-  id: id(),
-  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
-  mediaId: uuid("media_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
-  label: text("label").notNull(),
-  position: integer("position").notNull().default(0),
-}, (t) => [index("item_files_item").on(t.itemId)]);
+export const itemFiles = pgTable(
+  "item_files",
+  {
+    id: id(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    mediaId: uuid("media_id")
+      .notNull()
+      .references(() => mediaAssets.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => [index("item_files_item").on(t.itemId)],
+);
 
-export const timestamps = pgTable("timestamps", {
-  id: id(),
-  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
-  sec: integer("sec").notNull(),
-  label: text("label").notNull(),
-}, (t) => [index("timestamps_item").on(t.itemId, t.sec)]);
+export const timestamps = pgTable(
+  "timestamps",
+  {
+    id: id(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    sec: integer("sec").notNull(),
+    label: text("label").notNull(),
+  },
+  (t) => [index("timestamps_item").on(t.itemId, t.sec)],
+);
 
-export const javaFiles = pgTable("java_files", {
-  id: id(),
-  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  /** الاكسرسايزات اللي يطلع فيها. فاضي = مشترك بينها كلها */
-  exercises: text("exercises").array().notNull().default(sql`'{}'::text[]`),
-  code: text("code").notNull(),
-  position: integer("position").notNull().default(0),
-}, (t) => [index("java_files_item").on(t.itemId, t.position)]);
+export const javaFiles = pgTable(
+  "java_files",
+  {
+    id: id(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** الاكسرسايزات اللي يطلع فيها. فاضي = مشترك بينها كلها */
+    exercises: text("exercises")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    code: text("code").notNull(),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => [index("java_files_item").on(t.itemId, t.position)],
+);
 
 export const pastExams = pgTable("past_exams", {
-  itemId: uuid("item_id").primaryKey().references(() => items.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id")
+    .primaryKey()
+    .references(() => items.id, { onDelete: "cascade" }),
   kind: text("kind").notNull(),
   termLabel: text("term_label").notNull().default(""),
   doctor: text("doctor").notNull().default(""),
   /** مكتوبة = اختبار تجريبي بمؤقت، وحله مخفي لين يخلص الطالب */
   minutes: integer("minutes"),
-  chapters: integer("chapters").array().notNull().default(sql`'{}'::integer[]`),
+  chapters: integer("chapters")
+    .array()
+    .notNull()
+    .default(sql`'{}'::integer[]`),
   questionsMediaId: uuid("questions_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
   answersMediaId: uuid("answers_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
 });
 
 export const examVideos = pgTable("exam_videos", {
   id: id(),
-  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
-  mediaId: uuid("media_id").notNull().references(() => mediaAssets.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id")
+    .notNull()
+    .references(() => items.id, { onDelete: "cascade" }),
+  mediaId: uuid("media_id")
+    .notNull()
+    .references(() => mediaAssets.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
   position: integer("position").notNull().default(0),
 });
 
 /* ---------- الاختبارات القصيرة ---------- */
 export const quizzes = pgTable("quizzes", {
-  itemId: uuid("item_id").primaryKey().references(() => items.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id")
+    .primaryKey()
+    .references(() => items.id, { onDelete: "cascade" }),
   minutes: integer("minutes").notNull().default(10),
   /** غير مستخدم: ما عاد فيه نجاح ورسوب */
   passPercent: integer("pass_percent").notNull().default(60),
@@ -241,96 +353,145 @@ export const quizzes = pgTable("quizzes", {
   interactive: boolean("interactive").notNull().default(false),
 });
 
-export const questions = pgTable("questions", {
-  id: id(),
-  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
-  type: questionType("type").notNull(),
-  prompt: text("prompt").notNull(),
-  code: text("code").notNull().default(""),
-  options: jsonb("options").$type<string[]>().notNull().default([]),
-  correctIndex: integer("correct_index").notNull().default(0),
-  errorLine: integer("error_line").notNull().default(0),
-  accepted: jsonb("accepted").$type<string[]>().notNull().default([]),
-  caseSensitive: boolean("case_sensitive").notNull().default(true),
-  explanation: text("explanation").notNull().default(""),
-  /** يطلع لما يغلط في التدريب التفاعلي */
-  hint: text("hint").notNull().default(""),
-  points: integer("points").notNull().default(1),
-  /** سؤال الكود: الطالب يكتب، أو يرفع ملفات .java، أو الاثنين. المدرس يصححه بنفسه */
-  answerMode: text("answer_mode").$type<"text" | "file" | "both">().notNull().default("both"),
-  /** ورقة السؤال PDF بدل كتابته */
-  fileMediaId: uuid("file_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
-  /** غير مستخدم: صار السؤال يربط بأكثر من درس */
-  lessonItemId: uuid("lesson_item_id").references(() => items.id, { onDelete: "set null" }),
-  /** الدروس اللي تشرح الفكرة */
-  lessonIds: jsonb("lesson_ids").$type<string[]>().notNull().default([]),
-  position: integer("position").notNull().default(0),
-  deletedAt: at("deleted_at"),
-}, (t) => [index("questions_item").on(t.itemId, t.position)]);
+export const questions = pgTable(
+  "questions",
+  {
+    id: id(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    type: questionType("type").notNull(),
+    prompt: text("prompt").notNull(),
+    code: text("code").notNull().default(""),
+    options: jsonb("options").$type<string[]>().notNull().default([]),
+    correctIndex: integer("correct_index").notNull().default(0),
+    errorLine: integer("error_line").notNull().default(0),
+    accepted: jsonb("accepted").$type<string[]>().notNull().default([]),
+    caseSensitive: boolean("case_sensitive").notNull().default(true),
+    explanation: text("explanation").notNull().default(""),
+    /** يطلع لما يغلط في التدريب التفاعلي */
+    hint: text("hint").notNull().default(""),
+    points: integer("points").notNull().default(1),
+    /** سؤال الكود: الطالب يكتب، أو يرفع ملفات .java، أو الاثنين. المدرس يصححه بنفسه */
+    answerMode: text("answer_mode").$type<"text" | "file" | "both">().notNull().default("both"),
+    /** ورقة السؤال PDF بدل كتابته */
+    fileMediaId: uuid("file_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
+    /** غير مستخدم: صار السؤال يربط بأكثر من درس */
+    lessonItemId: uuid("lesson_item_id").references(() => items.id, { onDelete: "set null" }),
+    /** الدروس اللي تشرح الفكرة */
+    lessonIds: jsonb("lesson_ids").$type<string[]>().notNull().default([]),
+    position: integer("position").notNull().default(0),
+    deletedAt: at("deleted_at"),
+  },
+  (t) => [index("questions_item").on(t.itemId, t.position)],
+);
 
 /** n: كم مرة غلط، d: كيف انتهى السؤال (حله، شاف الحل، قارن حله) */
 export type DrillState = Record<string, { n: number; d?: "ok" | "shown" | "self" }>;
-export const drills = pgTable("drills", {
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
-  state: jsonb("state").$type<DrillState>().notNull().default({}),
-  finishedAt: at("finished_at"),
-}, (t) => [primaryKey({ columns: [t.userId, t.itemId] })]);
+export const drills = pgTable(
+  "drills",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    state: jsonb("state").$type<DrillState>().notNull().default({}),
+    finishedAt: at("finished_at"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.itemId] })],
+);
 
 export type CodeAnswer = { src: string; files: { name: string; code: string }[] };
-export type AnswerValue = number | string | { line: number; fix: string } | { blanks: string[] } | CodeAnswer | null;
+export type AnswerValue =
+  number | string | { line: number; fix: string } | { blanks: string[] } | CodeAnswer | null;
 
-export const attempts = pgTable("attempts", {
-  id: id(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
-  questionIds: jsonb("question_ids").$type<string[]>().notNull(),
-  draft: jsonb("draft").$type<Record<string, AnswerValue>>().notNull().default({}),
-  startedAt: at("started_at").notNull().defaultNow(),
-  endsAt: at("ends_at").notNull(),
-  submittedAt: at("submitted_at"),
-  auto: boolean("auto").notNull().default(false),
-  score: integer("score").notNull().default(0),
-  total: integer("total").notNull().default(0),
-  /** كم سؤال ينتظر تصحيح المدرس */
-  pending: integer("pending").notNull().default(0),
-  /** غير مستخدم */
-  passed: boolean("passed").notNull().default(false),
-}, (t) => [
-  index("attempts_user_item").on(t.userId, t.itemId),
-  uniqueIndex("attempts_one_open").on(t.userId, t.itemId).where(sql`submitted_at is null`),
-]);
+export const attempts = pgTable(
+  "attempts",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    questionIds: jsonb("question_ids").$type<string[]>().notNull(),
+    draft: jsonb("draft").$type<Record<string, AnswerValue>>().notNull().default({}),
+    startedAt: at("started_at").notNull().defaultNow(),
+    endsAt: at("ends_at").notNull(),
+    submittedAt: at("submitted_at"),
+    auto: boolean("auto").notNull().default(false),
+    score: integer("score").notNull().default(0),
+    total: integer("total").notNull().default(0),
+    /** كم سؤال ينتظر تصحيح المدرس */
+    pending: integer("pending").notNull().default(0),
+    /** غير مستخدم */
+    passed: boolean("passed").notNull().default(false),
+  },
+  (t) => [
+    index("attempts_user_item").on(t.userId, t.itemId),
+    uniqueIndex("attempts_one_open")
+      .on(t.userId, t.itemId)
+      .where(sql`submitted_at is null`),
+  ],
+);
 
-export const answers = pgTable("answers", {
-  attemptId: uuid("attempt_id").notNull().references(() => attempts.id, { onDelete: "cascade" }),
-  questionId: uuid("question_id").notNull().references(() => questions.id, { onDelete: "cascade" }),
-  value: jsonb("value").$type<AnswerValue>(),
-  correct: boolean("correct").notNull(),
-  points: integer("points").notNull().default(0),
-  /** ينتظر تصحيح المدرس */
-  pending: boolean("pending").notNull().default(false),
-  feedback: text("feedback").notNull().default(""),
-}, (t) => [primaryKey({ columns: [t.attemptId, t.questionId] })]);
+export const answers = pgTable(
+  "answers",
+  {
+    attemptId: uuid("attempt_id")
+      .notNull()
+      .references(() => attempts.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => questions.id, { onDelete: "cascade" }),
+    value: jsonb("value").$type<AnswerValue>(),
+    correct: boolean("correct").notNull(),
+    points: integer("points").notNull().default(0),
+    /** ينتظر تصحيح المدرس */
+    pending: boolean("pending").notNull().default(false),
+    feedback: text("feedback").notNull().default(""),
+  },
+  (t) => [primaryKey({ columns: [t.attemptId, t.questionId] })],
+);
 
-export const pendingReviews = pgTable("pending_reviews", {
-  id: id(),
-  questionId: uuid("question_id").notNull().references(() => questions.id, { onDelete: "cascade" }),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  attemptId: uuid("attempt_id").references(() => attempts.id, { onDelete: "cascade" }), // فاضي إذا الإجابة من صفحة أخطائي
-  value: jsonb("value").$type<AnswerValue>().notNull(),
-  status: text("status").$type<"pending" | "accepted" | "rejected">().notNull().default("pending"),
-  createdAt: created(),
-  reviewedAt: at("reviewed_at"),
-  seenAt: at("seen_at"),
-}, (t) => [index("pending_status").on(t.status)]);
+export const pendingReviews = pgTable(
+  "pending_reviews",
+  {
+    id: id(),
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => questions.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    attemptId: uuid("attempt_id").references(() => attempts.id, { onDelete: "cascade" }), // فاضي إذا الإجابة من صفحة أخطائي
+    value: jsonb("value").$type<AnswerValue>().notNull(),
+    status: text("status").$type<"pending" | "accepted" | "rejected">().notNull().default("pending"),
+    createdAt: created(),
+    reviewedAt: at("reviewed_at"),
+    seenAt: at("seen_at"),
+  },
+  (t) => [index("pending_status").on(t.status)],
+);
 
-export const mistakes = pgTable("mistakes", {
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  questionId: uuid("question_id").notNull().references(() => questions.id, { onDelete: "cascade" }),
-  count: integer("count").notNull().default(1),
-  lastAt: at("last_at").notNull().defaultNow(),
-  resolvedAt: at("resolved_at"),
-}, (t) => [primaryKey({ columns: [t.userId, t.questionId] })]);
+export const mistakes = pgTable(
+  "mistakes",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => questions.id, { onDelete: "cascade" }),
+    count: integer("count").notNull().default(1),
+    lastAt: at("last_at").notNull().defaultNow(),
+    resolvedAt: at("resolved_at"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.questionId] })],
+);
 
 /* ---------- الشراء ---------- */
 /** المسوّقون: كل كوبون ممكن ينربط بمسوّق، وتنحسب مبيعاته وعمولته */
@@ -362,121 +523,208 @@ export const coupons = pgTable("coupons", {
 });
 
 /** اشتراك مجموعة: كل واحد يدفع السعر المخفض لنفسه، والمادة تنفتح للكل لما يكتمل عدد اللي دفعوا أو يفعّلها المدير */
-export const groups = pgTable("groups", {
-  id: id(),
-  code: text("code").notNull().unique(),
-  courseId: uuid("course_id").notNull().references(() => courses.id),
-  termId: uuid("term_id").notNull().references(() => terms.id),
-  ownerId: uuid("owner_id").notNull().references(() => users.id),
-  price: integer("price").notNull(),
-  min: integer("min").notNull(),
-  activatedAt: at("activated_at"),
-  /** بعد هذا الوقت ما ينضم أحد جديد */
-  closedAt: at("closed_at"),
-  createdAt: created(),
-}, (t) => [index("groups_owner").on(t.ownerId)]);
+export const groups = pgTable(
+  "groups",
+  {
+    id: id(),
+    code: text("code").notNull().unique(),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id),
+    price: integer("price").notNull(),
+    min: integer("min").notNull(),
+    activatedAt: at("activated_at"),
+    /** بعد هذا الوقت ما ينضم أحد جديد */
+    closedAt: at("closed_at"),
+    createdAt: created(),
+  },
+  (t) => [index("groups_owner").on(t.ownerId)],
+);
 
-export const orders = pgTable("orders", {
-  id: id(),
-  number: serial("number").notNull().unique(),
-  userId: uuid("user_id").notNull().references(() => users.id),
-  courseId: uuid("course_id").notNull().references(() => courses.id),
-  termId: uuid("term_id").notNull().references(() => terms.id),
-  couponId: uuid("coupon_id").references(() => coupons.id),
-  groupId: uuid("group_id").references(() => groups.id),
-  price: integer("price").notNull(),
-  discount: integer("discount").notNull().default(0),
-  total: integer("total").notNull(),
-  status: orderStatus("status").notNull().default("pending"),
-  provider: text("provider").notNull(),
-  providerRef: text("provider_ref"),
-  paymentRef: text("payment_ref"),
-  method: text("method").notNull().default(""),
-  createdAt: created(),
-  paidAt: at("paid_at"),
-}, (t) => [index("orders_user").on(t.userId), index("orders_status").on(t.status, t.paidAt), index("orders_group").on(t.groupId)]);
+export const orders = pgTable(
+  "orders",
+  {
+    id: id(),
+    number: serial("number").notNull().unique(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id),
+    termId: uuid("term_id")
+      .notNull()
+      .references(() => terms.id),
+    couponId: uuid("coupon_id").references(() => coupons.id),
+    groupId: uuid("group_id").references(() => groups.id),
+    price: integer("price").notNull(),
+    discount: integer("discount").notNull().default(0),
+    total: integer("total").notNull(),
+    status: orderStatus("status").notNull().default("pending"),
+    provider: text("provider").notNull(),
+    providerRef: text("provider_ref"),
+    paymentRef: text("payment_ref"),
+    method: text("method").notNull().default(""),
+    createdAt: created(),
+    paidAt: at("paid_at"),
+  },
+  (t) => [
+    index("orders_user").on(t.userId),
+    index("orders_status").on(t.status, t.paidAt),
+    index("orders_group").on(t.groupId),
+  ],
+);
 
-export const paymentEvents = pgTable("payment_events", {
-  id: serial("id").primaryKey(),
-  provider: text("provider").notNull(),
-  eventId: text("event_id").notNull(),
-  type: text("type").notNull(),
-  orderId: uuid("order_id"),
-  createdAt: created(),
-}, (t) => [uniqueIndex("payment_events_unique").on(t.provider, t.eventId)]);
+export const paymentEvents = pgTable(
+  "payment_events",
+  {
+    id: serial("id").primaryKey(),
+    provider: text("provider").notNull(),
+    eventId: text("event_id").notNull(),
+    type: text("type").notNull(),
+    orderId: uuid("order_id"),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("payment_events_unique").on(t.provider, t.eventId)],
+);
 
 export const refunds = pgTable("refunds", {
   id: id(),
-  orderId: uuid("order_id").notNull().unique().references(() => orders.id),
+  orderId: uuid("order_id")
+    .notNull()
+    .unique()
+    .references(() => orders.id),
   amount: integer("amount").notNull(),
   reason: text("reason").notNull(),
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: created(),
 });
 
-export const enrollments = pgTable("enrollments", {
-  id: id(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
-  source: text("source").$type<"order" | "grant">().notNull(),
-  orderId: uuid("order_id").references(() => orders.id),
-  expiresOn: date("expires_on").notNull(), // آخر يوم شامل
-  revokedAt: at("revoked_at"),
-  remindedAt: at("reminded_at"),
-  createdAt: created(),
-}, (t) => [uniqueIndex("enrollments_user_course").on(t.userId, t.courseId)]);
+export const enrollments = pgTable(
+  "enrollments",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    source: text("source").$type<"order" | "grant">().notNull(),
+    orderId: uuid("order_id").references(() => orders.id),
+    expiresOn: date("expires_on").notNull(), // آخر يوم شامل
+    revokedAt: at("revoked_at"),
+    remindedAt: at("reminded_at"),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("enrollments_user_course").on(t.userId, t.courseId)],
+);
 
 /* ---------- نشاط الطالب ---------- */
-export const progress = pgTable("progress", {
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
-  positionSec: integer("position_sec").notNull().default(0),
-  completedAt: at("completed_at"),
-  openedAt: at("opened_at").notNull().defaultNow(),
-}, (t) => [primaryKey({ columns: [t.userId, t.itemId] }), index("progress_recent").on(t.userId, t.openedAt)]);
+export const progress = pgTable(
+  "progress",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    positionSec: integer("position_sec").notNull().default(0),
+    completedAt: at("completed_at"),
+    openedAt: at("opened_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.itemId] }), index("progress_recent").on(t.userId, t.openedAt)],
+);
 
-export const favorites = pgTable("favorites", {
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
-  createdAt: created(),
-}, (t) => [primaryKey({ columns: [t.userId, t.itemId] })]);
+export const favorites = pgTable(
+  "favorites",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.itemId] })],
+);
 
 /** تقدم الطالب داخل الصفحات التفاعلية (HTML): محتوى localStorage للملف، نص JSON */
-export const htmlStates = pgTable("html_states", {
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
-  data: text("data").notNull(),
-  updatedAt: at("updated_at").notNull().defaultNow(),
-}, (t) => [primaryKey({ columns: [t.userId, t.itemId] })]);
+export const htmlStates = pgTable(
+  "html_states",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    data: text("data").notNull(),
+    updatedAt: at("updated_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.itemId] })],
+);
 
-export const notes = pgTable("notes", {
-  id: id(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
-  sec: integer("sec").notNull(),
-  text: text("text").notNull(),
-  createdAt: created(),
-}, (t) => [index("notes_user").on(t.userId, t.itemId)]);
+export const notes = pgTable(
+  "notes",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    sec: integer("sec").notNull(),
+    text: text("text").notNull(),
+    createdAt: created(),
+  },
+  (t) => [index("notes_user").on(t.userId, t.itemId)],
+);
 
 /** مشاهدات مجمّعة: صف لكل (طالب، درس، يوم) */
-export const watchDays = pgTable("watch_days", {
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
-  day: date("day").notNull(),
-  seconds: integer("seconds").notNull().default(0),
-}, (t) => [primaryKey({ columns: [t.userId, t.itemId, t.day] }), index("watch_days_day").on(t.day)]);
+export const watchDays = pgTable(
+  "watch_days",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    seconds: integer("seconds").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.itemId, t.day] }), index("watch_days_day").on(t.day)],
+);
 
 /** إعادات مجهولة الهوية: عدّاد لكل مقطع 10 ثوانٍ بدون أي ربط بالطالب */
-export const replayEvents = pgTable("replay_events", {
-  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
-  bucket: integer("bucket").notNull(),
-  count: integer("count").notNull().default(0),
-}, (t) => [primaryKey({ columns: [t.itemId, t.bucket] })]);
+export const replayEvents = pgTable(
+  "replay_events",
+  {
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    bucket: integer("bucket").notNull(),
+    count: integer("count").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.bucket] })],
+);
 
 /* ---------- الاستبيان والإعلانات والخطط ---------- */
 export const surveyQuestions = pgTable("survey_questions", {
   id: id(),
-  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+  courseId: uuid("course_id")
+    .notNull()
+    .references(() => courses.id, { onDelete: "cascade" }),
   type: text("type").$type<"rating" | "choice" | "text">().notNull(),
   prompt: text("prompt").notNull(),
   options: jsonb("options").$type<string[]>().notNull().default([]),
@@ -484,13 +732,21 @@ export const surveyQuestions = pgTable("survey_questions", {
   deletedAt: at("deleted_at"),
 });
 
-export const surveyResponses = pgTable("survey_responses", {
-  id: id(),
-  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  answers: jsonb("answers").$type<Record<string, string>>().notNull(),
-  createdAt: created(),
-}, (t) => [uniqueIndex("survey_once").on(t.courseId, t.userId)]);
+export const surveyResponses = pgTable(
+  "survey_responses",
+  {
+    id: id(),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    answers: jsonb("answers").$type<Record<string, string>>().notNull(),
+    createdAt: created(),
+  },
+  (t) => [uniqueIndex("survey_once").on(t.courseId, t.userId)],
+);
 
 export const announcements = pgTable("announcements", {
   id: id(),
@@ -503,25 +759,38 @@ export const announcements = pgTable("announcements", {
 });
 
 /** أسئلة الطلاب على الدروس: ما يظهر منها للطلاب إلا اللي ينشره المدرس، وبدون اسم السائل */
-export const lessonQuestions = pgTable("lesson_questions", {
-  id: id(),
-  itemId: uuid("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
-  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
-  sec: integer("sec"),
-  body: text("body").notNull(),
-  answer: text("answer").notNull().default(""),
-  status: text("status").$type<"new" | "published" | "archived">().notNull().default("new"),
-  seenAt: at("seen_at"),
-  createdAt: created(),
-}, (t) => [index("lesson_questions_item").on(t.itemId, t.status), index("lesson_questions_status").on(t.status, t.createdAt)]);
+export const lessonQuestions = pgTable(
+  "lesson_questions",
+  {
+    id: id(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    sec: integer("sec"),
+    body: text("body").notNull(),
+    answer: text("answer").notNull().default(""),
+    status: text("status").$type<"new" | "published" | "archived">().notNull().default("new"),
+    seenAt: at("seen_at"),
+    createdAt: created(),
+  },
+  (t) => [
+    index("lesson_questions_item").on(t.itemId, t.status),
+    index("lesson_questions_status").on(t.status, t.createdAt),
+  ],
+);
 
 export type PlanStep = { title: string; text: string; itemIds: string[] };
 export const studyPlans = pgTable("study_plans", {
   id: id(),
-  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+  courseId: uuid("course_id")
+    .notNull()
+    .references(() => courses.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
   /** خطة ثابتة لقسم اختبار (Midterm مثلًا) تظهر أعلى القسم */
-  sectionId: uuid("section_id").unique().references(() => sections.id, { onDelete: "cascade" }),
+  sectionId: uuid("section_id")
+    .unique()
+    .references(() => sections.id, { onDelete: "cascade" }),
   body: text("body").notNull().default(""),
   itemIds: jsonb("item_ids").$type<string[]>().notNull().default([]),
   /** خطوات الخطة: كل خطوة لها عنوان وشرح ودروس */
@@ -530,14 +799,24 @@ export const studyPlans = pgTable("study_plans", {
 });
 
 /** خطوات الخطة اللي أشّر عليها الطالب */
-export const planTicks = pgTable("plan_ticks", {
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  planId: uuid("plan_id").notNull().references(() => studyPlans.id, { onDelete: "cascade" }),
-  step: text("step").notNull(),
-}, (t) => [primaryKey({ columns: [t.userId, t.planId, t.step] })]);
+export const planTicks = pgTable(
+  "plan_ticks",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => studyPlans.id, { onDelete: "cascade" }),
+    step: text("step").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.planId, t.step] })],
+);
 export const examDates = pgTable("exam_dates", {
   id: id(),
-  courseId: uuid("course_id").notNull().references(() => courses.id, { onDelete: "cascade" }),
+  courseId: uuid("course_id")
+    .notNull()
+    .references(() => courses.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   day: date("day").notNull(),
   /** وقت البداية HH:MM. فاضي = طول اليوم */
@@ -553,32 +832,44 @@ export const testimonials = pgTable("testimonials", {
 });
 
 /* ---------- الإشعارات والسجل والإعدادات ---------- */
-export const notifications = pgTable("notifications", {
-  id: id(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  type: text("type").$type<"content" | "ann" | "expiry" | "reply" | "answer" | "refund">().notNull(),
-  text: text("text").notNull(),
-  link: text("link").notNull().default("/my"),
-  readAt: at("read_at"),
-  createdAt: created(),
-}, (t) => [index("notifications_user").on(t.userId, t.createdAt)]);
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type").$type<"content" | "ann" | "expiry" | "reply" | "answer" | "refund">().notNull(),
+    text: text("text").notNull(),
+    link: text("link").notNull().default("/my"),
+    readAt: at("read_at"),
+    createdAt: created(),
+  },
+  (t) => [index("notifications_user").on(t.userId, t.createdAt)],
+);
 
 export const pushSubscriptions = pgTable("push_subscriptions", {
   endpoint: text("endpoint").primaryKey(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
   p256dh: text("p256dh").notNull(),
   auth: text("auth").notNull(),
   createdAt: created(),
 });
 
-export const auditLog = pgTable("audit_log", {
-  id: serial("id").primaryKey(),
-  actorId: uuid("actor_id"),
-  actorName: text("actor_name").notNull(),
-  action: text("action").notNull(),
-  target: text("target").notNull().default(""),
-  createdAt: created(),
-}, (t) => [index("audit_created").on(t.createdAt)]);
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: serial("id").primaryKey(),
+    actorId: uuid("actor_id"),
+    actorName: text("actor_name").notNull(),
+    action: text("action").notNull(),
+    target: text("target").notNull().default(""),
+    createdAt: created(),
+  },
+  (t) => [index("audit_created").on(t.createdAt)],
+);
 
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),
@@ -586,19 +877,29 @@ export const settings = pgTable("settings", {
 });
 
 /* ---------- التراجع: كل عملية في لوحة التحكم نحفظ معها الصفوف قبل التغيير وبعده (مشغّلات في 0008) ---------- */
-export const undoOps = pgTable("undo_ops", {
-  id: uuid("id").primaryKey(),
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  label: text("label").notNull(),
-  createdAt: created(),
-  undoneAt: at("undone_at"),
-}, (t) => [index("undo_ops_user").on(t.userId, t.createdAt)]);
-export const undoRows = pgTable("undo_rows", {
-  id: bigserial("id", { mode: "number" }).primaryKey(),
-  op: uuid("op").notNull(),
-  tbl: text("tbl").notNull(),
-  kind: text("kind").notNull(),
-  old: jsonb("old"),
-  new: jsonb("new"),
-  createdAt: created(),
-}, (t) => [index("undo_rows_op").on(t.op)]);
+export const undoOps = pgTable(
+  "undo_ops",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    createdAt: created(),
+    undoneAt: at("undone_at"),
+  },
+  (t) => [index("undo_ops_user").on(t.userId, t.createdAt)],
+);
+export const undoRows = pgTable(
+  "undo_rows",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    op: uuid("op").notNull(),
+    tbl: text("tbl").notNull(),
+    kind: text("kind").notNull(),
+    old: jsonb("old"),
+    new: jsonb("new"),
+    createdAt: created(),
+  },
+  (t) => [index("undo_rows_op").on(t.op)],
+);

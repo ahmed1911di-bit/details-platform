@@ -25,7 +25,19 @@ export const ADMIN_PAGES = [
 ] as const;
 export type Perm = (typeof ADMIN_PAGES)[number]["key"];
 export const ASSIGNABLE = ADMIN_PAGES.filter((p) => !("adminOnly" in p) && p.key !== "home");
-export const DEFAULT_PERMS: Perm[] = ["content", "media", "bulk", "quizzes", "announcements", "plans", "answers", "questions", "surveys", "replays", "students"];
+export const DEFAULT_PERMS: Perm[] = [
+  "content",
+  "media",
+  "bulk",
+  "quizzes",
+  "announcements",
+  "plans",
+  "answers",
+  "questions",
+  "surveys",
+  "replays",
+  "students",
+];
 
 export function can(u: { role: string; perms: string[] } | null, perm: Perm) {
   if (!u) return false;

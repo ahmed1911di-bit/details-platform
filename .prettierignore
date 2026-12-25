@@ -1,0 +1,8 @@
+.next
+node_modules
+public
+storage
+drizzle
+docs/API.md
+scripts/demo-data.json
+package-lock.json

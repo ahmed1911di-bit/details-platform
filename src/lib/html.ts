@@ -1,18 +1,31 @@
 /** ملفات HTML المرفوعة: فك الترميز، والتحقق، وتجهيزها للعرض داخل صفحة الدرس */
 
 /** بدون allow-same-origin: الملف يشتغل بهوية مستقلة وما يقدر يقرأ جلسة الطالب أو يتصرف باسمه */
-export const HTML_SANDBOX = "allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads";
+export const HTML_SANDBOX =
+  "allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-downloads";
 
 export function decodeHtml(b: Uint8Array): string {
   if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder("utf-16le").decode(b);
   if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder("utf-16be").decode(b);
-  const label = /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i.exec(new TextDecoder("latin1").decode(b.subarray(0, 4096)))?.[1] ?? "utf-8";
-  try { return new TextDecoder(label).decode(b); } catch { return new TextDecoder().decode(b); }
+  const label =
+    /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i.exec(
+      new TextDecoder("latin1").decode(b.subarray(0, 4096)),
+    )?.[1] ?? "utf-8";
+  try {
+    return new TextDecoder(label).decode(b);
+  } catch {
+    return new TextDecoder().decode(b);
+  }
 }
-export const isHtml = (s: string) => !s.includes("\0") && /<(!doctype\s+html|html|head|body|main|section|article|div|p|h[1-6]|table|style|script)[\s>]/i.test(s);
+export const isHtml = (s: string) =>
+  !s.includes("\0") &&
+  /<(!doctype\s+html|html|head|body|main|section|article|div|p|h[1-6]|table|style|script)[\s>]/i.test(s);
 
 /** صفحات تعتمد على طول الشاشة أو عناصر ثابتة: تنعرض بإطار بطول الشاشة، والباقي يتمدد بطول محتواه */
-export const needsFrame = (s: string) => /\d(d|s|l)?vh\b|\dvmax\b|\b(min-)?h-(dvh|svh|lvh|screen)\b|position\s*:\s*(fixed|sticky)/i.test(s.replace(/data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+/g, ""));
+export const needsFrame = (s: string) =>
+  /\d(d|s|l)?vh\b|\dvmax\b|\b(min-)?h-(dvh|svh|lvh|screen)\b|position\s*:\s*(fixed|sticky)/i.test(
+    s.replace(/data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+/g, ""),
+  );
 
 /** أقصى حجم لتقدم الطالب في الصفحة الواحدة (حروف) */
 export const HTML_STATE_MAX = 200_000;
@@ -43,7 +56,8 @@ d.readyState==="loading"?d.addEventListener("DOMContentLoaded",go):go();
 })();`;
 
 export function embedHtml(src: string): string {
-  const s = src.replace(/^\uFEFF/, ""), tag = `<script>${bridge(!needsFrame(s))}</script>`;
+  const s = src.replace(/^\uFEFF/, ""),
+    tag = `<script>${bridge(!needsFrame(s))}</script>`;
   const at = /<head(\s[^>]*)?>/i.exec(s) ?? /<html(\s[^>]*)?>/i.exec(s) ?? /<!doctype[^>]*>/i.exec(s);
   if (!at) return `<!doctype html>${tag}${s}`;
   const end = at.index + at[0].length;

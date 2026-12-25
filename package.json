@@ -20,7 +20,9 @@
     "docs:api": "tsx scripts/api-doc.mts",
     "test": "tsx --test tests/unit.test.ts",
     "test:providers": "tsx --env-file-if-exists=.env --test tests/providers.test.ts",
-    "test:e2e": "tsx --env-file-if-exists=.env --test tests/api.test.ts"
+    "test:e2e": "tsx --env-file-if-exists=.env --test tests/api.test.ts",
+    "format": "prettier --write src tests scripts next.config.ts",
+    "format:check": "prettier --check src tests scripts next.config.ts"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
@@ -47,6 +49,7 @@
     "@types/react-dom": "^19.3.0",
     "@types/web-push": "^3.6.4",
     "drizzle-kit": "^0.31.11",
+    "prettier": "^3.10.3",
     "typescript": "^5.9.3"
   }
 }

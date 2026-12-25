@@ -15,11 +15,27 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
 export default async function Legal({ params }: P) {
   const { doc } = await params;
   if (!Object.hasOwn(DOCS, doc)) notFound();
-  const k = doc as keyof typeof DOCS, [{ legal }, user] = await Promise.all([getSettings(), currentUser()]);
+  const k = doc as keyof typeof DOCS,
+    [{ legal }, user] = await Promise.all([getSettings(), currentUser()]);
   const show = legal[k] && (legal.approved || !isProd() || isStaff(user));
   return (
-    <><PageTop art="doc" title={DOCS[k]} /><section className="band"><div className="wrap" style={{ maxWidth: 860 }}><div style={{ marginBottom: 16 }}><TabLinks list={Object.entries(DOCS).map(([x, l]) => ({ href: `/legal/${x}`, label: l, on: x === k }))} /></div>
-      {show && !legal.approved && <div className="alert warn" style={{ marginBottom: 14 }}>نسخة أولية قيد المراجعة، ممكن تتعدل قبل الافتتاح.</div>}
-      {show ? <Sections>{legal[k]}</Sections> : <Empty>النص قيد المراجعة وينزل قبل فتح التسجيل.</Empty>}</div></section></>
+    <>
+      <PageTop art="doc" title={DOCS[k]} />
+      <section className="band">
+        <div className="wrap" style={{ maxWidth: 860 }}>
+          <div style={{ marginBottom: 16 }}>
+            <TabLinks
+              list={Object.entries(DOCS).map(([x, l]) => ({ href: `/legal/${x}`, label: l, on: x === k }))}
+            />
+          </div>
+          {show && !legal.approved && (
+            <div className="alert warn" style={{ marginBottom: 14 }}>
+              نسخة أولية قيد المراجعة، ممكن تتعدل قبل الافتتاح.
+            </div>
+          )}
+          {show ? <Sections>{legal[k]}</Sections> : <Empty>النص قيد المراجعة وينزل قبل فتح التسجيل.</Empty>}
+        </div>
+      </section>
+    </>
   );
 }

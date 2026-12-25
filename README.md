@@ -55,6 +55,7 @@ docker compose up -d --build
 ## الاختبارات
 
 ```bash
+npm run format            # يرتب شكل الكود تلقائيًا، شغّله قبل كل رفع
 npm test                  # التصحيح والتلوين وExcel والصيغ
 npm run test:providers    # الدفع والفيديو والرسائل بردود محاكاة
 npm run build && npm start   # في نافذة، ثم:

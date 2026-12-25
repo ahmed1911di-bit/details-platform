@@ -12,7 +12,12 @@ export async function hit(key: string, max: number, windowSec: number) {
     returning count, ceil(extract(epoch from reset_at - now()))::int as left`);
   return { ok: r.count <= max, left: r.left };
 }
-export async function limit(key: string, max: number, windowSec: number, msg = "محاولات كثيرة. انتظر شوي وحاول مرة ثانية.") {
+export async function limit(
+  key: string,
+  max: number,
+  windowSec: number,
+  msg = "محاولات كثيرة. انتظر شوي وحاول مرة ثانية.",
+) {
   const r = await hit(key, max, windowSec);
   if (!r.ok) throw new ApiError(429, msg);
 }

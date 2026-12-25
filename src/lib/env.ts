@@ -1,12 +1,15 @@
 /** إعدادات البيئة. المزوّدات التجريبية (mock/console) ممنوعة في الإنتاج. */
 const v = (k: string, d = "") => process.env[k]?.trim() || d;
 
-export const appEnv = () => v("APP_ENV", process.env.NODE_ENV === "production" ? "production" : "development") as "production" | "staging" | "development";
+export const appEnv = () =>
+  v("APP_ENV", process.env.NODE_ENV === "production" ? "production" : "development") as
+    "production" | "staging" | "development";
 export const isProd = () => appEnv() === "production";
 export const siteUrl = () => v("SITE_URL", "http://localhost:3000").replace(/\/$/, "");
 
 /** أرقام التجربة 0500000XXX: ما توصلها رسائل، فرمزها يطلع على الشاشة. توقف تلقائيًا مع الرسائل الحقيقية أو في الإنتاج */
-export const isDemoPhone = (phone: string) => !isProd() && env.sms() === "console" && /^0500000\d{3}$/.test(phone);
+export const isDemoPhone = (phone: string) =>
+  !isProd() && env.sms() === "console" && /^0500000\d{3}$/.test(phone);
 
 export function need(k: string): string {
   const x = v(k);

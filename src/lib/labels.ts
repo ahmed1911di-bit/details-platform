@@ -1,29 +1,61 @@
 /** علامة يحطها المدرس على العنصر، بنفس كلامه في القناة */
 export const BADGES = {
-  must: { label: "مهم جدًا", cls: "pri" }, updated: { label: "محدّث", cls: "ok" }, optional: { label: "اختياري", cls: "" },
-  rare: { label: "نادر يجي", cls: "warn" }, skip: { label: "تقدر تسكبه", cls: "" }, bridge: { label: "لطلاب التجسير", cls: "warn" },
+  must: { label: "مهم جدًا", cls: "pri" },
+  updated: { label: "محدّث", cls: "ok" },
+  optional: { label: "اختياري", cls: "" },
+  rare: { label: "نادر يجي", cls: "warn" },
+  skip: { label: "تقدر تسكبه", cls: "" },
+  bridge: { label: "لطلاب التجسير", cls: "warn" },
 } as const;
 export type Badge = keyof typeof BADGES;
 export const BADGE_KEYS = Object.keys(BADGES) as [Badge, ...Badge[]];
 export const EXAM_KINDS = ["Quiz", "Lab Exam 1", "Midterm", "Lab Exam 2", "Makeup Lab", "Final"] as const;
 export const EXAM_FOLDERS = ["التجميعات", "اختبارات سابقة", "اختبارات تجريبية"];
 export const DRILL = "تدريب تفاعلي";
-export const QTYPE = { mcq: "اختيار من متعدد", output: "توقّع المخرج", error: "صحّح الخطأ", complete: "أكمل الكود", code: "اكتب الكود", essay: "سؤال مقالي" } as const;
+export const QTYPE = {
+  mcq: "اختيار من متعدد",
+  output: "توقّع المخرج",
+  error: "صحّح الخطأ",
+  complete: "أكمل الكود",
+  code: "اكتب الكود",
+  essay: "سؤال مقالي",
+} as const;
 export type QType = keyof typeof QTYPE;
 /** مكان الفراغ داخل كود سؤال «أكمل الكود» */
 export const BLANK = "____";
 export const blanksOf = (code: string) => code.split(BLANK).length - 1;
 
 /** لون الدرجة. ألوان بس، بدون ناجح أو راسب */
-export const gradeTone = (score: number, total: number) => { const p = total ? (score / total) * 100 : 0; return p >= 90 ? "g1" : p >= 75 ? "g2" : p >= 60 ? "g3" : "g4"; };
+export const gradeTone = (score: number, total: number) => {
+  const p = total ? (score / total) * 100 : 0;
+  return p >= 90 ? "g1" : p >= 75 ? "g2" : p >= 60 ? "g3" : "g4";
+};
 
-export const ANSWER_MODE = { both: "يكتب الكود أو يرفع ملف", text: "يكتب الكود فقط", file: "يرفع ملف فقط" } as const;
+export const ANSWER_MODE = {
+  both: "يكتب الكود أو يرفع ملف",
+  text: "يكتب الكود فقط",
+  file: "يرفع ملف فقط",
+} as const;
 /** «Chapter 3 ( Part 2 ) | Loops» تطلع داخل التشابتر «2- Loops». العنوان المحفوظ ما يتغير */
 const CH = /^\s*(chapter\s*\d+)\s*(?:\(\s*part\s*(\d+)\s*\)\s*)?\|\s*(\S.*)$/i;
-export const shortTitle = (t: string) => { const m = CH.exec(t); return !m ? t : m[2] ? `${m[2]}- ${m[3]}` : m[3]; };
+export const shortTitle = (t: string) => {
+  const m = CH.exec(t);
+  return !m ? t : m[2] ? `${m[2]}- ${m[3]}` : m[3];
+};
 /** برا التشابتر: العنوان بدون رقم الجزء، والتشابتر لحاله */
-export const splitTitle = (t: string) => { const m = CH.exec(t); return m ? { title: m[3], chapter: m[1] } : { title: t, chapter: "" }; };
+export const splitTitle = (t: string) => {
+  const m = CH.exec(t);
+  return m ? { title: m[3], chapter: m[1] } : { title: t, chapter: "" };
+};
 
-export const HERO = { title: "تعلّم البرمجة\nخطوة بخطوة", text: "نفهم الفكرة على كود، وتتدرب عليها، ثم نحل اللابات وأسئلة الاختبارات السابقة." };
+export const HERO = {
+  title: "تعلّم البرمجة\nخطوة بخطوة",
+  text: "نفهم الفكرة على كود، وتتدرب عليها، ثم نحل اللابات وأسئلة الاختبارات السابقة.",
+};
 /** عنوان مقترح من اسم الملف: CH2_P1.mp4 تصير CH2 P1 */
-export const fileTitle = (name: string) => name.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim() || name;
+export const fileTitle = (name: string) =>
+  name
+    .replace(/\.[a-z0-9]{2,5}$/i, "")
+    .replace(/[_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim() || name;

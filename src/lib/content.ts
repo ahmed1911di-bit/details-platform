@@ -2,7 +2,25 @@ import { flatFolders, folderPath, type FolderRow } from "./folders";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { cache } from "react";
 import {
-  attempts, courses, db, enrollments, examDates, examVideos, folders, items, itemFiles, javaFiles, mediaAssets, pastExams, progress, questions, quizzes, sections, studyPlans, terms, timestamps,
+  attempts,
+  courses,
+  db,
+  enrollments,
+  examDates,
+  examVideos,
+  folders,
+  items,
+  itemFiles,
+  javaFiles,
+  mediaAssets,
+  pastExams,
+  progress,
+  questions,
+  quizzes,
+  sections,
+  studyPlans,
+  terms,
+  timestamps,
 } from "@/db";
 import { currentUser, isStaff, type User } from "./auth";
 import { addDays, today } from "./fmt";
@@ -11,15 +29,38 @@ import { can } from "./perms";
 
 export type Course = typeof courses.$inferSelect;
 export type Item = {
-  id: string; courseId: string; sectionId: string; folderId: string | null; type: typeof items.$inferSelect["type"]; title: string;
-  status: typeof items.$inferSelect["status"]; publishOn: string | null; isFree: boolean; position: number; tags: string[];
-  mediaId: string | null; durationSec: number; javaCount: number; drill: boolean; videoCount: number; soon: boolean; live: boolean; badge: Badge | null; note: string; minutes: number | null;
+  id: string;
+  courseId: string;
+  sectionId: string;
+  folderId: string | null;
+  type: (typeof items.$inferSelect)["type"];
+  title: string;
+  status: (typeof items.$inferSelect)["status"];
+  publishOn: string | null;
+  isFree: boolean;
+  position: number;
+  tags: string[];
+  mediaId: string | null;
+  durationSec: number;
+  javaCount: number;
+  drill: boolean;
+  videoCount: number;
+  soon: boolean;
+  live: boolean;
+  badge: Badge | null;
+  note: string;
+  minutes: number | null;
 };
 /** items: دروسه المباشرة. path: اسمه مع المجلد اللي فوقه */
 export type Folder = FolderRow & { path: string; items: Item[] };
 export type Section = {
-  id: string; kind: typeof sections.$inferSelect["kind"]; number: number | null; title: string;
-  loose: Item[]; folders: Folder[]; items: Item[];
+  id: string;
+  kind: (typeof sections.$inferSelect)["kind"];
+  number: number | null;
+  title: string;
+  loose: Item[];
+  folders: Folder[];
+  items: Item[];
 };
 export type Tree = { course: Course; sections: Section[]; items: Item[] };
 
@@ -34,36 +75,75 @@ export const coursesFor = async (user: Pick<User, "id" | "role"> | null) => {
 };
 /** كل المواد مع نسخ الفصل القادم والنسخ السابقة (للوحة التحكم ولمشتركيها) */
 export const coursesWithHidden = everyCourse;
-export const courseBySlug = async (slug: string) => (await everyCourse()).find((c) => c.slug === slug) ?? null;
+export const courseBySlug = async (slug: string) =>
+  (await everyCourse()).find((c) => c.slug === slug) ?? null;
 export const courseById = async (id: string) => (await everyCourse()).find((c) => c.id === id) ?? null;
 
 /** شجرة المادة كاملة بترتيبها. المصدر الوحيد لكل الأرقام في الموقع، فما تختلف بين صفحة وثانية. */
 export async function loadTree(course: Course, opts: { drafts?: boolean } = {}): Promise<Tree> {
   const [secs, fols, its] = await Promise.all([
     db.select().from(sections).where(eq(sections.courseId, course.id)).orderBy(asc(sections.position)),
-    db.select({ f: folders }).from(folders).innerJoin(sections, eq(sections.id, folders.sectionId)).where(eq(sections.courseId, course.id)).orderBy(asc(folders.position)),
-    db.select({
-      id: items.id, courseId: items.courseId, sectionId: items.sectionId, folderId: items.folderId, type: items.type, title: items.title, status: items.status,
-      publishOn: items.publishOn, isFree: items.isFree, position: items.position, tags: items.tags, mediaId: items.mediaId, badge: items.badge, note: items.note,
-      minutes: sql<number | null>`(select e.minutes from past_exams e where e.item_id = items.id)`,
-      durationSec: sql<number>`coalesce((select m.duration_sec from media_assets m where m.id = items.media_id and m.kind = 'video'), 0) + coalesce((select sum(m.duration_sec)::int from exam_videos v join media_assets m on m.id = v.media_id where v.item_id = items.id), 0)`,
-      drill: sql<boolean>`coalesce((select z.interactive from quizzes z where z.item_id = items.id), false)`,
-      javaCount: sql<number>`(select count(*)::int from java_files j where j.item_id = items.id)`,
-      videoCount: sql<number>`(select count(*)::int from exam_videos v where v.item_id = items.id)`,
-    }).from(items).where(eq(items.courseId, course.id)).orderBy(asc(items.position), asc(items.createdAt)),
+    db
+      .select({ f: folders })
+      .from(folders)
+      .innerJoin(sections, eq(sections.id, folders.sectionId))
+      .where(eq(sections.courseId, course.id))
+      .orderBy(asc(folders.position)),
+    db
+      .select({
+        id: items.id,
+        courseId: items.courseId,
+        sectionId: items.sectionId,
+        folderId: items.folderId,
+        type: items.type,
+        title: items.title,
+        status: items.status,
+        publishOn: items.publishOn,
+        isFree: items.isFree,
+        position: items.position,
+        tags: items.tags,
+        mediaId: items.mediaId,
+        badge: items.badge,
+        note: items.note,
+        minutes: sql<number | null>`(select e.minutes from past_exams e where e.item_id = items.id)`,
+        durationSec: sql<number>`coalesce((select m.duration_sec from media_assets m where m.id = items.media_id and m.kind = 'video'), 0) + coalesce((select sum(m.duration_sec)::int from exam_videos v join media_assets m on m.id = v.media_id where v.item_id = items.id), 0)`,
+        drill: sql<boolean>`coalesce((select z.interactive from quizzes z where z.item_id = items.id), false)`,
+        javaCount: sql<number>`(select count(*)::int from java_files j where j.item_id = items.id)`,
+        videoCount: sql<number>`(select count(*)::int from exam_videos v where v.item_id = items.id)`,
+      })
+      .from(items)
+      .where(eq(items.courseId, course.id))
+      .orderBy(asc(items.position), asc(items.createdAt)),
   ]);
   const day = today();
-  const list: Item[] = its.map((i) => {
-    const live = i.status === "published" || (i.status === "scheduled" && !!i.publishOn && i.publishOn <= day);
-    return { ...i, live, soon: !live && i.status !== "draft" };
-  }).filter((i) => opts.drafts || i.status !== "draft");
+  const list: Item[] = its
+    .map((i) => {
+      const live =
+        i.status === "published" || (i.status === "scheduled" && !!i.publishOn && i.publishOn <= day);
+      return { ...i, live, soon: !live && i.status !== "draft" };
+    })
+    .filter((i) => opts.drafts || i.status !== "draft");
   const out: Section[] = secs.map((s) => {
     const mine = list.filter((i) => i.sectionId === s.id);
     const own = flatFolders(fols.filter((x) => x.f.sectionId === s.id).map((x) => x.f));
-    const fs = own.map((f) => ({ id: f.id, name: f.name, parentId: f.parentId, path: folderPath(f, own), items: mine.filter((i) => i.folderId === f.id) }));
+    const fs = own.map((f) => ({
+      id: f.id,
+      name: f.name,
+      parentId: f.parentId,
+      path: folderPath(f, own),
+      items: mine.filter((i) => i.folderId === f.id),
+    }));
     const ids = new Set(fs.map((f) => f.id));
     const loose = mine.filter((i) => !i.folderId || !ids.has(i.folderId));
-    return { id: s.id, kind: s.kind, number: s.number, title: s.title, loose, folders: fs, items: [...loose, ...fs.flatMap((f) => f.items)] };
+    return {
+      id: s.id,
+      kind: s.kind,
+      number: s.number,
+      title: s.title,
+      loose,
+      folders: fs,
+      items: [...loose, ...fs.flatMap((f) => f.items)],
+    };
   });
   return { course, sections: out, items: out.flatMap((s) => s.items) };
 }
@@ -74,14 +154,19 @@ export function stats(t: Tree) {
   return {
     sections: t.sections.filter((s) => s.items.length).length,
     chapters: t.sections.filter((s) => s.kind === "chapter").length,
-    items: live.length, soon: t.items.filter((i) => i.soon).length,
+    items: live.length,
+    soon: t.items.filter((i) => i.soon).length,
     seconds: live.reduce((a, i) => a + i.durationSec, 0),
   };
 }
 /** كم نزل من دروس المادة. الاستبيان وقسم «ابدأ هنا» ما ينحسبون.
  *  soon: ما نزل ولا درس، فنعرض «نبّهني إذا نزلت» بدل الشراء */
 export function readiness(t: Tree) {
-  const l = t.sections.filter((s) => s.kind !== "start").flatMap((s) => s.items).filter((i) => i.type !== "survey"), live = l.filter((i) => i.live).length;
+  const l = t.sections
+      .filter((s) => s.kind !== "start")
+      .flatMap((s) => s.items)
+      .filter((i) => i.type !== "survey"),
+    live = l.filter((i) => i.live).length;
   return { live, total: l.length, soon: !live, full: live === l.length };
 }
 export const percent = (list: Item[], done: Set<string>) => {
@@ -94,8 +179,28 @@ export type Enrollment = typeof enrollments.$inferSelect;
 export const activeEnrollments = cache(async (userId: string): Promise<Enrollment[]> => {
   const u = await currentUser();
   // معاينة الإدارة: كأنه مشترك في كل المواد
-  if (u?.preview && u.id === userId) { const end = (await currentTerm())?.endsOn ?? addDays(today(), 60); return (await everyCourse()).filter((c) => !c.hidden).map((c) => ({ id: c.id, userId, courseId: c.id, source: "grant" as const, orderId: null, expiresOn: end, revokedAt: null, remindedAt: null, createdAt: new Date() })); }
-  return db.select().from(enrollments).where(and(eq(enrollments.userId, userId), isNull(enrollments.revokedAt), gte(enrollments.expiresOn, today())));
+  if (u?.preview && u.id === userId) {
+    const end = (await currentTerm())?.endsOn ?? addDays(today(), 60);
+    return (await everyCourse())
+      .filter((c) => !c.hidden)
+      .map((c) => ({
+        id: c.id,
+        userId,
+        courseId: c.id,
+        source: "grant" as const,
+        orderId: null,
+        expiresOn: end,
+        revokedAt: null,
+        remindedAt: null,
+        createdAt: new Date(),
+      }));
+  }
+  return db
+    .select()
+    .from(enrollments)
+    .where(
+      and(eq(enrollments.userId, userId), isNull(enrollments.revokedAt), gte(enrollments.expiresOn, today())),
+    );
 });
 
 export async function owns(user: User | null, courseId: string) {
@@ -114,22 +219,42 @@ export async function accessTo(user: User | null, i: ItemRow): Promise<Access> {
   if (can(user, "content")) return "open";
   if (user?.preview) return "open"; // يجرب المسودة قبل ما ينشرها
   if (i.status === "draft") return "hidden";
-  const live = i.status === "published" || (i.status === "scheduled" && !!i.publishOn && i.publishOn <= today());
+  const live =
+    i.status === "published" || (i.status === "scheduled" && !!i.publishOn && i.publishOn <= today());
   if (!live) return "soon";
   if (i.isFree || (await owns(user, i.courseId))) return "open";
   return "locked";
 }
 
-export const completed = cache(async (userId: string) =>
-  new Set((await db.select({ id: progress.itemId }).from(progress).where(and(eq(progress.userId, userId), isNotNull(progress.completedAt)))).map((r) => r.id)));
+export const completed = cache(
+  async (userId: string) =>
+    new Set(
+      (
+        await db
+          .select({ id: progress.itemId })
+          .from(progress)
+          .where(and(eq(progress.userId, userId), isNotNull(progress.completedAt)))
+      ).map((r) => r.id),
+    ),
+);
 
 /* ---------- الفصول والاختبارات القادمة ---------- */
 export const currentTerm = cache(async () => {
-  const [t] = await db.select().from(terms).where(gte(terms.endsOn, today())).orderBy(asc(terms.endsOn)).limit(1);
+  const [t] = await db
+    .select()
+    .from(terms)
+    .where(gte(terms.endsOn, today()))
+    .orderBy(asc(terms.endsOn))
+    .limit(1);
   return t ?? null;
 });
 export async function nextExam(courseId: string) {
-  const [e] = await db.select().from(examDates).where(and(eq(examDates.courseId, courseId), gte(examDates.day, today()))).orderBy(asc(examDates.day), sql`${examDates.time} nulls first`).limit(1);
+  const [e] = await db
+    .select()
+    .from(examDates)
+    .where(and(eq(examDates.courseId, courseId), gte(examDates.day, today())))
+    .orderBy(asc(examDates.day), sql`${examDates.time} nulls first`)
+    .limit(1);
   return e ?? null;
 }
 /** خطة وحدة مع موعد اختبارها القادم إذا مربوطة بموعد */
@@ -137,47 +262,140 @@ export async function planById(id: string) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
   const [p] = await db.select().from(studyPlans).where(eq(studyPlans.id, id));
   if (!p) return null;
-  const [e] = await db.select().from(examDates).where(and(eq(examDates.planId, id), gte(examDates.day, today()))).orderBy(asc(examDates.day)).limit(1);
+  const [e] = await db
+    .select()
+    .from(examDates)
+    .where(and(eq(examDates.planId, id), gte(examDates.day, today())))
+    .orderBy(asc(examDates.day))
+    .limit(1);
   return { p, exam: e ?? null };
 }
 /** كل خطط المادة اللي فيها محتوى: خطط الأقسام، وخطط المواعيد القادمة */
 export async function coursePlans(courseId: string) {
-  const [l, next] = await Promise.all([db.select().from(studyPlans).where(eq(studyPlans.courseId, courseId)).orderBy(asc(studyPlans.createdAt)), db.select({ id: examDates.planId }).from(examDates).where(and(eq(examDates.courseId, courseId), gte(examDates.day, today())))]);
-  return l.filter((p) => (p.sectionId || next.some((n) => n.id === p.id)) && (p.body.trim() || p.steps.length || p.itemIds.length));
+  const [l, next] = await Promise.all([
+    db.select().from(studyPlans).where(eq(studyPlans.courseId, courseId)).orderBy(asc(studyPlans.createdAt)),
+    db
+      .select({ id: examDates.planId })
+      .from(examDates)
+      .where(and(eq(examDates.courseId, courseId), gte(examDates.day, today()))),
+  ]);
+  return l.filter(
+    (p) =>
+      (p.sectionId || next.some((n) => n.id === p.id)) &&
+      (p.body.trim() || p.steps.length || p.itemIds.length),
+  );
 }
 
 /** خطط أقسام الاختبارات: لكل قسم خطة وحدة */
 export type SecPlan = typeof studyPlans.$inferSelect & { sectionId: string };
-export const sectionPlans = async (courseId: string) => (await db.select().from(studyPlans).where(and(eq(studyPlans.courseId, courseId), isNotNull(studyPlans.sectionId)))) as SecPlan[];
+export const sectionPlans = async (courseId: string) =>
+  (await db
+    .select()
+    .from(studyPlans)
+    .where(and(eq(studyPlans.courseId, courseId), isNotNull(studyPlans.sectionId)))) as SecPlan[];
 
 /* ---------- تفاصيل الدرس ---------- */
 export async function lessonExtras(i: ItemRow) {
   const codeId = i.type === "code" ? i.id : i.solutionItemId;
   const [stamps, files, code, exam, vids, quiz, nq, asset] = await Promise.all([
     db.select().from(timestamps).where(eq(timestamps.itemId, i.id)).orderBy(asc(timestamps.sec)),
-    db.select({ id: itemFiles.id, label: itemFiles.label, mediaId: itemFiles.mediaId, size: mediaAssets.size }).from(itemFiles).innerJoin(mediaAssets, eq(mediaAssets.id, itemFiles.mediaId)).where(and(eq(itemFiles.itemId, i.id), eq(mediaAssets.status, "ready"))).orderBy(asc(itemFiles.position)),
-    codeId ? db.select().from(javaFiles).where(eq(javaFiles.itemId, codeId)).orderBy(asc(javaFiles.position), asc(javaFiles.name)) : [],
+    db
+      .select({
+        id: itemFiles.id,
+        label: itemFiles.label,
+        mediaId: itemFiles.mediaId,
+        size: mediaAssets.size,
+      })
+      .from(itemFiles)
+      .innerJoin(mediaAssets, eq(mediaAssets.id, itemFiles.mediaId))
+      .where(and(eq(itemFiles.itemId, i.id), eq(mediaAssets.status, "ready")))
+      .orderBy(asc(itemFiles.position)),
+    codeId
+      ? db
+          .select()
+          .from(javaFiles)
+          .where(eq(javaFiles.itemId, codeId))
+          .orderBy(asc(javaFiles.position), asc(javaFiles.name))
+      : [],
     i.type === "exam" ? db.select().from(pastExams).where(eq(pastExams.itemId, i.id)) : [],
-    i.type === "exam" ? db.select({ id: examVideos.id, title: examVideos.title, mediaId: examVideos.mediaId, durationSec: mediaAssets.durationSec, status: mediaAssets.status }).from(examVideos).innerJoin(mediaAssets, eq(mediaAssets.id, examVideos.mediaId)).where(eq(examVideos.itemId, i.id)).orderBy(asc(examVideos.position)) : [],
+    i.type === "exam"
+      ? db
+          .select({
+            id: examVideos.id,
+            title: examVideos.title,
+            mediaId: examVideos.mediaId,
+            durationSec: mediaAssets.durationSec,
+            status: mediaAssets.status,
+          })
+          .from(examVideos)
+          .innerJoin(mediaAssets, eq(mediaAssets.id, examVideos.mediaId))
+          .where(eq(examVideos.itemId, i.id))
+          .orderBy(asc(examVideos.position))
+      : [],
     i.type === "quiz" ? db.select().from(quizzes).where(eq(quizzes.itemId, i.id)) : [],
-    i.type === "quiz" ? db.select({ n: sql<number>`count(*)::int` }).from(questions).where(and(eq(questions.itemId, i.id), isNull(questions.deletedAt))) : [],
+    i.type === "quiz"
+      ? db
+          .select({ n: sql<number>`count(*)::int` })
+          .from(questions)
+          .where(and(eq(questions.itemId, i.id), isNull(questions.deletedAt)))
+      : [],
     i.mediaId ? db.select().from(mediaAssets).where(eq(mediaAssets.id, i.mediaId)) : [],
   ]);
-  return { stamps, files, code, exam: exam[0] ?? null, vids, quiz: quiz[0] ?? null, questionCount: nq[0]?.n ?? 0, asset: asset[0] ?? null };
+  return {
+    stamps,
+    files,
+    code,
+    exam: exam[0] ?? null,
+    vids,
+    quiz: quiz[0] ?? null,
+    questionCount: nq[0]?.n ?? 0,
+    asset: asset[0] ?? null,
+  };
 }
 export const quizAttempts = (userId: string, itemId: string) =>
-  db.select().from(attempts).where(and(eq(attempts.userId, userId), eq(attempts.itemId, itemId), isNotNull(attempts.submittedAt))).orderBy(desc(attempts.submittedAt));
+  db
+    .select()
+    .from(attempts)
+    .where(and(eq(attempts.userId, userId), eq(attempts.itemId, itemId), isNotNull(attempts.submittedAt)))
+    .orderBy(desc(attempts.submittedAt));
 
 export async function examCards(courseId: string) {
-  return db.select({ itemId: pastExams.itemId, kind: pastExams.kind, term: pastExams.termLabel, doctor: pastExams.doctor, chapters: pastExams.chapters, minutes: pastExams.minutes, q: pastExams.questionsMediaId, a: pastExams.answersMediaId })
-    .from(pastExams).innerJoin(items, eq(items.id, pastExams.itemId)).where(eq(items.courseId, courseId));
+  return db
+    .select({
+      itemId: pastExams.itemId,
+      kind: pastExams.kind,
+      term: pastExams.termLabel,
+      doctor: pastExams.doctor,
+      chapters: pastExams.chapters,
+      minutes: pastExams.minutes,
+      q: pastExams.questionsMediaId,
+      a: pastExams.answersMediaId,
+    })
+    .from(pastExams)
+    .innerJoin(items, eq(items.id, pastExams.itemId))
+    .where(eq(items.courseId, courseId));
 }
-export const itemsByIds = (ids: string[]) => (ids.length ? db.select({ id: items.id, title: items.title, type: items.type, courseId: items.courseId }).from(items).where(inArray(items.id, ids)) : Promise.resolve([]));
+export const itemsByIds = (ids: string[]) =>
+  ids.length
+    ? db
+        .select({ id: items.id, title: items.title, type: items.type, courseId: items.courseId })
+        .from(items)
+        .where(inArray(items.id, ids))
+    : Promise.resolve([]);
 
 /** للطالب الداخل: كل بيانات صفحة المادة بدفعة وحدة */
 export async function viewer(courseId: string) {
   const user = await currentUser();
   const own = await owns(user, courseId);
   const student = user?.role === "student" && own;
-  return { user, own, student, staff: isStaff(user), done: student ? await completed(user!.id) : new Set<string>(), expiry: student ? (await activeEnrollments(user!.id)).find((e) => e.courseId === courseId)!.expiresOn : null };
+  return {
+    user,
+    own,
+    student,
+    staff: isStaff(user),
+    done: student ? await completed(user!.id) : new Set<string>(),
+    expiry: student
+      ? (await activeEnrollments(user!.id)).find((e) => e.courseId === courseId)!.expiresOn
+      : null,
+  };
 }

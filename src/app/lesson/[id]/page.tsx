@@ -8,7 +8,16 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { CodeBlock, CodeView } from "@/components/code";
 import { SectionBody } from "@/components/course";
-import { HereButton, IndexToggle, LessonBar, LessonNear, Stage, LessonActions, NotesBox, SurveyForm } from "@/components/lesson";
+import {
+  HereButton,
+  IndexToggle,
+  LessonBar,
+  LessonNear,
+  Stage,
+  LessonActions,
+  NotesBox,
+  SurveyForm,
+} from "@/components/lesson";
 import { AskBox, LessonFaq } from "@/components/ask";
 import { coverOf } from "@/components/cover";
 import { QuizPanel } from "@/components/quiz-panel";
@@ -19,20 +28,47 @@ import { Player, Stamps } from "@/components/player";
 import { Prose } from "@/components/prose";
 import { MockExam } from "@/components/mock";
 import { BadgeChip, Bar, Bd, Ic, TYPE_LABEL } from "@/components/ui";
-import { db, favorites, items, lessonQuestions, notes, progress, surveyQuestions, surveyResponses } from "@/db";
+import {
+  db,
+  favorites,
+  items,
+  lessonQuestions,
+  notes,
+  progress,
+  surveyQuestions,
+  surveyResponses,
+} from "@/db";
 import { currentUser } from "@/lib/auth";
-import { accessTo, courseById, getItem, lessonExtras, percent, planById, publicTree, readiness, loadTree, viewer } from "@/lib/content";
+import {
+  accessTo,
+  courseById,
+  getItem,
+  lessonExtras,
+  percent,
+  planById,
+  publicTree,
+  readiness,
+  loadTree,
+  viewer,
+} from "@/lib/content";
 import { bytes, duration } from "@/lib/fmt";
 import { DRILL, shortTitle } from "@/lib/labels";
 import { can } from "@/lib/perms";
 import { getSettings } from "@/lib/settings";
 
-type P = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string; v?: string; r?: string; plan?: string }> };
+type P = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ t?: string; v?: string; r?: string; plan?: string }>;
+};
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const i = await getItem((await params).id);
   if (!i || i.status === "draft") return { robots: { index: false } };
   const free = i.isFree;
-  return { title: i.title, robots: free ? undefined : { index: false }, alternates: { canonical: `/lesson/${i.id}` } };
+  return {
+    title: i.title,
+    robots: free ? undefined : { index: false },
+    alternates: { canonical: `/lesson/${i.id}` },
+  };
 }
 
 export default async function Lesson({ params, searchParams }: P) {
@@ -42,76 +78,449 @@ export default async function Lesson({ params, searchParams }: P) {
   const access = await accessTo(user, i);
   if (access === "hidden") notFound();
   const c = (await courseById(i.courseId))!;
-  const v = await viewer(c.id), drafts = can(user, "content"), student = user?.role === "student";
+  const v = await viewer(c.id),
+    drafts = can(user, "content"),
+    student = user?.role === "student";
   const [t, x] = await Promise.all([drafts ? loadTree(c, { drafts: true }) : publicTree(c), lessonExtras(i)]);
-  const sec = t.sections.find((s) => s.id === i.sectionId)!, folder = sec.folders.find((f) => f.id === i.folderId);
-  const flat = t.items.filter((k) => !k.soon || drafts), at = flat.findIndex((k) => k.id === i.id), prev = flat[at - 1], next = at < 0 ? undefined : flat[at + 1];
-  if (access !== "open") return <LockedLesson i={i} c={c} t={t} v={v} sec={sec} soon={access === "soon"} contact={user?.phone ?? user?.email ?? ""} />;
+  const sec = t.sections.find((s) => s.id === i.sectionId)!,
+    folder = sec.folders.find((f) => f.id === i.folderId);
+  const flat = t.items.filter((k) => !k.soon || drafts),
+    at = flat.findIndex((k) => k.id === i.id),
+    prev = flat[at - 1],
+    next = at < 0 ? undefined : flat[at + 1];
+  if (access !== "open")
+    return (
+      <LockedLesson
+        i={i}
+        c={c}
+        t={t}
+        v={v}
+        sec={sec}
+        soon={access === "soon"}
+        contact={user?.phone ?? user?.email ?? ""}
+      />
+    );
   const [prog, fav, myNotes, survey, sent, videoOfCode, jar, faqs, { site }] = await Promise.all([
-    student ? db.select().from(progress).where(and(eq(progress.userId, user!.id), eq(progress.itemId, id))) : [],
-    student ? db.select().from(favorites).where(and(eq(favorites.userId, user!.id), eq(favorites.itemId, id))) : [],
-    student && i.type === "video" ? db.select({ id: notes.id, sec: notes.sec, text: notes.text }).from(notes).where(and(eq(notes.userId, user!.id), eq(notes.itemId, id))).orderBy(asc(notes.sec)) : [],
-    i.type === "survey" ? db.select().from(surveyQuestions).where(and(eq(surveyQuestions.courseId, c.id), isNull(surveyQuestions.deletedAt))).orderBy(asc(surveyQuestions.position)) : [],
-    student && i.type === "survey" ? db.select().from(surveyResponses).where(and(eq(surveyResponses.courseId, c.id), eq(surveyResponses.userId, user!.id))) : [],
-    i.type === "code" ? db.select({ id: items.id, title: items.title }).from(items).where(and(eq(items.solutionItemId, id), eq(items.status, "published"))).limit(1) : [],
+    student
+      ? db
+          .select()
+          .from(progress)
+          .where(and(eq(progress.userId, user!.id), eq(progress.itemId, id)))
+      : [],
+    student
+      ? db
+          .select()
+          .from(favorites)
+          .where(and(eq(favorites.userId, user!.id), eq(favorites.itemId, id)))
+      : [],
+    student && i.type === "video"
+      ? db
+          .select({ id: notes.id, sec: notes.sec, text: notes.text })
+          .from(notes)
+          .where(and(eq(notes.userId, user!.id), eq(notes.itemId, id)))
+          .orderBy(asc(notes.sec))
+      : [],
+    i.type === "survey"
+      ? db
+          .select()
+          .from(surveyQuestions)
+          .where(and(eq(surveyQuestions.courseId, c.id), isNull(surveyQuestions.deletedAt)))
+          .orderBy(asc(surveyQuestions.position))
+      : [],
+    student && i.type === "survey"
+      ? db
+          .select()
+          .from(surveyResponses)
+          .where(and(eq(surveyResponses.courseId, c.id), eq(surveyResponses.userId, user!.id)))
+      : [],
+    i.type === "code"
+      ? db
+          .select({ id: items.id, title: items.title })
+          .from(items)
+          .where(and(eq(items.solutionItemId, id), eq(items.status, "published")))
+          .limit(1)
+      : [],
     cookies(),
-    db.select({ id: lessonQuestions.id, sec: lessonQuestions.sec, body: lessonQuestions.body, answer: lessonQuestions.answer }).from(lessonQuestions).where(and(eq(lessonQuestions.itemId, id), eq(lessonQuestions.status, "published"))).orderBy(asc(lessonQuestions.sec), asc(lessonQuestions.createdAt)),
+    db
+      .select({
+        id: lessonQuestions.id,
+        sec: lessonQuestions.sec,
+        body: lessonQuestions.body,
+        answer: lessonQuestions.answer,
+      })
+      .from(lessonQuestions)
+      .where(and(eq(lessonQuestions.itemId, id), eq(lessonQuestions.status, "published")))
+      .orderBy(asc(lessonQuestions.sec), asc(lessonQuestions.createdAt)),
     getSettings(),
   ]);
   const plan = sp.plan ? await planById(sp.plan).then((x) => (x?.p.courseId === c.id ? x : null)) : null;
   const by = user ? [user.name, user.phone ?? user.email].filter(Boolean).join(" - ") : "ديتيلز";
-  const mark = student ? user!.phone ?? user!.email ?? "" : "";
   const hideIdx = jar.get("idx")?.value === "off";
-  const done = !!prog[0]?.completedAt, from = Number(sp.t);
-  const start = Number.isInteger(from) && from >= 0 && sp.t ? from : prog[0]?.positionSec ?? 0;
+  const done = !!prog[0]?.completedAt,
+    from = Number(sp.t);
+  const start = Number.isInteger(from) && from >= 0 && sp.t ? from : (prog[0]?.positionSec ?? 0);
   const vid = x.vids.find((k) => k.id === sp.v) ?? x.vids[0];
-  const media = i.type === "video" ? (x.asset ? <Player key={`${i.id}@${sp.t ?? ""}`} source={{ itemId: id }} title={shortTitle(i.title)} stamps={x.stamps} start={start} exact={!!sp.t} track={student ? id : undefined} duration={x.asset.durationSec} mark={mark} /> : <div className="card empty">ما انرفع الفيديو للحين.</div>)
-    : i.type === "exam" && vid ? <Player key={vid.id} source={{ itemId: id, mediaId: vid.mediaId }} title={`${i.title} — ${vid.title}`} duration={vid.durationSec} mark={mark} />
-      : i.type === "pdf" ? (i.mediaId ? <PdfView itemId={id} mediaId={i.mediaId} title={i.title} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
-        : i.type === "html" ? (i.mediaId ? <HtmlView key={i.mediaId} itemId={id} mediaId={i.mediaId} title={i.title} download={i.allowDownload} /> : <div className="card empty">ما انرفع الملف للحين.</div>)
-        : i.type === "code" ? <CodeView files={x.code} groups={i.codeGroups} by={by} download={i.allowDownload} />
-          : i.type === "text" ? <div className="card"><Prose>{i.body}</Prose>{i.code && <CodeBlock code={i.code} />}</div>
-            : i.type === "quiz" ? <QuizPanel id={id} user={user} r={sp.r} />
-              : i.type === "survey" ? (sent[0] ? <div className="card" style={{ textAlign: "center", padding: 30 }}><Ic n="check" c="donec" /><h2>شكرًا لك!</h2><p className="mut">وصلتنا إجاباتك، وبتساعدنا نحسّن المادة.</p></div> : student && v.own ? <SurveyForm itemId={id} qs={survey} /> : <div className="card"><p className="mut">يظهر للمشتركين في المادة.</p><ol>{survey.map((q) => <li key={q.id}><Bd>{q.prompt}</Bd></li>)}</ol></div>) : null;
-  const p = percent(t.items, v.done), sol = i.type === "video" && i.solutionItemId ? await getItem(i.solutionItemId) : null;
+  const media =
+    i.type === "video" ? (
+      x.asset ? (
+        <Player
+          key={`${i.id}@${sp.t ?? ""}`}
+          source={{ itemId: id }}
+          title={shortTitle(i.title)}
+          stamps={x.stamps}
+          start={start}
+          exact={!!sp.t}
+          track={student ? id : undefined}
+          duration={x.asset.durationSec}
+        />
+      ) : (
+        <div className="card empty">ما انرفع الفيديو للحين.</div>
+      )
+    ) : i.type === "exam" && vid ? (
+      <Player
+        key={vid.id}
+        source={{ itemId: id, mediaId: vid.mediaId }}
+        title={`${i.title} — ${vid.title}`}
+        duration={vid.durationSec}
+      />
+    ) : i.type === "pdf" ? (
+      i.mediaId ? (
+        <PdfView itemId={id} mediaId={i.mediaId} title={i.title} />
+      ) : (
+        <div className="card empty">ما انرفع الملف للحين.</div>
+      )
+    ) : i.type === "html" ? (
+      i.mediaId ? (
+        <HtmlView
+          key={i.mediaId}
+          itemId={id}
+          mediaId={i.mediaId}
+          title={i.title}
+          download={i.allowDownload}
+        />
+      ) : (
+        <div className="card empty">ما انرفع الملف للحين.</div>
+      )
+    ) : i.type === "code" ? (
+      <CodeView files={x.code} groups={i.codeGroups} by={by} download={i.allowDownload} />
+    ) : i.type === "text" ? (
+      <div className="card">
+        <Prose>{i.body}</Prose>
+        {i.code && <CodeBlock code={i.code} />}
+      </div>
+    ) : i.type === "quiz" ? (
+      <QuizPanel id={id} user={user} r={sp.r} />
+    ) : i.type === "survey" ? (
+      sent[0] ? (
+        <div className="card" style={{ textAlign: "center", padding: 30 }}>
+          <Ic n="check" c="donec" />
+          <h2>شكرًا لك!</h2>
+          <p className="mut">وصلتنا إجاباتك، وبتساعدنا نحسّن المادة.</p>
+        </div>
+      ) : student && v.own ? (
+        <SurveyForm itemId={id} qs={survey} />
+      ) : (
+        <div className="card">
+          <p className="mut">يظهر للمشتركين في المادة.</p>
+          <ol>
+            {survey.map((q) => (
+              <li key={q.id}>
+                <Bd>{q.prompt}</Bd>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )
+    ) : null;
+  const p = percent(t.items, v.done),
+    sol = i.type === "video" && i.solutionItemId ? await getItem(i.solutionItemId) : null;
   const index = (
-    <><div className="imap-h"><div className="row"><b style={{ flex: 1 }}><Bd>{c.name}</Bd>: كل المحتوى</b>{v.student && <span className="xs mut">{p}%</span>}</div>{v.student && <div style={{ marginTop: 8 }}><Bar p={p} /></div>}<HereButton><Bd>{sec.title.split("|")[0].trim()}</Bd>{folder && <> › {folder.path}</>}</HereButton></div>
-      {t.sections.filter((s) => s.items.length).map((s) => { const cur = s.id === sec.id, y = percent(s.items, v.done); return (
-        <details key={s.id} className={`isec ${cur ? "cur" : ""}`} open={cur}><summary className="isech"><span style={{ flex: 1 }}><b><Bd>{s.title}</Bd></b></span>{v.student && s.kind === "chapter" && <span className="xs mut">{y}%</span>}{v.student && y === 100 && <Ic n="check" c="donec" />}<span className="chev"><Ic n="chev" /></span></summary><div className="isecb"><SectionBody s={s} v={v} cur={id} /></div></details>); })}</>
+    <>
+      <div className="imap-h">
+        <div className="row">
+          <b style={{ flex: 1 }}>
+            <Bd>{c.name}</Bd>: كل المحتوى
+          </b>
+          {v.student && <span className="xs mut">{p}%</span>}
+        </div>
+        {v.student && (
+          <div style={{ marginTop: 8 }}>
+            <Bar p={p} />
+          </div>
+        )}
+        <HereButton>
+          <Bd>{sec.title.split("|")[0].trim()}</Bd>
+          {folder && <> › {folder.path}</>}
+        </HereButton>
+      </div>
+      {t.sections
+        .filter((s) => s.items.length)
+        .map((s) => {
+          const cur = s.id === sec.id,
+            y = percent(s.items, v.done);
+          return (
+            <details key={s.id} className={`isec ${cur ? "cur" : ""}`} open={cur}>
+              <summary className="isech">
+                <span style={{ flex: 1 }}>
+                  <b>
+                    <Bd>{s.title}</Bd>
+                  </b>
+                </span>
+                {v.student && s.kind === "chapter" && <span className="xs mut">{y}%</span>}
+                {v.student && y === 100 && <Ic n="check" c="donec" />}
+                <span className="chev">
+                  <Ic n="chev" />
+                </span>
+              </summary>
+              <div className="isecb">
+                <SectionBody s={s} v={v} cur={id} />
+              </div>
+            </details>
+          );
+        })}
+    </>
   );
   const mine = sec.items.filter((k) => !k.soon || drafts);
-  const near = (k?: (typeof flat)[number]) => k && { href: `/lesson/${k.id}`, title: shortTitle(k.title) }, pn = { prev: near(prev), next: near(next) };
+  const near = (k?: (typeof flat)[number]) => k && { href: `/lesson/${k.id}`, title: shortTitle(k.title) },
+    pn = { prev: near(prev), next: near(next) };
   const head = (
-    <div><div className="row"><span className="chip">{x.exam?.minutes ? "اختبار تجريبي" : flat[at]?.drill ? DRILL : TYPE_LABEL[i.type]}</span><BadgeChip b={i.badge} />{!!x.asset?.durationSec && <span className="chip"><Ic n="clock" /> {duration(x.asset.durationSec)}</span>}{i.isFree && !v.own && <span className="chip ok">مجاني</span>}{i.status === "draft" && <span className="chip warn">مسودة</span>}</div>
-      <h1 style={{ fontSize: "clamp(22px,3.4vw,30px)", margin: "10px 0 0" }}><Bd>{shortTitle(i.title)}</Bd></h1>{i.note && <div className="alert info sm" style={{ marginTop: 10 }}><Ic n="note" /><span style={{ whiteSpace: "pre-wrap" }}><Bd>{i.note}</Bd></span></div>}</div>
+    <div>
+      <div className="row">
+        <span className="chip">
+          {x.exam?.minutes ? "اختبار تجريبي" : flat[at]?.drill ? DRILL : TYPE_LABEL[i.type]}
+        </span>
+        <BadgeChip b={i.badge} />
+        {!!x.asset?.durationSec && (
+          <span className="chip">
+            <Ic n="clock" /> {duration(x.asset.durationSec)}
+          </span>
+        )}
+        {i.isFree && !v.own && <span className="chip ok">مجاني</span>}
+        {i.status === "draft" && <span className="chip warn">مسودة</span>}
+      </div>
+      <h1 style={{ fontSize: "clamp(22px,3.4vw,30px)", margin: "10px 0 0" }}>
+        <Bd>{shortTitle(i.title)}</Bd>
+      </h1>
+      {i.note && (
+        <div className="alert info sm" style={{ marginTop: 10 }}>
+          <Ic n="note" />
+          <span style={{ whiteSpace: "pre-wrap" }}>
+            <Bd>{i.note}</Bd>
+          </span>
+        </div>
+      )}
+    </div>
   );
   const frees = t.items.filter((k) => k.isFree && k.live);
-  const mock = i.type === "exam" ? x.exam?.minutes ?? null : null, isVid = i.type === "video" || (i.type === "exam" && !mock);
-  const solution = <>{mock && media}{x.vids.length > 0 && <div><h3>فيديوهات الحل</h3><div className="stamps">{x.vids.map((k) => <Link key={k.id} scroll={false} className={`btn ${k.id === vid?.id ? "soft" : ""}`} href={`/lesson/${id}?v=${k.id}`}><Bd>{k.title}</Bd>{k.durationSec > 0 && ` · ${duration(k.durationSec)}`}</Link>)}</div></div>}{x.exam?.answersMediaId && <FileButton itemId={id} mediaId={x.exam.answersMediaId} label="نموذج الإجابة" sub="PDF" open />}</>;
-  return (
-    <section className={`band lcol cc${coverOf(c)}`}><div className="wrap">
-      <div className="ltop"><div className="lback">{plan && <BackLink cls="btn s" href={`/plan/${plan.p.id}`}><Ic n="prev" /> رجوع للخطة</BackLink>}<nav className="crumbs" aria-label="مسار التنقل"><BackLink cls="cback" href={`/courses/${c.slug}?open=${sec.id}`}>{!plan && <Ic n="prev" />}<Bd>{c.name}</Bd></BackLink><span>›</span><span><Bd>{sec.title}</Bd></span>{folder && <><span>›</span><span><Bd>{folder.path}</Bd></span></>}</nav></div><IndexToggle off={hideIdx} /></div>
-      <div className="lsn" data-idx={hideIdx ? "off" : "on"}><Stage id={id}>
-        {isVid ? <>{media}{head}</> : <>{head}{!mock && media}</>}
-        <div className="lact">
-          {student ? <LessonActions key={id} itemId={id} done={done || !!sent[0]} fav={!!fav[0]} canDone={i.type !== "quiz" && i.type !== "survey"} course={c.name} /> : null}
+  const mock = i.type === "exam" ? (x.exam?.minutes ?? null) : null,
+    isVid = i.type === "video" || (i.type === "exam" && !mock);
+  const solution = (
+    <>
+      {mock && media}
+      {x.vids.length > 0 && (
+        <div>
+          <h3>فيديوهات الحل</h3>
+          <div className="stamps">
+            {x.vids.map((k) => (
+              <Link
+                key={k.id}
+                scroll={false}
+                className={`btn ${k.id === vid?.id ? "soft" : ""}`}
+                href={`/lesson/${id}?v=${k.id}`}
+              >
+                <Bd>{k.title}</Bd>
+                {k.durationSec > 0 && ` · ${duration(k.durationSec)}`}
+              </Link>
+            ))}
+          </div>
         </div>
-        {!v.own && !v.staff && i.isFree && <FreeEnd itemId={id} course={c.name} slug={c.slug} price={readiness(t).soon ? null : priceNow(c)} next={near(frees[frees.findIndex((k) => k.id === id) + 1])} guest={!user} />}
-        <LessonNear {...pn} />
-        {i.type === "exam" && x.exam?.questionsMediaId && <FileButton itemId={id} mediaId={x.exam.questionsMediaId} label="ورقة الأسئلة" sub="PDF" open />}
-        {i.type === "exam" && x.exam && !x.vids.length && !x.exam.questionsMediaId && !x.exam.answersMediaId && <div className="card empty">ما انرفعت ملفات الاختبار للحين.</div>}
-        {i.type === "exam" && x.exam && (mock ? <MockExam id={id} minutes={mock}>{solution}</MockExam> : solution)}
-        {x.stamps.length > 0 && <div><h3>الفواصل الزمنية</h3><Stamps list={x.stamps} files={x.code.flatMap((f) => f.exercises)} /></div>}
-        {i.type === "video" && x.code.length > 0 && <div><h3><Ic n="code" /> ملفات الحل</h3><CodeView files={x.code} groups={sol?.codeGroups} by={by} download={sol?.allowDownload ?? false} /></div>}
-        {i.type === "video" && (i.body || i.code) && <div className="card">{i.body && <Prose>{i.body}</Prose>}{i.code && <CodeBlock code={i.code} />}</div>}
-        <LessonFaq list={faqs} />
-        {student && i.type !== "survey" && <AskBox key={`a${id}`} itemId={id} course={c.name} section={sec.title} lesson={i.title} video={i.type === "video"} whatsapp={site.askWhatsapp || site.whatsapp} />}
-        {student && i.type === "video" && <NotesBox key={id} itemId={id} initial={myNotes} />}
-        {videoOfCode[0] && <Link className="file" href={`/lesson/${videoOfCode[0].id}`} style={{ color: "var(--ink)" }}><span className="tic t-video"><Ic n="video" /></span><span style={{ flex: 1 }}>شاهد فيديو الحل<span className="xs mut" style={{ display: "block" }}><Bd>{videoOfCode[0].title}</Bd></span></span><Ic n="next" /></Link>}
-        {i.type === "pdf" && i.mediaId && <FileButton itemId={id} mediaId={i.mediaId} label={x.asset?.name ?? i.title} sub={x.asset ? bytes(x.asset.size) : "PDF"} open shown />}
-        {x.files.length > 0 && <div><h3>الملفات المرفقة</h3><div className="grid" style={{ gap: 8 }}>{x.files.map((f) => <FileButton key={f.id} itemId={id} mediaId={f.mediaId} label={f.label} sub={bytes(f.size)} open />)}</div></div>}
-      </Stage><aside className="idx card" aria-label="فهرس المادة">{index}</aside></div>
-    </div>
-      <LessonBar {...pn} tone={`cc${coverOf(c)}`} where={<><Bd>{sec.title.split("|")[0].trim()}</Bd>، {Math.max(1, mine.findIndex((k) => k.id === id) + 1)} من {Math.max(1, mine.length)}</>}>{index}</LessonBar></section>
+      )}
+      {x.exam?.answersMediaId && (
+        <FileButton itemId={id} mediaId={x.exam.answersMediaId} label="نموذج الإجابة" sub="PDF" open />
+      )}
+    </>
+  );
+  return (
+    <section className={`band lcol cc${coverOf(c)}`}>
+      <div className="wrap">
+        <div className="ltop">
+          <div className="lback">
+            {plan && (
+              <BackLink cls="btn s" href={`/plan/${plan.p.id}`}>
+                <Ic n="prev" /> رجوع للخطة
+              </BackLink>
+            )}
+            <nav className="crumbs" aria-label="مسار التنقل">
+              <BackLink cls="cback" href={`/courses/${c.slug}?open=${sec.id}`}>
+                {!plan && <Ic n="prev" />}
+                <Bd>{c.name}</Bd>
+              </BackLink>
+              <span>›</span>
+              <span>
+                <Bd>{sec.title}</Bd>
+              </span>
+              {folder && (
+                <>
+                  <span>›</span>
+                  <span>
+                    <Bd>{folder.path}</Bd>
+                  </span>
+                </>
+              )}
+            </nav>
+          </div>
+          <IndexToggle off={hideIdx} />
+        </div>
+        <div className="lsn" data-idx={hideIdx ? "off" : "on"}>
+          <Stage id={id}>
+            {isVid ? (
+              <>
+                {media}
+                {head}
+              </>
+            ) : (
+              <>
+                {head}
+                {!mock && media}
+              </>
+            )}
+            <div className="lact">
+              {student ? (
+                <LessonActions
+                  key={id}
+                  itemId={id}
+                  done={done || !!sent[0]}
+                  fav={!!fav[0]}
+                  canDone={i.type !== "quiz" && i.type !== "survey"}
+                  course={c.name}
+                />
+              ) : null}
+            </div>
+            {!v.own && !v.staff && i.isFree && (
+              <FreeEnd
+                itemId={id}
+                course={c.name}
+                slug={c.slug}
+                price={readiness(t).soon ? null : priceNow(c)}
+                next={near(frees[frees.findIndex((k) => k.id === id) + 1])}
+                guest={!user}
+              />
+            )}
+            <LessonNear {...pn} />
+            {i.type === "exam" && x.exam?.questionsMediaId && (
+              <FileButton itemId={id} mediaId={x.exam.questionsMediaId} label="ورقة الأسئلة" sub="PDF" open />
+            )}
+            {i.type === "exam" &&
+              x.exam &&
+              !x.vids.length &&
+              !x.exam.questionsMediaId &&
+              !x.exam.answersMediaId && <div className="card empty">ما انرفعت ملفات الاختبار للحين.</div>}
+            {i.type === "exam" &&
+              x.exam &&
+              (mock ? (
+                <MockExam id={id} minutes={mock}>
+                  {solution}
+                </MockExam>
+              ) : (
+                solution
+              ))}
+            {x.stamps.length > 0 && (
+              <div>
+                <h3>الفواصل الزمنية</h3>
+                <Stamps list={x.stamps} files={x.code.flatMap((f) => f.exercises)} />
+              </div>
+            )}
+            {i.type === "video" && x.code.length > 0 && (
+              <div>
+                <h3>
+                  <Ic n="code" /> ملفات الحل
+                </h3>
+                <CodeView
+                  files={x.code}
+                  groups={sol?.codeGroups}
+                  by={by}
+                  download={sol?.allowDownload ?? false}
+                />
+              </div>
+            )}
+            {i.type === "video" && (i.body || i.code) && (
+              <div className="card">
+                {i.body && <Prose>{i.body}</Prose>}
+                {i.code && <CodeBlock code={i.code} />}
+              </div>
+            )}
+            <LessonFaq list={faqs} />
+            {student && i.type !== "survey" && (
+              <AskBox
+                key={`a${id}`}
+                itemId={id}
+                course={c.name}
+                section={sec.title}
+                lesson={i.title}
+                video={i.type === "video"}
+                whatsapp={site.askWhatsapp || site.whatsapp}
+              />
+            )}
+            {student && i.type === "video" && <NotesBox key={id} itemId={id} initial={myNotes} />}
+            {videoOfCode[0] && (
+              <Link className="file" href={`/lesson/${videoOfCode[0].id}`} style={{ color: "var(--ink)" }}>
+                <span className="tic t-video">
+                  <Ic n="video" />
+                </span>
+                <span style={{ flex: 1 }}>
+                  شاهد فيديو الحل
+                  <span className="xs mut" style={{ display: "block" }}>
+                    <Bd>{videoOfCode[0].title}</Bd>
+                  </span>
+                </span>
+                <Ic n="next" />
+              </Link>
+            )}
+            {i.type === "pdf" && i.mediaId && (
+              <FileButton
+                itemId={id}
+                mediaId={i.mediaId}
+                label={x.asset?.name ?? i.title}
+                sub={x.asset ? bytes(x.asset.size) : "PDF"}
+                open
+                shown
+              />
+            )}
+            {x.files.length > 0 && (
+              <div>
+                <h3>الملفات المرفقة</h3>
+                <div className="grid" style={{ gap: 8 }}>
+                  {x.files.map((f) => (
+                    <FileButton
+                      key={f.id}
+                      itemId={id}
+                      mediaId={f.mediaId}
+                      label={f.label}
+                      sub={bytes(f.size)}
+                      open
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </Stage>
+          <aside className="idx card" aria-label="فهرس المادة">
+            {index}
+          </aside>
+        </div>
+      </div>
+      <LessonBar
+        {...pn}
+        tone={`cc${coverOf(c)}`}
+        where={
+          <>
+            <Bd>{sec.title.split("|")[0].trim()}</Bd>، {Math.max(1, mine.findIndex((k) => k.id === id) + 1)}{" "}
+            من {Math.max(1, mine.length)}
+          </>
+        }
+      >
+        {index}
+      </LessonBar>
+    </section>
   );
 }

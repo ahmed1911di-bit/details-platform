@@ -14,19 +14,27 @@ export async function POST(req: Request) {
   if (env.payment() !== "moyasar") return new Response(null, { status: 404 });
   const q = new URL(req.url).searchParams;
   const signedOrder = q.get("order");
-  const body = (await req.json().catch(() => ({}))) as { id?: string; type?: string; secret_token?: string; data?: { id?: string; invoice_id?: string; status?: string; verification_code?: string } };
+  const body = (await req.json().catch(() => ({}))) as {
+    id?: string;
+    type?: string;
+    secret_token?: string;
+    data?: { id?: string; invoice_id?: string; status?: string; verification_code?: string };
+  };
   let orderId: string | null = null;
   if (signedOrder) {
     if (!validCallback(signedOrder, q.get("t") ?? "")) return new Response(null, { status: 401 });
     orderId = signedOrder;
   } else {
-    if (!body.secret_token || !safeEqual(body.secret_token, need("MOYASAR_WEBHOOK_SECRET"))) return new Response(null, { status: 401 });
+    if (!body.secret_token || !safeEqual(body.secret_token, need("MOYASAR_WEBHOOK_SECRET")))
+      return new Response(null, { status: 401 });
     const ref = body.data?.invoice_id;
     if (body.type === "payment_refunded" && body.data?.id) {
       const [o] = await db.select().from(orders).where(eq(orders.paymentRef, body.data.id));
       if (o) await applyRefund(o, null);
     }
-    if (ref) orderId = (await db.select({ id: orders.id }).from(orders).where(eq(orders.providerRef, ref)))[0]?.id ?? null;
+    if (ref)
+      orderId =
+        (await db.select({ id: orders.id }).from(orders).where(eq(orders.providerRef, ref)))[0]?.id ?? null;
   }
   try {
     if (orderId) await reconcile(orderId);

@@ -2,7 +2,10 @@ import type { AnswerValue } from "@/db/schema";
 
 export type GradeQ = {
   type: "mcq" | "output" | "error" | "complete" | "code" | "essay";
-  correctIndex: number; errorLine: number; accepted: string[]; caseSensitive: boolean;
+  correctIndex: number;
+  errorLine: number;
+  accepted: string[];
+  caseSensitive: boolean;
 };
 
 /** أسئلة يصححها المدرس بنفسه */
@@ -11,11 +14,21 @@ const lower = (s: string, cs: boolean) => (cs ? s : s.toLowerCase());
 
 /** مخرج البرنامج: نتجاهل المسافات في أطراف الأسطر وتكرار المسافات والأسطر الفاضية في البداية والنهاية */
 export const normOutput = (s: string, cs = true) =>
-  lower(String(s ?? "").replace(/\r/g, "").split("\n").map((l) => l.replace(/[ \t\u00a0]+/g, " ").trim()).join("\n").replace(/^\n+|\n+$/g, ""), cs);
+  lower(
+    String(s ?? "")
+      .replace(/\r/g, "")
+      .split("\n")
+      .map((l) => l.replace(/[ \t\u00a0]+/g, " ").trim())
+      .join("\n")
+      .replace(/^\n+|\n+$/g, ""),
+    cs,
+  );
 
 /** سطر كود: نتجاهل المسافات خارج النصوص والفاصلة المنقوطة الأخيرة، ونحافظ على ما داخل علامات التنصيص */
 export function normCode(s: string, cs = true) {
-  const src = String(s ?? "").replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+  const src = String(s ?? "")
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'");
   let out = "";
   for (const m of src.matchAll(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\s+|[A-Za-z0-9_$]+|[^\s]/g)) {
     const t = m[0];
@@ -33,22 +46,36 @@ export const isBlank = (type: GradeQ["type"], a: AnswerValue | undefined) => {
   if (type === "mcq") return typeof a !== "number";
   if (type === "output" || type === "essay") return !String(a).trim();
   if (type === "code") return typeof a !== "object" || !("src" in a) || (!a.src.trim() && !a.files.length);
-  if (type === "complete") return typeof a !== "object" || !("blanks" in a) || !a.blanks.length || a.blanks.some((x) => !x?.trim());
+  if (type === "complete")
+    return typeof a !== "object" || !("blanks" in a) || !a.blanks.length || a.blanks.some((x) => !x?.trim());
   return typeof a !== "object" || !("line" in a) || (!a.line && !a.fix?.trim());
 };
 
 /** كل فراغ لحاله. accepted[k] فيها إجابات الفراغ k المقبولة، سطر لكل إجابة */
 export function gradeBlanks(q: GradeQ, a: AnswerValue | undefined): boolean[] {
   const mine = typeof a === "object" && a && "blanks" in a ? a.blanks : [];
-  return q.accepted.map((x, k) => { const v = normCode(mine[k] ?? "", q.caseSensitive); return !!v && x.split("\n").some((y) => y.trim() && normCode(y, q.caseSensitive) === v); });
+  return q.accepted.map((x, k) => {
+    const v = normCode(mine[k] ?? "", q.caseSensitive);
+    return !!v && x.split("\n").some((y) => y.trim() && normCode(y, q.caseSensitive) === v);
+  });
 }
 
 export function gradeAnswer(q: GradeQ, a: AnswerValue | undefined): boolean {
   if (manual(q.type) || isBlank(q.type, a)) return false; // الكود يصححه المدرس
   if (q.type === "mcq") return a === q.correctIndex;
-  if (q.type === "output") return typeof a === "string" && q.accepted.some((x) => normOutput(x, q.caseSensitive) === normOutput(a, q.caseSensitive));
+  if (q.type === "output")
+    return (
+      typeof a === "string" &&
+      q.accepted.some((x) => normOutput(x, q.caseSensitive) === normOutput(a, q.caseSensitive))
+    );
   if (q.type === "complete") return gradeBlanks(q, a).every(Boolean);
-  return typeof a === "object" && a !== null && "line" in a && Number(a.line) === q.errorLine && q.accepted.some((x) => normCode(x, q.caseSensitive) === normCode(a.fix, q.caseSensitive));
+  return (
+    typeof a === "object" &&
+    a !== null &&
+    "line" in a &&
+    Number(a.line) === q.errorLine &&
+    q.accepted.some((x) => normCode(x, q.caseSensitive) === normCode(a.fix, q.caseSensitive))
+  );
 }
 
 function distance(a: string, b: string) {
@@ -56,7 +83,8 @@ function distance(a: string, b: string) {
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
     const cur = [i];
-    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    for (let j = 1; j <= b.length; j++)
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
     prev = cur;
   }
   return prev[b.length];
@@ -76,4 +104,3 @@ export function isClose(q: GradeQ, a: AnswerValue | undefined): boolean {
     return distance(mine, t) <= Math.max(2, Math.ceil(t.length * 0.35));
   });
 }
-

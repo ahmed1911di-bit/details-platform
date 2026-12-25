@@ -24,7 +24,7 @@ Every row is `POST /api/a/<name>` with a JSON body. Success: 200 + JSON. Failure
 
 Shared shapes:
 
-- `target`: `discriminatedUnion("via", [object({ via: literal("phone"), value: phone }), object({ via: literal("email"), value: email })])`
+- `target`: `discriminatedUnion("via", [ object({ via: literal("phone"), value: phone }), object({ via: literal("email"), value: email }), ])`
 - `identity`: `string.trim.min(1).max(200).transform((s) => (s.includes("@") ? { via: "email", value: s } : { via: "phone", value: s })).pipe(target)`
 - `pass`: `string.min(1).max(200)`
 - `codeIn`: `string.regex(/^\d{4}$/)`
@@ -74,7 +74,7 @@ Shared shapes:
 - `id`: `uuid`
 - `sec`: `number.int.min(0).max(100_000)`
 - `noteText`: `string.trim.min(1).max(1000)`
-- `answer`: `union([number.int.min(0).max(20), string.max(5000), object({ line: number.int.min(0).max(9999), fix: string.max(1000) }), object({ blanks: array(string.max(300)).max(20) }), object({ src: string.max(40_000), files: array(object({ name: string.max(120), code: s`
+- `answer`: `union([ number.int.min(0).max(20), string.max(5000), object({ line: number.int.min(0).max(9999), fix: string.max(1000) }), object({ blanks: array(string.max(300)).max(20) }), object({ src: string.max(40_000), files: array(object({ name: string.max(120), code: `
 
 ## Admin: content
 
@@ -89,7 +89,7 @@ Shared shapes:
 | `folderSave` | perm: content | `{ id, name: fname, parentId: id.nullable }` |
 | `folderDelete` | perm: content | `{ id }` |
 | `folderOrder` | perm: content | `{ sectionId: id, ids: array(id).max(200) }` |
-| `itemAdd` | perm: content | `{ sectionId: id, folderId: id.nullable.default(null), type: enum(["video", "pdf", "html", "text", "code", "quiz", "exam"]), title, status: status.default("draft"), mediaId: id.nullable.default(null), }` |
+| `itemAdd` | perm: content | `{ sectionId: id, folderId: id.nullable.default(null), type: enum(["video", "pdf", "html", "text", "code", "quiz", "exam"]), title, status: status.default("draft"), mediaId: id.nullable.default(null) }` |
 | `itemSave` | perm: content | `{ id, title: title.optional, status: status.optional, publishOn: day.nullable.optional, isFree: boolean.optional, tags: array(string.trim.min(1).max(40)).max(15).optional, body: string.max(50_000).optional, code: string.max(100_000).optional, allowDownload: boolean.optional, mediaId: id.nullable.optional, solutionItemId: id.nullable.optional, badge: enum(BADGE_KEYS).nullable.optional, note: string.trim.max(500).optio …` |
 | `itemDelete` | perm: content | `{ id }` |
 | `itemsMove` | perm: content | `{ ids: array(id).min(1).max(200), sectionId: id, folderId: id.nullable }` |
@@ -102,7 +102,7 @@ Shared shapes:
 | `codeGroupsSave` | perm: content | `{ itemId: id, groups: array(exName).min(1).max(20).nullable, rename: { from: exName, to: exName }).optional }` |
 | `javaOrder` | perm: content | `{ itemId: id, ids: array(id).max(200) }` |
 | `javaDelete` | perm: content | `{ id }` |
-| `examSave` | perm: content | `{ itemId: id, kind: enum(EXAM_KINDS), minutes: number.int.min(1).max(300).nullable.default(null), termLabel: string.trim.max(60), doctor: string.trim.max(60), chapters: array(number.int.min(1).max(40)).max(40), questionsMediaId: id.nullable, answersMediaId: id.nullable, videos: array({ mediaId: id, title })).max(40), }` |
+| `examSave` | perm: content | `{ itemId: id, kind: enum(EXAM_KINDS), minutes: number.int.min(1).max(300).nullable.default(null), termLabel: string.trim.max(60), doctor: string.trim.max(60), chapters: array(number.int.min(1).max(40)).max(40), questionsMediaId: id.nullable, answersMediaId: id.nullable, videos: array({ mediaId: id, title })).max(40) }` |
 | `cloneCourse` | perm: content | `{ courseId: id, label: string.trim.min(1).max(60) }` |
 | `cloneActivate` | perm: content | `{ courseId: id }` |
 | `cloneDelete` | perm: content | `{ courseId: id }` |
@@ -114,10 +114,10 @@ Shared shapes:
 | `mediaDelete` | perm: media | `{ id }` |
 | `bulkPreview` | perm: bulk | `{ b64: string.max(14_000_000) }` |
 | `bulkImport` | perm: bulk | `{ rows: array(array(string.max(5000)).length(BULK_COLS.length)).min(1).max(2000) }` |
-| `quizSettings` | perm: quizzes | `{ itemId: id, ...how }` |
-| `quizAdd` | perm: quizzes | `{ sectionId: id, folderId: id.nullable, title, ...how }` |
+| `quizSettings` | perm: quizzes | `{ itemId: id,...how }` |
+| `quizAdd` | perm: quizzes | `{ sectionId: id, folderId: id.nullable, title,...how }` |
 | `quizPlace` | perm: quizzes | `{ itemId: id, sectionId: id, folderId: id.nullable, title, status: enum(["draft", "published", "soon"]), isFree: boolean.optional }` |
-| `questionSave` | perm: quizzes | `{ id: id.optional, itemId: id, type: enum(Object.keys(QTYPE) as [QType, ...QType[]]), points: number.int.min(1).max(100).default(1), answerMode: enum(["text", "file", "both"]).default("both"), fileMediaId: id.nullable.default(null), prompt: string.trim.max(3000), code: string.max(20_000).default(""), options: array(string.trim.max(1000)).max(8).default([]), correctIndex: number.int.min(0).max(7).default(0), errorLine …` |
+| `questionSave` | perm: quizzes | `{ id: id.optional, itemId: id, type: enum(Object.keys(QTYPE) as [QType,...QType[]]), points: number.int.min(1).max(100).default(1), answerMode: enum(["text", "file", "both"]).default("both"), fileMediaId: id.nullable.default(null), prompt: string.trim.max(3000), code: string.max(20_000).default(""), options: array(string.trim.max(1000)).max(8).default([]), correctIndex: number.int.min(0).max(7).default(0), errorLine: …` |
 | `questionsImport` | perm: quizzes | `{ itemId: id, b64: string.max(14_000_000), save: boolean }` |
 | `questionDelete` | perm: quizzes | `{ id }` |
 | `questionOrder` | perm: quizzes | `{ itemId: id, ids: array(id).max(200) }` |
@@ -170,15 +170,15 @@ Shared shapes:
 | `extendOne` | perm: terms | `{ contact: string.trim.min(1), courseId: id, until: day }` |
 | `marketerSave` | perm: marketers | `{ id: id.optional, name: line(, 80), contact: string.trim.max(120).default(""), rate: number.int.min(0).max(100).default(0), note: string.trim.max(500).default(""), active: boolean.default(true) }` |
 | `marketerDelete` | perm: marketers | `{ id }` |
-| `couponSave` | perm: coupons | `{ id, ...couponBits }` |
-| `couponAdd` | perm: coupons | `{ code: string.trim.toUpperCase.regex(/^[A-Z0-9_-]{3,24}$/), type: enum(["pct", "amt"]), value: number.positive, ...couponBits }` |
+| `couponSave` | perm: coupons | `{ id,...couponBits }` |
+| `couponAdd` | perm: coupons | `{ code: string.trim.toUpperCase.regex(/^[A-Z0-9_-]{3,24}$/), type: enum(["pct", "amt"]), value: number.positive,...couponBits }` |
 | `couponToggle` | perm: coupons | `{ id, active: boolean }` |
 | `refund` | perm: refunds | `{ orderId: id, reason: line }` |
 | `assistantAdd` | perm: assistants | `{ name: line(, 80), contact: string.trim.min(1), perms }` |
 | `assistantPerms` | perm: assistants | `{ userId: id, perms }` |
 | `assistantRemove` | perm: assistants | `{ userId: id }` |
-| `siteSave` | cfg | `{ heroTitle: opt(80).default(""), heroText: opt(300).default(""), showPath: boolean.default(true), teacher: opt(80), bio: opt(5000), aboutShort: opt(500), introMediaId: id.nullable, introAt: enum(["top", "own"]).default("top"), whatsapp: union([literal(""), phone]), askWhatsapp: union([literal(""), phone]).default(""), email: union([literal(""), email]), telegram: http, x: http, }` |
-| `courseAdd` | cfg | `{ ...courseBits, price: number.min(0).max(10_000), chapters: array(string.trim.min(1).max(150)).max(40).default([]) }` |
+| `siteSave` | cfg | `{ heroTitle: opt(80).default(""), heroText: opt(300).default(""), showPath: boolean.default(true), teacher: opt(80), bio: opt(5000), aboutShort: opt(500), introMediaId: id.nullable, introAt: enum(["top", "own"]).default("top"), whatsapp: union([literal(""), phone]), askWhatsapp: union([literal(""), phone]).default(""), email: union([literal(""), email]), telegram: http, x: http }` |
+| `courseAdd` | cfg | `{...courseBits, price: number.min(0).max(10_000), chapters: array(string.trim.min(1).max(150)).max(40).default([]) }` |
 | `courseShow` | cfg | `{ id, hidden: boolean }` |
 | `courseDelete` | cfg | `{ id }` |
 | `courseSave` | cfg | `{ id, name: courseBits.name.optional, nameAr: courseBits.nameAr.optional, code: courseBits.code.optional, description: opt(600), price: number.min(0).max(10_000), groupUrl: http, alertsUrl: http.optional, introMediaId: id.nullable, groupPrice: number.min(1).max(10_000).nullable.default(null), groupMin: number.int.min(2).max(50).default(5), salePrice: number.min(1).max(10_000).nullable.default(null), saleUntil: iso.da …` |
@@ -193,5 +193,5 @@ Shared shapes:
 - `day`: `iso.date`
 - `hour`: `string.regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable.default(null)`
 - `step`: `object({ title: string.trim.max(200), text: string.trim.max(10_000), itemIds: array(id).max(60) })`
-- `perms`: `array(enum(ASSIGNABLE.map((a) => a.key) as [string, ...string[]])).max(20)`
-- `http`: `union([literal(""), url.refine((u) => /^https:\/\//.test(u))])`
+- `perms`: `array(enum(ASSIGNABLE.map((a) => a.key) as [string,...string[]])).max(20)`
+- `http`: `union([ literal(""), url.refine((u) => /^https:\/\//.test(u)), ])`

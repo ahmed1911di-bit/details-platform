@@ -8,7 +8,11 @@ export function sameOrigin(req: Request) {
   const o = req.headers.get("origin");
   if (!o) return false;
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
-  try { return new URL(o).host === host || o === siteUrl(); } catch { return false; }
+  try {
+    return new URL(o).host === host || o === siteUrl();
+  } catch {
+    return false;
+  }
 }
 export async function respond(run: () => Promise<unknown>) {
   try {

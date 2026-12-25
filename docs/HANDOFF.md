@@ -53,7 +53,7 @@ The interface shows access states. It does not protect anything by itself.
 
 - Today: `video` checks access and returns `{ url, duration }`. The URL is signed and lasts 2 hours, but **it works for anyone who has it**.
 - Needed: tie the URL to the session or device, shorten it, and renew it during playback. With Bunny, use token authentication and disable MP4 fallback.
-- The student's number drifts over the video on the page. It is a deterrent only: it can be removed in the browser, and it does not appear in the iPhone's own full-screen player. A burned-in mark or DRM has to come from the video host.
+- There is no visible watermark, by the owner's decision (section 11 of the requirements). Do not add one over the video. Protection has to come from the link and, if needed, DRM from the video host.
 - The player reads the HTTP status of `video`: 401 signed out, 403 no subscription, 410 link expired or revoked, 429 too many, 0 offline. 410 is not sent today; use it if you add revocation.
 
 ### 2.5 Interface-only features
@@ -104,7 +104,6 @@ Open `/states` on any non-production copy. It shows every state that depends on 
 
 - In the admin course tree, section headers contain buttons. They work by keyboard, but some screen readers may not announce them well.
 - Sign-up reveals that a number or email is already registered. Sign-in and password reset do not.
-- The number shown over videos is not mentioned in the privacy text yet. The owner should add it.
 - Not tested: Firefox, Edge, physical phones, a real screen reader user, real payment, real SMS, real email.
 
 ## 8. Run and test

@@ -1008,26 +1008,8 @@ body:has(.pvbar) .rbb {
   border-radius: 16px;
   background: var(--card);
 }
-.rq .q.fwd {
-  animation: bkfwd 0.26s cubic-bezier(0.2, 0.8, 0.3, 1);
-}
-.rq .q.bwd {
-  animation: bkbwd 0.26s cubic-bezier(0.2, 0.8, 0.3, 1);
-}
-.rq .shown .vd {
+.rq .fresh .vd {
   animation: bkpop 0.32s cubic-bezier(0.3, 1.5, 0.5, 1);
-}
-@keyframes bkfwd {
-  from {
-    opacity: 0;
-    transform: translateX(-34px);
-  }
-}
-@keyframes bkbwd {
-  from {
-    opacity: 0;
-    transform: translateX(34px);
-  }
 }
 /* الجواب الغلط يهتز مرة وحدة لحظة ما ينكشف */
 .rq .fresh .opt.wrong,
@@ -1103,11 +1085,11 @@ body:has(.pvbar) .rbb {
 .bkbars .prog i {
   display: block;
 }
-.rv {
+.bkrv {
   margin-top: 10px;
   padding: 0 !important;
 }
-.rv > summary {
+.bkrv > summary {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1116,16 +1098,16 @@ body:has(.pvbar) .rbb {
   cursor: pointer;
   list-style: none;
 }
-.rv > summary::-webkit-details-marker {
+.bkrv > summary::-webkit-details-marker {
   display: none;
 }
-.rv .q1 {
+.bkrv .q1 {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.rv > div {
+.bkrv > div {
   padding: 0 16px 18px;
 }
 .dot {

@@ -11,6 +11,7 @@ import { Ask, Code, Shown, toneOf } from "./bank-show";
 import { call, Modal, Switch, toast } from "./client";
 import { intoView } from "./tabs";
 import { QInput } from "./quiz";
+import { Slide } from "./slide";
 import { Bd, Ic } from "./ui";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -465,6 +466,7 @@ export function BankRun({
     over = useRef(false),
     nav = useRef<HTMLElement>(null),
     box = useRef<HTMLDivElement>(null);
+  const shift = useRef(0);
   const push = async (at: number, last = false) => {
     const d = dirty.current;
     dirty.current = {};
@@ -547,7 +549,9 @@ export function BankRun({
     setDir(n - k);
     setFresh(-1);
     setK(n);
-    scrollTo(0, 0);
+    const y = scrollY;
+    scrollTo({ top: 0, behavior: "auto" });
+    shift.current = y - scrollY;
     void push(items[n].i);
   };
   /** نرفع نتيجة الإجابة لمكان واضح إذا طلعت تحت الشاشة */
@@ -661,25 +665,24 @@ export function BankRun({
         </div>
       </div>
       <div className="wrap rq" ref={box}>
-        <div
-          key={i}
-          className={`card q ${dir > 0 ? "fwd" : dir < 0 ? "bwd" : ""} ${shown ? "shown" : ""} ${shown && fresh === i ? "fresh" : ""}`}
-        >
-          {secs[x.sec] && <div className="rsec">{secs[x.sec]}</div>}
-          <Head x={x} exam={exam} />
-          <Ask q={x.q} />
-          <Prev l={x.prev} />
-          {shown ? (
-            <Shown q={x.q} a={ans[i]} r={shown} again={() => void again()} mark={(v) => void mark(v)} />
-          ) : (
-            <div inert={busy}>
-              {x.q.code && !["complete", "error"].includes(x.q.type) && (x.q.type !== "code" || x.q.show) && (
-                <Code code={x.q.code} />
-              )}
-              <QInput q={x.q} value={ans[i]} set={set} scope="b" />
-            </div>
-          )}
-          <Srcs l={x.sources} />
+        <div className={`card q ${shown ? "shown" : ""} ${shown && fresh === i ? "fresh" : ""}`}>
+          <Slide k={k} shift={shift}>
+            {secs[x.sec] && <div className="rsec">{secs[x.sec]}</div>}
+            <Head x={x} exam={exam} />
+            <Ask q={x.q} />
+            <Prev l={x.prev} />
+            {shown ? (
+              <Shown q={x.q} a={ans[i]} r={shown} again={() => void again()} mark={(v) => void mark(v)} />
+            ) : (
+              <div inert={busy}>
+                {x.q.code &&
+                  !["complete", "error"].includes(x.q.type) &&
+                  (x.q.type !== "code" || x.q.show) && <Code code={x.q.code} />}
+                <QInput q={x.q} value={ans[i]} set={set} scope="b" />
+              </div>
+            )}
+            <Srcs l={x.sources} />
+          </Slide>
         </div>
       </div>
       <div className="rbb">
@@ -982,7 +985,7 @@ function Review({
 }) {
   const [o, setO] = useState(false);
   return (
-    <details className="card rv" onToggle={(e) => e.currentTarget.open && setO(true)}>
+    <details className="card bkrv" onToggle={(e) => e.currentTarget.open && setO(true)}>
       <summary>
         <i className={`dot ${toneOf(r)}`} />
         <b>{n}</b>

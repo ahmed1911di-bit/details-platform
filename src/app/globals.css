@@ -4801,6 +4801,34 @@ main p > a:not(.btn) {
   overflow: clip;
   overflow-clip-margin: 14px;
 }
+.slide,
+.slide > div,
+.ppanels {
+  display: flow-root;
+}
+.slide,
+.ppanels {
+  position: relative;
+}
+/* الأقسام القصيرة ما تخلي الصفحة تنط لفوق */
+.ppanels {
+  min-height: 50svh;
+}
+.ppanels.sliding {
+  min-height: 0;
+  overflow: clip;
+  overflow-clip-margin: 14px;
+}
+.going {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  pointer-events: none;
+}
+.going * {
+  animation: none !important;
+  transition: none !important;
+}
 .slide > div > .card {
   margin-bottom: 0;
 }
@@ -6227,6 +6255,7 @@ main {
   background: none !important;
 }
 .mv-to {
+  transition: color 0.22s !important;
   box-shadow: none !important;
   border-color: transparent !important;
 }

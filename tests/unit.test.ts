@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { decodeHtml, embedHtml, isHtml, needsFrame } from "../src/lib/html";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -204,4 +205,8 @@ test("عنوان الدرس المختصر", async () => {
     title: "Constructors",
     chapter: "Chapter 1",
   });
+});
+
+test("ستايل البنك ما يستخدم اسم حركة الظهور (كان يشيل مسافات الكروت في الموقع كله)", () => {
+  assert.doesNotMatch(readFileSync("src/app/bank.css", "utf8"), /\.(rv|in|still|going|sliding|pill)\b/);
 });

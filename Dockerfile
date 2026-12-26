@@ -10,4 +10,4 @@ ENV NODE_ENV=production STORAGE_DIR=/data PORT=3000
 USER node
 EXPOSE 3000
 HEALTHCHECK CMD curl -fs http://127.0.0.1:${PORT}/api/health || exit 1
-CMD ["sh", "-c", "npm run db:migrate && npm run db:setup && npm run db:bank && npx next start -H 0.0.0.0 -p ${PORT}"]
+CMD ["sh", "-c", "npm run db:migrate && npm run db:setup && npx next start -H 0.0.0.0 -p ${PORT}"]

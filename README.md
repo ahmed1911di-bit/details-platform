@@ -13,8 +13,7 @@ Next.js 16 + TypeScript + PostgreSQL (Drizzle).
 cp .env.example .env      # عبّ DATABASE_URL و SESSION_SECRET و CRON_SECRET و ADMIN_PHONE
 npm install
 npm run db:migrate        # ينشئ الجداول
-npm run db:setup          # المواد الثلاث وفصولها وحساب المدير
-npm run db:bank           # بنك أسئلة Java 2 (مرة وحدة)
+npm run db:setup          # المواد الثلاث وفصولها، وبنك أسئلة Java 2، وحساب المدير
 npm run db:demo           # اختياري: محتوى تجريبي (ممنوع في الإنتاج)
 npm run dev               # http://localhost:3000
 ```

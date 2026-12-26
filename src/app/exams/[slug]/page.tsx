@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/nav";
 import { PageTop } from "@/components/pagetop";
 import type { Metadata } from "next";
 import { FileButton } from "@/components/pdf";
@@ -78,7 +79,13 @@ export default async function Exams({ params, searchParams }: P) {
             ? "أسئلة الاختبارات السابقة لكل تشابتر، تحلها هنا ويطلع لك التصحيح والتوضيح على طول."
             : "كل اختبار سابق في بطاقة واحدة: ورقة الأسئلة، ونموذج الإجابة، وفيديوهات الحل."
         }
-      />
+      >
+        <div className="bkto">
+          <BackLink cls="btn s" href={`/courses/${c.slug}`}>
+            <Ic n="play" /> صفحة <Bd>{c.name}</Bd>
+          </BackLink>
+        </div>
+      </PageTop>
       <section className="band">
         <div className="wrap stackg">
           <CourseTabs list={tabs} cur={c.slug} base="/exams" />

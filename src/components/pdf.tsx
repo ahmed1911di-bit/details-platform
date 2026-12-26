@@ -242,9 +242,44 @@ export function FileButton({
   shown?: boolean;
 }) {
   const [show, setShow] = useState(false),
+    [closing, setClosing] = useState(false),
     row = useRef<HTMLDivElement>(null),
+    box = useRef<HTMLDivElement>(null),
     pid = useId();
+  /** ينطوي بهدوء لين يوصل زره، وبعدها ينشال من الصفحة */
+  const hide = () => {
+    const e = box.current;
+    if (!e || closing) return;
+    const end = () => {
+      setShow(false);
+      setClosing(false);
+    };
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return end();
+    setClosing(true);
+    const a = e.animate(
+      [
+        { height: `${e.offsetHeight}px`, opacity: 1, overflow: "hidden" },
+        { height: "0px", opacity: 0, overflow: "hidden" },
+      ],
+      { duration: 380, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" },
+    );
+    a.onfinish = () => {
+      end();
+      requestAnimationFrame(() => a.cancel());
+    };
+  };
   useEffect(() => {
+    if (show && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      box.current?.animate(
+        [
+          { opacity: 0, transform: "translateY(-10px)" },
+          { opacity: 1, transform: "none" },
+        ],
+        {
+          duration: 300,
+          easing: "cubic-bezier(.3,.8,.3,1)",
+        },
+      );
     if (show)
       row.current?.scrollIntoView({
         block: "nearest",
@@ -282,12 +317,12 @@ export function FileButton({
         {!shown && (
           <button
             className="btn soft s"
-            onClick={() => setShow(!show)}
-            aria-expanded={show}
+            onClick={() => (show ? hide() : setShow(true))}
+            aria-expanded={show && !closing}
             aria-controls={pid}
-            aria-label={`${show ? "إخفاء" : "عرض"} ${label}`}
+            aria-label={`${show && !closing ? "إخفاء" : "عرض"} ${label}`}
           >
-            <Ic n={show ? "x" : "eye"} /> {show ? "إخفاء" : "عرض"}
+            <Ic n={show && !closing ? "x" : "eye"} /> {show && !closing ? "إخفاء" : "عرض"}
           </button>
         )}
         <button className="btn s" onClick={() => downloadFile(itemId, mediaId)} aria-label={`تحميل ${label}`}>
@@ -295,7 +330,7 @@ export function FileButton({
         </button>
       </span>
       {!shown && (
-        <div id={pid} className="pdfin" hidden={!show}>
+        <div id={pid} className="pdfin" hidden={!show} ref={box}>
           {show && <PdfView itemId={itemId} mediaId={mediaId} title={label} />}
         </div>
       )}

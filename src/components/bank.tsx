@@ -422,6 +422,7 @@ export function BankRun({
   at: from,
   leftMs,
   back,
+  course,
 }: {
   id: string;
   slug: string;
@@ -432,6 +433,8 @@ export function BankRun({
   at: number;
   leftMs: number | null;
   back: string;
+  /** شرح التشابتر في صفحة المادة، أو المادة نفسها */
+  course: { href: string; label: string };
 }) {
   const r = useRouter(),
     exam = secs.length > 1,
@@ -448,6 +451,9 @@ export function BankRun({
     [dir, setDir] = useState(0),
     [busy, setBusy] = useState(false),
     [ending, setEnding] = useState(false),
+    /** السؤال اللي انكشف جوابه الحين: يهتز الغلط مرة وحدة، مو كل ما رجع له */
+    [fresh, setFresh] = useState(-1),
+    [leave, setLeave] = useState(false),
     [ask, setAsk] = useState<"end" | "time" | null>(null),
     [left, setLeft] = useState(leftMs === null ? null : Math.ceil(leftMs / 1000));
   const x = items[k],
@@ -528,10 +534,18 @@ export function BankRun({
     intoView(nav.current?.querySelector<HTMLElement>(".on"), !!dir);
   }, [k]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // طلع من الحل بأي طريقة: صفحات البنك المحفوظة في المتصفح تتحدث وتعرض له «كمّل»
+  useEffect(
+    () => () => {
+      r.refresh();
+    },
+    [], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const go = (n: number) => {
     if (n === k || busy) return;
     (document.activeElement as HTMLElement | null)?.blur?.();
     setDir(n - k);
+    setFresh(-1);
     setK(n);
     scrollTo(0, 0);
     void push(items[n].i);
@@ -555,6 +569,8 @@ export function BankRun({
         o = await call("bankCheck", { id, i, value: v });
       delete dirty.current[i];
       setRes((l) => ({ ...l, [i]: o.r }));
+      setFresh(i);
+      if (toneOf(o.r) === "b" && !calm()) navigator.vibrate?.(60); // أندرويد بس، آيفون ما يدعمه
       see();
     } catch (e) {
       toast((e as Error).message, true);
@@ -592,9 +608,9 @@ export function BankRun({
       <div className="rt">
         <div className="wrap">
           <div className="rb">
-            <Link className="btn icon" href={back} aria-label="اطلع">
+            <button type="button" className="btn icon" onClick={() => setLeave(true)} aria-label="اطلع">
               <Ic n="x" />
-            </Link>
+            </button>
             <div className="sp">
               <b>
                 <Bd>{title}</Bd>
@@ -645,7 +661,10 @@ export function BankRun({
         </div>
       </div>
       <div className="wrap rq" ref={box}>
-        <div key={i} className={`card q ${dir > 0 ? "fwd" : dir < 0 ? "bwd" : ""} ${shown ? "shown" : ""}`}>
+        <div
+          key={i}
+          className={`card q ${dir > 0 ? "fwd" : dir < 0 ? "bwd" : ""} ${shown ? "shown" : ""} ${shown && fresh === i ? "fresh" : ""}`}
+        >
           {secs[x.sec] && <div className="rsec">{secs[x.sec]}</div>}
           <Head x={x} exam={exam} />
           <Ask q={x.q} />
@@ -676,7 +695,7 @@ export function BankRun({
           </button>
           <button
             type="button"
-            className={`btn ${shown ? `vr ${t}` : "pri"}`}
+            className={`btn ${shown ? `vr ${t} ${fresh === i ? "fresh" : ""}` : "pri"}`}
             disabled={!!shown || busy}
             onClick={() => void check()}
           >
@@ -724,6 +743,25 @@ export function BankRun({
             <b>نصحح إجاباتك…</b>
           </div>
         </div>
+      )}
+      {leave && (
+        <Modal title="وين تبي تروح؟" onClose={() => setLeave(false)}>
+          <p>
+            إجاباتك محفوظة، وتكمل من نفس السؤال متى ما رجعت.
+            {left !== null && " المؤقت يكمل وأنت برا."}
+          </p>
+          <div className="bkleave">
+            <Link className="btn pri" href={course.href}>
+              <Ic n="play" /> <Bd>{course.label}</Bd>
+            </Link>
+            <Link className="btn" href={back}>
+              <Ic n="exam" /> بنك الاختبارات
+            </Link>
+            <button type="button" className="btn" onClick={() => setLeave(false)}>
+              كمّل الحل
+            </button>
+          </div>
+        </Modal>
       )}
       {ask === "end" && (
         <Modal title="تنهي الاختبار؟" onClose={() => setAsk(null)}>
@@ -806,6 +844,7 @@ export function BankResult({
   ans,
   minutes,
   back,
+  course,
 }: {
   id: string;
   slug: string;
@@ -815,6 +854,7 @@ export function BankResult({
   ans: Record<string, AnswerValue>;
   minutes: number;
   back: string;
+  course: { href: string; label: string };
 }) {
   const [res, setRes] = useState(() => Object.fromEntries(first.map((x) => [x.i, x.r!]))),
     exam = secs.length > 1,
@@ -905,6 +945,9 @@ export function BankResult({
         )}
         <Link className="btn" href={back}>
           رجوع للبنك
+        </Link>
+        <Link className="btn" href={course.href}>
+          <Bd>{course.label}</Bd>
         </Link>
       </div>
       <h2 style={{ fontSize: 20 }}>مراجعة الأسئلة</h2>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { BankResult, BankRun } from "@/components/bank";
 import { NeedLogin } from "@/components/ui";
-import { finishRun, gradeRest, halfDone, late, myRun, runView } from "@/lib/bank";
+import { finishRun, gradeRest, halfDone, late, lessonsAt, myRun, runView } from "@/lib/bank";
 import { currentUser } from "@/lib/auth";
 import { courseBySlug } from "@/lib/content";
 
@@ -33,7 +33,10 @@ export default async function Page({ params }: { params: Promise<{ slug: string;
               ? base
               : `${base}/start?mode=${k}`;
   if (!items.length) redirect(base);
-  const p = { id: r.id, slug: c.slug, title: r.title, secs: r.secs, items, ans: r.ans, back };
+  // كل الأسئلة من تشابتر واحد: الرجوع لشرحه على طول
+  const chs = new Set(items.map((x) => x.chapter)),
+    course = await lessonsAt(c, chs.size === 1 ? [...chs][0] : null);
+  const p = { id: r.id, slug: c.slug, title: r.title, secs: r.secs, items, ans: r.ans, back, course };
   return r.doneAt ? (
     <section className="band">
       <BankResult key="done" {...p} minutes={Math.max(1, Math.round((+r.doneAt - +r.startedAt) / 60e3))} />

@@ -13,7 +13,7 @@ import type { Marks } from "./bank-types";
 import { bad, missing } from "./api";
 import type { User } from "./auth";
 import { full, grade, needsJava, pubQ, reveal, solved, toBQ, type BQ } from "./bank-q";
-import { owns, type Course } from "./content";
+import { owns, publicTree, type Course } from "./content";
 import { judge } from "./jgrade";
 import { kindOf, QKINDS, type Level, type QKind } from "./labels";
 
@@ -90,6 +90,17 @@ export const statsOf = async (userId: string, courseId: string) =>
         )
     ).map((s) => [s.id, s]),
   );
+
+/** مكان الرجوع للشرح: قسم التشابتر مفتوح في صفحة المادة، وإذا ما نزل له قسم فالمادة نفسها */
+export async function lessonsAt(c: Course, ch?: number | null) {
+  const s =
+    ch === undefined || ch === null
+      ? undefined
+      : (await publicTree(c)).sections.find((x) => x.kind === "chapter" && x.number === ch);
+  return s
+    ? { href: `/courses/${c.slug}?open=${s.id}`, label: `شرح Chapter ${ch}` }
+    : { href: `/courses/${c.slug}`, label: `صفحة ${c.name}` };
+}
 
 /* ---------- الدخول ---------- */
 export type Gate = { own: boolean; free: Set<number> };

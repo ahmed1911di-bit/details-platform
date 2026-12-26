@@ -5,7 +5,17 @@ import { BankSetup, type Pool } from "@/components/bank";
 import { BackLink } from "@/components/nav";
 import { PageTop } from "@/components/pagetop";
 import { Bd, Ic, Lock, NeedLogin } from "@/components/ui";
-import { bankList, chapterNames, examsOf, examSize, gate, MINUTES, openRun, opens } from "@/lib/bank";
+import {
+  bankList,
+  chapterNames,
+  examsOf,
+  examSize,
+  gate,
+  lessonsAt,
+  MINUTES,
+  openRun,
+  opens,
+} from "@/lib/bank";
 import { courseBySlug, viewer } from "@/lib/content";
 
 export const metadata: Metadata = { title: "بنك الاختبارات", robots: { index: false } };
@@ -31,6 +41,7 @@ export default async function Start({ params, searchParams }: P) {
   if (q.exam && !e) notFound();
   const chs = [...new Set(all.flatMap((x) => (x.chapter === null ? [] : [x.chapter])))].sort((a, b) => a - b);
   if (ch !== undefined && !chs.includes(ch)) notFound();
+  const course = await lessonsAt(c, ch);
   const locked = e
     ? !g.own && !e.isFree
     : ch !== undefined
@@ -44,7 +55,7 @@ export default async function Start({ params, searchParams }: P) {
           مع الاشتراك في <Bd>{c.name}</Bd>، ومعه كل الشروحات.
         </p>
         <div className="row" style={{ justifyContent: "center" }}>
-          <Link className="btn pri big" href={`/courses/${c.slug}`}>
+          <Link className="btn pri big" href={course.href}>
             شوف المادة
           </Link>
           <Link className="btn big" href={base}>
@@ -99,12 +110,28 @@ export default async function Start({ params, searchParams }: P) {
           )
         }
       >
-        <BackLink cls="cback" href={e ? `${base}?t=${e.kind}` : base}>
-          <Ic n="prev" /> بنك الاختبارات
-        </BackLink>
+        <div className="bkto">
+          <BackLink cls="btn s" href={e ? `${base}?t=${e.kind}` : base}>
+            <Ic n="exam" /> بنك الاختبارات
+          </BackLink>
+          <BackLink cls="btn s" href={course.href}>
+            <Ic n="play" /> <Bd>{course.label}</Bd>
+          </BackLink>
+        </div>
       </PageTop>
       <section className="band">
         <div className="wrap bk" style={{ maxWidth: 820 }}>
+          {run && open?.answered && (
+            <Link className="card bkres1" style={{ marginBottom: 22 }} href={`${base}/run/${run.id}`}>
+              <span>
+                <b>كمّل من وين وقفت</b>
+                <small>
+                  <Bd>{run.title}</Bd>، السؤال {Math.min(run.at + 1, run.qs.length)} من {run.qs.length}
+                </small>
+              </span>
+              <span className="btn pri">كمّل</span>
+            </Link>
+          )}
           {e && (
             <div className="card" style={{ marginBottom: 22 }}>
               <span className="chip pri">{size!.marks} درجة</span>

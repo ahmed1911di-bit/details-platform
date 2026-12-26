@@ -674,6 +674,21 @@
   display: block;
 }
 
+/* التنقل بين البنك وصفحة المادة */
+.bkto {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.bkto .btn {
+  min-height: 44px;
+}
+.bkleave {
+  display: grid;
+  gap: 10px;
+}
+
 /* قبل البداية */
 .bksetup fieldset {
   border: 0;
@@ -1014,6 +1029,27 @@ body:has(.pvbar) .rbb {
     transform: translateX(34px);
   }
 }
+/* الجواب الغلط يهتز مرة وحدة لحظة ما ينكشف */
+.rq .fresh .opt.wrong,
+.rq .fresh:not(:has(.opt.wrong)) .vd.b,
+.rq .fresh .blk.badc,
+.rbb .vr.b.fresh {
+  animation: bkshake 0.4s ease 0.06s;
+}
+@keyframes bkshake {
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
 @keyframes bkpop {
   from {
     opacity: 0;
@@ -1223,7 +1259,9 @@ body:has(.pvbar) .rbb {
 }
 @media (prefers-reduced-motion: reduce) {
   .rq .q,
-  .rq .shown .vd {
+  .rq .shown .vd,
+  .rq .fresh :is(.opt, .vd, .blk),
+  .rbb .fresh {
     animation: none !important;
   }
 }

@@ -90,10 +90,13 @@ pre.a.w{white-space:pre-wrap;overflow-wrap:anywhere}pre.exp{background:var(--cbg
 .fix{display:grid;gap:8px;margin-top:10px}.fix>div{padding:10px 12px;border-radius:12px;background:var(--card2)}
 .pn{display:flex;gap:10px;margin-top:16px}.pn .btn{flex:1}
 /* نافذة GUI */
-.gui{direction:ltr;width:fit-content;max-width:100%;margin:14px auto;font-size:14px}.win{border:1px solid #9aa3bf;border-radius:8px;overflow:hidden;background:#eef0f4;color:#111827;min-width:250px;box-shadow:var(--sh)}
-.win .ti{display:flex;align-items:center;gap:6px;background:#fff;padding:7px 10px;font-size:13px;border-bottom:1px solid #d5d9e3}.win .ti b{font-weight:500;margin-right:auto;padding-right:24px}.win .ti i{width:10px;height:10px;border:1.5px solid #566079}.win .ti i:first-of-type{height:0;border-width:1.5px 0 0}
-.win .bd{padding:6px;display:grid;gap:4px}.win .r{display:flex;gap:6px;align-items:stretch}.win .r>*{flex:1;padding:3px 8px;min-height:27px}.win .f{background:#fff;border:1px solid #9aa3bf}.win .b{background:linear-gradient(#f8fafd,#cfdaea);border:1px solid #8796b5;text-align:center;font-weight:500}.win .r.so{margin-top:12px}
-.gui .la{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+.gui{direction:ltr;margin:16px 0 14px;text-align:center}.gui svg{width:100%;height:auto;overflow:visible;user-select:none;-webkit-user-select:none}.gui .win{filter:drop-shadow(0 3px 10px rgba(0,0,0,.28))}
+.gui .bg{fill:#ececec}.gui .tb{fill:#e3e3e4}.gui .ln{stroke:#c9c9cb;stroke-width:1}.gui .ed{fill:none;stroke:#b3b3b6}
+.gui .t{font:13px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:#1a1a1c;dominant-baseline:central;white-space:pre}.gui .tt{font-weight:700;fill:#3a3a3d}.gui .xo{font-size:46px}
+.gui .fd{fill:#fff;stroke:#a9a9ad;stroke-width:1;transition:stroke .2s}.gui .fd.on{stroke:#5b3fdd;stroke-width:1.8}
+.gui .gb rect{fill:#fff;stroke:#a9a9ad;stroke-width:1}.gui .gb{transform-box:fill-box;transform-origin:center}.gui .gb[data-gb]{cursor:pointer}.gui .gb[data-gb]:active rect{fill:#dcd6fb;stroke:#5b3fdd}.gui .gb:focus-visible{outline:none}.gui .gb:focus-visible rect{stroke:#5b3fdd;stroke-width:2}
+.gui .an path{fill:none;stroke:var(--mut);stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round}.gui .an text{font:500 11.5px "Helvetica Neue",Helvetica,Arial,sans-serif;fill:var(--ink);dominant-baseline:central}
+.gui figcaption{direction:rtl;color:var(--mut);font-size:14px;margin-top:4px;min-height:32px;line-height:32px}.lk{border:0;background:none;color:var(--acc);font-weight:500;padding:0 14px;min-height:32px}
 /* النتيجة */
 .ring{--p:0;--rc:var(--pri);width:116px;height:116px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(closest-side,var(--card) 80%,transparent 81% 100%),conic-gradient(var(--rc) calc(var(--p)*1%),var(--card2) 0);font-weight:700;font-size:25px;flex:none;direction:ltr}.ring small{font-size:14px;font-weight:500;color:var(--mut);display:block;text-align:center;line-height:1.2}.ring.w{--rc:var(--warn)}.ring.l{--rc:var(--bad)}
 .res{display:flex;gap:18px;align-items:center;flex-wrap:wrap}

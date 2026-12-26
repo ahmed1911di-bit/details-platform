@@ -256,16 +256,31 @@ export function FileButton({
     };
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return end();
     setClosing(true);
-    const a = e.animate(
+    // الكرت كله ينطوي لين مقاسه وهو مقفول بالضبط، فما فيه نقزة في الآخر. واللي تحت الشاشة ما نحرّكه
+    const card = row.current!,
+      full = card.offsetHeight,
+      gap = parseFloat(getComputedStyle(card).rowGap) || 0,
+      seen = innerHeight - card.getBoundingClientRect().top,
+      to = full - e.offsetHeight - gap,
+      from = Math.min(full, Math.max(seen, to + 160));
+    const fade = e.animate([{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], {
+      duration: 560,
+      fill: "forwards",
+    });
+    const flat = { overflow: "hidden", alignContent: "flex-start" };
+    const a = card.animate(
       [
-        { height: `${e.offsetHeight}px`, opacity: 1, overflow: "hidden" },
-        { height: "0px", opacity: 0, overflow: "hidden" },
+        { height: `${from}px`, ...flat },
+        { height: `${to}px`, ...flat },
       ],
-      { duration: 380, easing: "cubic-bezier(.4,0,.2,1)", fill: "forwards" },
+      { duration: 560, easing: "cubic-bezier(.45,.05,.3,1)", fill: "forwards" },
     );
     a.onfinish = () => {
       end();
-      requestAnimationFrame(() => a.cancel());
+      requestAnimationFrame(() => {
+        a.cancel();
+        fade.cancel();
+      });
     };
   };
   useEffect(() => {

@@ -4,10 +4,12 @@ import { answers, db, questions, quizzes } from "@/db";
 import type { User } from "@/lib/auth";
 import { quizAttempts } from "@/lib/content";
 import { fdatetime, marks, minutesN, questionsN } from "@/lib/fmt";
+import { pubQ, reveal, toBQ } from "@/lib/bank-q";
 import { gradeBlanks, manual } from "@/lib/grade";
-import { gradeTone, QTYPE } from "@/lib/labels";
+import { gradeTone, kindOf, QKIND } from "@/lib/labels";
 import { lessonFinder, liveQuestions, openAttempt, UNTIMED } from "@/lib/quiz";
 import { CodeShown } from "./answer";
+import { Ask, Shown } from "./bank-show";
 import { CodeBlanks } from "./blanks";
 import { Numbered } from "./code";
 import { FileButton } from "./pdf";
@@ -49,17 +51,7 @@ export async function QuizPanel({ id, user, r }: { id: string; user: User | null
           timed={open.endsAt.getTime() - Date.now() < UNTIMED / 2}
           leftMs={open.endsAt.getTime() - Date.now()}
           draft={open.draft}
-          qs={qs.map((q) => ({
-            id: q.id,
-            type: q.type,
-            prompt: q.prompt,
-            code: q.code,
-            options: q.options,
-            caseSensitive: q.caseSensitive,
-            points: q.points,
-            answerMode: q.answerMode,
-            file: q.fileMediaId ? { itemId: id, mediaId: q.fileMediaId } : null,
-          }))}
+          qs={qs.map((q) => pubQ(q, id))}
         />
       </div>
     );
@@ -159,10 +151,35 @@ export async function QuizPanel({ id, user, r }: { id: string; user: User | null
         {list.map(({ q, x }, n) => {
           const v = x.value,
             fix = typeof v === "object" && v && "line" in v ? v : null;
+          // الأنواع الجديدة، والصور، واللي صححته Java: نفس عرض بنك الأسئلة
+          if (!x.pending && (q.type === "multi" || q.x.errs || q.x.img || q.x.fig || q.x.exp || x.auto))
+            return (
+              <article className="card q bk" key={q.id}>
+                <div className="row" style={{ marginBottom: 6 }}>
+                  <b>السؤال {n + 1}</b>
+                  <span className="chip">{QKIND[kindOf(q)]}</span>
+                  <span className="sp" />
+                  <span className={`chip grade ${gradeTone(x.points, q.points)}`}>
+                    {x.points} من {q.points}
+                  </span>
+                </div>
+                <Ask q={pubQ(q, id)} />
+                <Shown q={pubQ(q, id)} a={v} r={reveal(toBQ(q), v, x.auto ?? {})} />
+                {x.feedback && (
+                  <div
+                    className="alert info"
+                    style={{ marginTop: 10, display: "block", whiteSpace: "pre-wrap" }}
+                  >
+                    <b>ملاحظة المدرّس:</b> <Rich>{x.feedback}</Rich>
+                  </div>
+                )}
+                <LessonLinks list={lessons(q)} />
+              </article>
+            );
           return (
             <article className="card q" key={q.id}>
               <div className="row" style={{ marginBottom: 6 }}>
-                <span className="chip">{QTYPE[q.type]}</span>
+                <span className="chip">{QKIND[kindOf(q)]}</span>
                 <span className="sp" />
                 {manual(q.type) ? (
                   <span className={`chip grade ${x.pending ? "warn" : gradeTone(x.points, q.points)}`}>
@@ -290,7 +307,7 @@ export async function QuizPanel({ id, user, r }: { id: string; user: User | null
     );
   }
   const qs = await liveQuestions(id),
-    kinds = [...new Set(qs.map((q) => QTYPE[q.type]))].join("، ");
+    kinds = [...new Set(qs.map((q) => QKIND[kindOf(q)]))].join("، ");
   return (
     <div id="quiz" className="qhost">
       <div className="card qstart">

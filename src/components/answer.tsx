@@ -2,7 +2,9 @@ import type { AnswerValue } from "@/db/schema";
 import type { Question } from "@/lib/quiz";
 import { CodeBlanks } from "./blanks";
 import { Numbered } from "./code";
-import { Rich } from "./quiz";
+import { pubQ } from "@/lib/bank-q";
+import { Ask } from "./bank-show";
+import { ErrSols, OptBody, Pics, Rich } from "./qx";
 
 /** كود الطالب: اللي كتبه، ثم ملفاته */
 export function CodeShown({ v }: { v: AnswerValue }) {
@@ -29,12 +31,31 @@ export function CodeShown({ v }: { v: AnswerValue }) {
   );
 }
 /** السؤال مع جوابه الصحيح (أخطائي بعد الحل) */
-export function Solved({ q }: { q: Question }) {
+export function Solved({
+  q,
+}: {
+  q: Pick<
+    Question,
+    | "id"
+    | "type"
+    | "look"
+    | "prompt"
+    | "code"
+    | "options"
+    | "correctIndex"
+    | "errorLine"
+    | "accepted"
+    | "caseSensitive"
+    | "explanation"
+    | "points"
+    | "answerMode"
+    | "fileMediaId"
+    | "x"
+  >;
+}) {
   return (
     <>
-      <div style={{ fontWeight: 700, whiteSpace: "pre-wrap" }}>
-        <Rich>{q.prompt}</Rich>
-      </div>
+      <Ask q={pubQ(q)} />
       {q.type === "complete" ? (
         <CodeBlanks
           code={q.code}
@@ -44,43 +65,43 @@ export function Solved({ q }: { q: Question }) {
       ) : (
         q.code && <Numbered code={q.code} />
       )}
-      {q.type === "mcq"
-        ? q.options.map((o, k) => (
-            <div
-              key={k}
-              className={`opt ${k === q.correctIndex ? "right" : ""}`}
-              style={{ cursor: "default" }}
-            >
-              <span style={{ flex: 1 }}>
-                <Rich>{o}</Rich>
-              </span>
-              {k === q.correctIndex && <span className="sm">الصحيحة</span>}
+      {q.type === "mcq" || q.type === "multi" ? (
+        q.options.map((o, k) => {
+          const ok = q.type === "multi" ? !!q.x.right?.includes(k) : k === q.correctIndex;
+          return (
+            <div key={k} className={`opt ${ok ? "right" : ""}`} style={{ cursor: "default" }}>
+              <OptBody text={o} pic={q.x.img?.o?.[k]} />
+              {ok && <span className="sm">الصحيحة</span>}
             </div>
-          ))
-        : q.type === "essay"
-          ? q.accepted[0] && (
-              <p className="essay">
-                <Rich>{q.accepted[0]}</Rich>
-              </p>
-            )
-          : q.type !== "complete" &&
-            q.accepted[0] && (
-              <div className="cmp">
-                <div>
-                  <span className="xs mut">
-                    الإجابة الصحيحة{q.type === "error" && ` (السطر ${q.errorLine})`}
-                  </span>
-                  <pre className="ans good" dir="ltr">
-                    {q.accepted[0]}
-                  </pre>
-                </div>
-              </div>
-            )}
+          );
+        })
+      ) : q.x.errs ? (
+        <ErrSols list={q.x.errs.map((e) => ({ l: e.l[0], f: e.f, ex: e.ex ?? "" }))} />
+      ) : q.type === "essay" ? (
+        q.accepted[0] && (
+          <p className="essay">
+            <Rich>{q.accepted[0]}</Rich>
+          </p>
+        )
+      ) : (
+        q.type !== "complete" &&
+        q.accepted[0] && (
+          <div className="cmp">
+            <div>
+              <span className="xs mut">الإجابة الصحيحة{q.type === "error" && ` (السطر ${q.errorLine})`}</span>
+              <pre className="ans good" dir="ltr">
+                {q.accepted[0]}
+              </pre>
+            </div>
+          </div>
+        )
+      )}
       {q.explanation && (
         <div className="alert info" style={{ marginTop: 10, display: "block", whiteSpace: "pre-wrap" }}>
           <Rich>{q.explanation}</Rich>
         </div>
       )}
+      <Pics ids={q.x.img?.ex} />
     </>
   );
 }

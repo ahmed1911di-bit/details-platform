@@ -74,7 +74,6 @@ Shared shapes:
 - `id`: `uuid`
 - `sec`: `number.int.min(0).max(100_000)`
 - `noteText`: `string.trim.min(1).max(1000)`
-- `answer`: `union([ number.int.min(0).max(20), string.max(5000), object({ line: number.int.min(0).max(9999), fix: string.max(1000) }), object({ blanks: array(string.max(300)).max(20) }), object({ src: string.max(40_000), files: array(object({ name: string.max(120), code: `
 
 ## Admin: content
 
@@ -117,7 +116,7 @@ Shared shapes:
 | `quizSettings` | perm: quizzes | `{ itemId: id,...how }` |
 | `quizAdd` | perm: quizzes | `{ sectionId: id, folderId: id.nullable, title,...how }` |
 | `quizPlace` | perm: quizzes | `{ itemId: id, sectionId: id, folderId: id.nullable, title, status: enum(["draft", "published", "soon"]), isFree: boolean.optional }` |
-| `questionSave` | perm: quizzes | `{ id: id.optional, itemId: id, type: enum(Object.keys(QTYPE) as [QType,...QType[]]), points: number.int.min(1).max(100).default(1), answerMode: enum(["text", "file", "both"]).default("both"), fileMediaId: id.nullable.default(null), prompt: string.trim.max(3000), code: string.max(20_000).default(""), options: array(string.trim.max(1000)).max(8).default([]), correctIndex: number.int.min(0).max(7).default(0), errorLine: …` |
+| `questionSave` | perm: quizzes | `{ id: id.optional, itemId: id, points: qPoints,...qBody }` |
 | `questionsImport` | perm: quizzes | `{ itemId: id, b64: string.max(14_000_000), save: boolean }` |
 | `questionDelete` | perm: quizzes | `{ id }` |
 | `questionOrder` | perm: quizzes | `{ itemId: id, ids: array(id).max(200) }` |

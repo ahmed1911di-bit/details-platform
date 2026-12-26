@@ -6,6 +6,8 @@ import { notFound } from "next/navigation";
 import { canOpen } from "@/components/course";
 import { Filters } from "@/components/course-client";
 import { BadgeChip, Bd, CourseTabs, Empty, Ic, TypeIcon } from "@/components/ui";
+import { BankHome, TABS } from "@/components/bank-home";
+import { bankList, examsOf } from "@/lib/bank";
 import { courseBySlug, coursesFor, examCards, publicTree, viewer } from "@/lib/content";
 import { EXAM_KINDS } from "@/lib/labels";
 import { duration, fdateS, results } from "@/lib/fmt";
@@ -34,12 +36,17 @@ export default async function Exams({ params, searchParams }: P) {
   if (!c) notFound();
   const v = await viewer(c.id);
   if (c.hidden && !v.own) notFound();
-  const [f, t, cards, tabs] = await Promise.all([
+  const [f, t, cards, tabs, bank, full] = await Promise.all([
     searchParams,
     publicTree(c),
     examCards(c.id),
     coursesFor(v.user),
+    bankList(c.id),
+    examsOf(c.id),
   ]);
+  const hasBank = bank.some((q) => q.chapter !== null) || full.length > 0,
+    old = !!(f.kind || f.term || f.doctor || f.ch), // رابط قديم بفلاتر الاختبارات السابقة
+    tab = !hasBank || old ? "past" : TABS.some(([k]) => k === f.t) ? f.t! : "ch";
   const all = t.items
     .filter((i) => i.type === "exam")
     .map((i) => ({ i, e: cards.find((x) => x.itemId === i.id)! }))
@@ -66,126 +73,140 @@ export default async function Exams({ params, searchParams }: P) {
       <PageTop
         art="check"
         title="بنك الاختبارات"
-        sub="كل اختبار سابق في بطاقة واحدة: ورقة الأسئلة، ونموذج الإجابة، وفيديوهات الحل."
+        sub={
+          hasBank
+            ? "أسئلة الاختبارات السابقة لكل تشابتر، تحلها هنا ويطلع لك التصحيح والتوضيح على طول."
+            : "كل اختبار سابق في بطاقة واحدة: ورقة الأسئلة، ونموذج الإجابة، وفيديوهات الحل."
+        }
       />
       <section className="band">
         <div className="wrap stackg">
           <CourseTabs list={tabs} cur={c.slug} base="/exams" />
-          {all.length > 0 && (
-            <Filters
-              defs={[
-                {
-                  key: "kind",
-                  label: "النوع",
-                  value: f.kind ?? "",
-                  options: uniq(EXAM_KINDS.filter((k) => all.some((x) => x.e.kind === k))),
-                },
-                {
-                  key: "term",
-                  label: "الفصل الدراسي",
-                  value: f.term ?? "",
-                  options: uniq(all.map((x) => x.e.term)).sort((a, b) => termRank(b[0]) - termRank(a[0])),
-                },
-                ...(docs.length ? [{ key: "doctor", label: "الدكتور", value: doctor, options: docs }] : []),
-                { key: "ch", label: "Chapter", value: f.ch ?? "", options: chs },
-              ]}
-            />
+          {hasBank && <BankHome c={c} v={v} tab={tab} bank={bank} exams={full} />}
+          {tab === "past" && all.length > 0 && hasBank && (
+            <h2 style={{ fontSize: 20, margin: "6px 0 0" }}>أوراق الاختبارات وفيديوهات حلها</h2>
           )}
-          {all.length > 0 && (
-            <p className="mut" style={{ margin: 0 }} aria-live="polite">
-              {results(list.length)}
-            </p>
-          )}
-          <div className="grid g2">
-            {list.map(({ i, e }) => {
-              const open = canOpen(i, v);
-              return (
-                <article
-                  className="card"
-                  key={i.id}
-                  style={{ display: "grid", gap: 10, alignContent: "start" }}
-                >
-                  <div className="row">
-                    <TypeIcon t="exam" />
-                    <div style={{ flex: 1 }}>
-                      <b>
-                        <Bd>{e.kind}</Bd>
-                      </b>
-                      <div className="xs mut">{e.term || <Bd>{i.title}</Bd>}</div>
-                    </div>
-                    <BadgeChip b={i.badge} />
-                    {e.minutes && <span className="chip pri">تجريبي</span>}
-                    {i.isFree && !i.soon && <span className="chip ok">مجاني</span>}
-                    {i.soon ? (
-                      <span className="chip warn">قريبًا{i.publishOn && ` · ${fdateS(i.publishOn)}`}</span>
-                    ) : (
-                      !open && (
-                        <span className="chip">
-                          <Ic n="lock" /> مقفل
-                        </span>
-                      )
-                    )}
-                  </div>
-                  <div className="row">
-                    {e.kind === "Quiz" && e.doctor && (
-                      <span className="chip">
-                        <Bd>{e.doctor}</Bd>
-                      </span>
-                    )}
-                    {e.chapters.map((n) => (
-                      <span className="chip" key={n}>
-                        <Bd>{`Chapter ${n}`}</Bd>
-                      </span>
-                    ))}
-                  </div>
-                  {!i.soon && e.minutes ? (
-                    <Link className={`btn ${open ? "pri" : ""}`} href={`/lesson/${i.id}`}>
-                      {open ? `ابدأ الاختبار · ${e.minutes} دقيقة` : "للمشتركين"}
-                    </Link>
-                  ) : (
-                    !i.soon && (
-                      <div className="grid" style={{ gap: 8 }}>
-                        {e.q && (
-                          <FileButton
-                            itemId={i.id}
-                            mediaId={e.q}
-                            label="ورقة الأسئلة"
-                            sub="PDF"
-                            open={open}
-                          />
-                        )}
-                        {e.a && (
-                          <FileButton
-                            itemId={i.id}
-                            mediaId={e.a}
-                            label="نموذج الإجابة"
-                            sub="PDF"
-                            open={open}
-                          />
-                        )}
-                        {i.videoCount > 0 && (
-                          <Link className="file" href={`/lesson/${i.id}`} style={{ color: "var(--ink)" }}>
-                            <TypeIcon t="video" />
-                            <span style={{ flex: 1 }}>
-                              فيديوهات الحل
-                              <span className="xs mut" style={{ display: "block" }}>
-                                {i.videoCount} · {duration(i.durationSec)}
-                              </span>
+          {tab === "past" && (
+            <>
+              {all.length > 0 && (
+                <Filters
+                  defs={[
+                    {
+                      key: "kind",
+                      label: "النوع",
+                      value: f.kind ?? "",
+                      options: uniq(EXAM_KINDS.filter((k) => all.some((x) => x.e.kind === k))),
+                    },
+                    {
+                      key: "term",
+                      label: "الفصل الدراسي",
+                      value: f.term ?? "",
+                      options: uniq(all.map((x) => x.e.term)).sort((a, b) => termRank(b[0]) - termRank(a[0])),
+                    },
+                    ...(docs.length
+                      ? [{ key: "doctor", label: "الدكتور", value: doctor, options: docs }]
+                      : []),
+                    { key: "ch", label: "Chapter", value: f.ch ?? "", options: chs },
+                  ]}
+                />
+              )}
+              {all.length > 0 && (
+                <p className="mut" style={{ margin: 0 }} aria-live="polite">
+                  {results(list.length)}
+                </p>
+              )}
+              <div className="grid g2">
+                {list.map(({ i, e }) => {
+                  const open = canOpen(i, v);
+                  return (
+                    <article
+                      className="card"
+                      key={i.id}
+                      style={{ display: "grid", gap: 10, alignContent: "start" }}
+                    >
+                      <div className="row">
+                        <TypeIcon t="exam" />
+                        <div style={{ flex: 1 }}>
+                          <b>
+                            <Bd>{e.kind}</Bd>
+                          </b>
+                          <div className="xs mut">{e.term || <Bd>{i.title}</Bd>}</div>
+                        </div>
+                        <BadgeChip b={i.badge} />
+                        {e.minutes && <span className="chip pri">تجريبي</span>}
+                        {i.isFree && !i.soon && <span className="chip ok">مجاني</span>}
+                        {i.soon ? (
+                          <span className="chip warn">قريبًا{i.publishOn && ` · ${fdateS(i.publishOn)}`}</span>
+                        ) : (
+                          !open && (
+                            <span className="chip">
+                              <Ic n="lock" /> مقفل
                             </span>
-                            <Ic n={open ? "next" : "lock"} c={open ? "" : "lockico"} />
-                          </Link>
+                          )
                         )}
                       </div>
-                    )
-                  )}
-                </article>
-              );
-            })}
-          </div>
-          {!list.length && (
-            <Empty>
-              {all.length ? "ما فيه اختبارات تطابق الفلاتر." : "ما نزلت اختبارات لهذه المادة للحين."}
-            </Empty>
+                      <div className="row">
+                        {e.kind === "Quiz" && e.doctor && (
+                          <span className="chip">
+                            <Bd>{e.doctor}</Bd>
+                          </span>
+                        )}
+                        {e.chapters.map((n) => (
+                          <span className="chip" key={n}>
+                            <Bd>{`Chapter ${n}`}</Bd>
+                          </span>
+                        ))}
+                      </div>
+                      {!i.soon && e.minutes ? (
+                        <Link className={`btn ${open ? "pri" : ""}`} href={`/lesson/${i.id}`}>
+                          {open ? `ابدأ الاختبار · ${e.minutes} دقيقة` : "للمشتركين"}
+                        </Link>
+                      ) : (
+                        !i.soon && (
+                          <div className="grid" style={{ gap: 8 }}>
+                            {e.q && (
+                              <FileButton
+                                itemId={i.id}
+                                mediaId={e.q}
+                                label="ورقة الأسئلة"
+                                sub="PDF"
+                                open={open}
+                              />
+                            )}
+                            {e.a && (
+                              <FileButton
+                                itemId={i.id}
+                                mediaId={e.a}
+                                label="نموذج الإجابة"
+                                sub="PDF"
+                                open={open}
+                              />
+                            )}
+                            {i.videoCount > 0 && (
+                              <Link className="file" href={`/lesson/${i.id}`} style={{ color: "var(--ink)" }}>
+                                <TypeIcon t="video" />
+                                <span style={{ flex: 1 }}>
+                                  فيديوهات الحل
+                                  <span className="xs mut" style={{ display: "block" }}>
+                                    {i.videoCount} · {duration(i.durationSec)}
+                                  </span>
+                                </span>
+                                <Ic n={open ? "next" : "lock"} c={open ? "" : "lockico"} />
+                              </Link>
+                            )}
+                          </div>
+                        )
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+              {!list.length && (all.length > 0 || !hasBank) && (
+                <Empty>
+                  {all.length ? "ما فيه اختبارات تطابق الفلاتر." : "ما نزلت اختبارات لهذه المادة للحين."}
+                </Empty>
+              )}
+            </>
           )}
         </div>
       </section>

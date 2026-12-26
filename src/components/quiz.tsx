@@ -5,18 +5,31 @@ import { useEffect, useRef, useState } from "react";
 import type { AnswerValue } from "@/db/schema";
 import { clock, marks, questionsN } from "@/lib/fmt";
 import { isBlank } from "@/lib/grade";
-import { blanksOf, QTYPE, shortTitle } from "@/lib/labels";
+import type { Fig, Imgs } from "@/lib/bank-types";
+import { blanksOf, QKIND, shortTitle, type QKind, type QType } from "@/lib/labels";
 import { call, Modal, toast, useAct } from "./client";
 import { CodeBlanks } from "./blanks";
 import { CodeInput } from "./code-input";
 import { Numbered } from "./code";
 import { FileButton } from "./pdf";
+import { FigView, LinePick, MultiPick, OptBody, Pics, Prompt, Rich } from "./qx";
 import { Slide } from "./slide";
 import { Bd, Ic } from "./ui";
 
 export type PubQ = {
   id: string;
-  type: "mcq" | "output" | "error" | "complete" | "code" | "essay";
+  type: QType;
+  kind: QKind;
+  img?: Imgs;
+  fig?: Fig;
+  /** المخرج المطلوب، ينعرض مع السؤال */
+  exp?: string;
+  /** كم خطأ في «صحّح الخطأ» لما يختار الأسطر بنفسه */
+  nErr?: number;
+  show?: 1;
+  wide?: number[];
+  /** self: في البنك، الطالب يقارن بنفسه وما فيه مدرس يصحح */
+  auto?: boolean | "self";
   prompt: string;
   code: string;
   options: string[];
@@ -25,20 +38,7 @@ export type PubQ = {
   answerMode: "text" | "file" | "both";
   file?: { itemId: string; mediaId: string } | null;
 };
-/** نص فيه `كود` بين علامتين */
-export const Rich = ({ children }: { children: string }) => (
-  <>
-    {children.split(/`([^`]+)`/).map((p, i) =>
-      i % 2 ? (
-        <code key={i} dir="ltr" style={{ unicodeBidi: "isolate" }}>
-          {p}
-        </code>
-      ) : (
-        <Bd key={i}>{p}</Bd>
-      ),
-    )}
-  </>
-);
+export { Rich };
 
 export function QInput({
   q,
@@ -67,18 +67,26 @@ export function QInput({
               disabled={off?.(k)}
               onChange={() => set(k)}
             />
-            <span className={/^`[^`]+`$/.test(o.trim()) ? "onlyc" : undefined}>
-              <Rich>{o}</Rich>
-            </span>
+            <OptBody text={o} pic={q.img?.o?.[k]} />
           </label>
         ))}
       </div>
     );
-  if (q.type === "code") return <CodeInput start={q.code} mode={q.answerMode} value={value} set={set} />;
+  if (q.type === "multi")
+    return <MultiPick options={q.options} img={q.img} value={value} set={set} cls={cls} off={off} />;
+  if (q.type === "error" && q.nErr) return <LinePick code={q.code} n={q.nErr} value={value} set={set} />;
+  if (q.type === "code")
+    return (
+      <CodeInput start={q.show ? "" : q.code} mode={q.answerMode} value={value} set={set} auto={q.auto} />
+    );
   if (q.type === "essay")
     return (
       <label className="qlab">
-        <span>اكتب إجابتك بأسلوبك. يصححها المدرّس.</span>
+        <span>
+          {q.auto === "self"
+            ? "اكتب إجابتك بأسلوبك، وبعدها قارنها بالنموذجية."
+            : "اكتب إجابتك بأسلوبك. يصححها المدرّس."}
+        </span>
         <textarea
           className="qessay"
           dir="auto"
@@ -121,6 +129,7 @@ export function QInput({
         <CodeBlanks
           code={q.code}
           values={l}
+          wide={q.wide}
           set={(k, x) => set({ blanks: l.map((y, j) => (j === k ? x : y)) })}
         />
       </>
@@ -159,21 +168,31 @@ export function QInput({
 export const Head = ({ q, n }: { q: PubQ; n?: number }) => (
   <>
     <div className="row" style={{ marginBottom: 6 }}>
-      <span className="chip">{QTYPE[q.type]}</span>
+      <span className="chip">{QKIND[q.kind]}</span>
       {q.points > 1 && <span className="chip">{marks(q.points)}</span>}
     </div>
-    <div style={{ fontWeight: 700, whiteSpace: "pre-wrap" }}>
-      {n !== undefined && `السؤال ${n}: `}
-      <Rich>{q.prompt}</Rich>
-    </div>
+    {(q.prompt || n !== undefined) && <Prompt n={n}>{q.prompt}</Prompt>}
+    <Pics ids={q.img?.q} />
+    {q.fig && <FigView f={q.fig} />}
+    {q.exp && (
+      <>
+        <p className="mut sm" style={{ margin: "10px 0 4px" }}>
+          المخرج المطلوب
+        </p>
+        <pre className="ans" dir="ltr">
+          {q.exp}
+        </pre>
+      </>
+    )}
     {q.file && (
       <div style={{ marginTop: 12 }}>
         <FileButton itemId={q.file.itemId} mediaId={q.file.mediaId} label="ورقة السؤال" sub="PDF" open />
       </div>
     )}
-    {q.code && q.type !== "complete" && !(q.type === "code" && q.answerMode !== "file") && (
-      <Numbered code={q.code} />
-    )}
+    {q.code &&
+      q.type !== "complete" &&
+      !q.nErr &&
+      (q.type !== "code" || q.answerMode === "file" || q.show) && <Numbered code={q.code} />}
   </>
 );
 

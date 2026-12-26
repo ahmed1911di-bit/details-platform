@@ -295,7 +295,7 @@ async function accept(
       .where(eq(questions.id, questionId));
   const fixed = await regrade(questionId);
   await audit(user, "اعتمد إجابة كصحيحة", text.slice(0, 120));
-  const t = await quizTitle(q.itemId);
+  const t = await quizTitle(q.itemId!);
   await notify(
     [...new Set(fixed.map((f) => f.userId))],
     "reply",
@@ -328,7 +328,7 @@ export const answerReject = action(p("answers"), z.object({ id }), async ({ id }
   await notify(
     [r.userId],
     "reply",
-    `راجع المدرّس إجابتك في «${await quizTitle(q.itemId)}» وطلعت غير صحيحة. السؤال موجود في أخطائي.`,
+    `راجع المدرّس إجابتك في «${await quizTitle(q.itemId!)}» وطلعت غير صحيحة. السؤال موجود في أخطائي.`,
     "/mistakes",
   );
   await audit(
@@ -367,7 +367,7 @@ export const codeGrade = action(
   async ({ id, points, feedback }, user) => {
     const r = await gradeCode(id, points, feedback);
     if (!r) throw missing("انتهى تصحيح هذه الإجابة من قبل");
-    const t = await quizTitle(r.q.itemId);
+    const t = await quizTitle(r.q.itemId!);
     await audit(user, "صحّح سؤال كود", `${t} — ${r.got} من ${r.q.points}`);
     await notify(
       [r.a.userId],

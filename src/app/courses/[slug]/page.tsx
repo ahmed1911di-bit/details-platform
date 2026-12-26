@@ -7,7 +7,8 @@ import { notFound } from "next/navigation";
 import { Countdown, CourseGroups, GroupOffer, GroupWait, ItemRow, Ready } from "@/components/course";
 import { NotifyMe } from "@/components/waitlist";
 import { CourseSearch, OpenAt } from "@/components/course-client";
-import { SectionList } from "@/components/sections";
+import { bankList } from "@/lib/bank";
+import { type BankAt, SectionList } from "@/components/sections";
 import { Player } from "@/components/player";
 import { Bd, CourseTabs, Ic, Ring } from "@/components/ui";
 import { announcements, db, mediaAssets, progress } from "@/db";
@@ -51,7 +52,7 @@ export default async function CoursePage({ params, searchParams }: P) {
         ? (await pendingGroups(v.user.id)).find((g) => g.courseId === c.id)
         : undefined;
   if (c.hidden && !v.own) notFound();
-  const [t, tabs, exam, pins, intro, plans] = await Promise.all([
+  const [t, tabs, exam, pins, intro, plans, asks] = await Promise.all([
     publicTree(c),
     coursesFor(v.user),
     nextExam(c.id),
@@ -63,7 +64,11 @@ export default async function CoursePage({ params, searchParams }: P) {
       .limit(1),
     c.introMediaId ? db.select().from(mediaAssets).where(eq(mediaAssets.id, c.introMediaId)) : [],
     sectionPlans(c.id),
+    bankList(c.id),
   ]);
+  const bank: BankAt = {};
+  for (const x of asks)
+    if (x.chapter !== null) (bank[x.chapter] ??= { n: 0, open: v.own || c.bankFree.includes(x.chapter) }).n++;
   const p = percent(t.items, v.done),
     pin = pins[0];
   const open = t.sections.find((s) => s.id === sp.open)?.id;
@@ -229,6 +234,7 @@ export default async function CoursePage({ params, searchParams }: P) {
           q={q}
           plans={plans}
           slug={c.slug}
+          bank={bank}
           part={Number(sp.part) > 0 ? Math.floor(Number(sp.part)) - 1 : 0}
           open={open}
         />

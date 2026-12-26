@@ -7,7 +7,9 @@ export function CodeBlanks({
   values,
   set,
   marks,
+  wide,
 }: {
+  wide?: number[];
   code: string;
   values: string[];
   set?: (k: number, v: string) => void;
@@ -32,8 +34,8 @@ export function CodeBlanks({
                     <input
                       value={v}
                       onChange={(e) => set(at, e.target.value)}
-                      style={{ width: `${Math.max(7, v.length + 2)}ch` }}
-                      maxLength={300}
+                      style={{ width: `${Math.max(wide?.[at] ?? 7, v.length + 2)}ch` }}
+                      maxLength={600}
                       spellCheck={false}
                       autoCapitalize="off"
                       autoCorrect="off"

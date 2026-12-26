@@ -39,6 +39,10 @@ import {
   coupons,
   settings,
   testimonials,
+  bankExams,
+  bankRuns,
+  bankStats,
+  answers,
 } from "../src/db";
 import { hmac } from "../src/lib/crypto";
 import { hashPassword } from "../src/lib/password";
@@ -996,7 +1000,7 @@ test("أسلوب القناة: خطة القسم للمشتركين، والعل
     "الدكتور للكويز بس",
   );
   await admin.call("itemSave", { id: m.body.id, status: "published" });
-  assert.ok((await c.text("/exams/java-2")).includes("ابدأ الاختبار"));
+  assert.ok((await c.text("/exams/java-2?t=past")).includes("ابدأ الاختبار"));
   assert.ok(!(await c.text("/exams/java-2")).includes("الشعبة"));
   assert.equal(
     (await admin.call("itemAdd", { sectionId: mid.id, type: "text", title: "ورقة تجميعات" })).status,
@@ -1033,7 +1037,9 @@ test("أسلوب القناة: خطة القسم للمشتركين، والعل
   const [d] = await db
     .select()
     .from(examDates)
-    .where(and(eq(examDates.courseId, c2.id), eq(examDates.day, addDays(today(), 1))));
+    .where(
+      and(eq(examDates.courseId, c2.id), eq(examDates.day, addDays(today(), 1)), eq(examDates.time, "10:30")),
+    );
   assert.ok(d.planId === planId && d.time === "10:30");
   {
     const h = await visitor.text("/courses/java-2");
@@ -2113,24 +2119,25 @@ test("رفع أسئلة من Excel: النموذج نفسه ينقرأ، وال�
   assert.equal((await st.call("questionsImport", { itemId: id, b64: tpl, save: true })).status, 403);
   let r = await admin.call("questionsImport", { itemId: id, b64: tpl, save: false });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.deepEqual([r.body.good, r.body.added, r.body.rows.length], [7, 0, 7], JSON.stringify(r.body.rows));
+  assert.deepEqual([r.body.good, r.body.added, r.body.rows.length], [8, 0, 8], JSON.stringify(r.body.rows));
   assert.equal(
     (await db.select().from(questions).where(eq(questions.itemId, id))).length,
     0,
     "المعاينة ما تضيف",
   );
   r = await admin.call("questionsImport", { itemId: id, b64: tpl, save: true });
-  assert.equal(r.body.added, 7);
+  assert.equal(r.body.added, 8);
   const qs = await db.select().from(questions).where(eq(questions.itemId, id)).orderBy(questions.position);
   assert.deepEqual(
     qs.map((q) => q.type),
-    ["mcq", "mcq", "output", "error", "complete", "code", "essay"],
+    ["mcq", "multi", "mcq", "output", "error", "complete", "code", "essay"],
   );
   assert.deepEqual(
-    [qs[0].correctIndex, qs[1].options, qs[1].correctIndex, qs[3].errorLine, qs[4].accepted, qs[2].points],
+    [qs[0].correctIndex, qs[2].options, qs[2].correctIndex, qs[4].errorLine, qs[5].accepted, qs[3].points],
     [0, ["صح", "خطأ"], 1, 1, ["extends", "super"], 2],
   );
-  assert.ok(qs[2].code.includes("\n"));
+  assert.deepEqual(qs[1].x.right, [0, 2]);
+  assert.ok(qs[3].code.includes("\n"));
   const bad = Buffer.from(
     writeXlsx(
       "x",
@@ -2666,4 +2673,306 @@ test("أول Chapter في مادة بدون تشابترز: يطلع في تبو
   );
   for (const [position, s] of was.entries())
     await db.update(sections).set({ position }).where(eq(sections.id, s.id));
+});
+
+/* ---------- بنك الأسئلة ---------- */
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+test("البنك: كل نوع سؤال ينضاف وينحل ويتصحح في الخادم، والجواب ما يطلع قبل الحل", async () => {
+  const mark = crypto.randomUUID().slice(0, 8),
+    st = new Client(),
+    ph = rnd(),
+    CH = 90;
+  await st.login(ph);
+  const [u] = await db.select().from(users).where(eq(users.phone, ph));
+  const pic = (await admin.call("picUp", { b64: PNG })).body.id as string;
+  assert.equal((await st.call("picUp", { b64: PNG })).status, 403);
+  assert.equal(
+    (await admin.call("picUp", { b64: Buffer.from("<svg onload=alert(1)>").toString("base64") })).status,
+    400,
+  );
+  const img = await visitor.fetch(`/api/pic/${pic}`);
+  assert.deepEqual([img.status, img.headers.get("content-type")], [200, "image/png"]);
+  const add = (o: object) =>
+    admin.call("bankQSave", {
+      courseId: c2.id,
+      chapter: CH,
+      prompt: `س ${mark}`,
+      explanation: `شرح-${mark}`,
+      ...o,
+    });
+  assert.equal(
+    (await st.call("bankQSave", { courseId: c2.id, chapter: CH, type: "mcq", prompt: "x" })).status,
+    403,
+  );
+  assert.match((await add({ type: "mcq", prompt: "", options: ["1", "2"] })).body.error, /صورته/);
+  const made = [
+    [
+      {
+        type: "mcq",
+        prompt: "",
+        options: ["", "ب"],
+        correctIndex: 1,
+        x: { img: { q: [pic], o: [pic, null] } },
+      },
+      1,
+      0,
+    ],
+    [{ type: "mcq", look: "tf", options: ["صح", "خطأ"], correctIndex: 0 }, 0, 1],
+    [{ type: "multi", options: ["a", "b", "c"], x: { right: [0, 2] } }, { picks: [2, 0] }, { picks: [0] }],
+    [{ type: "output", code: "System.out.println(3 * 2);", accepted: ["6"] }, "6", "7"],
+    [
+      {
+        type: "error",
+        code: "class A {\n  int x = 5\n  String s = 3;\n}",
+        x: {
+          errs: [
+            { l: [2], f: "int x = 5;" },
+            { l: [3], f: 'String s = "3";' },
+          ],
+        },
+      },
+      { lines: [2, 3], fixes: { 2: "  int x = 5 ;", 3: 'String s="3";' } },
+      { lines: [2], fixes: {} },
+    ],
+    [
+      { type: "complete", code: "class D ____ B { }\nclass B { }", accepted: ["extends"] },
+      { blanks: ["extends"] },
+      { blanks: ["implements"] },
+    ],
+  ] as const;
+  const ids: string[] = [];
+  for (const [o] of made) {
+    const r = await add(o);
+    assert.equal(r.status, 200, JSON.stringify([o, r.body]));
+    ids.push(r.body.id);
+  }
+  // مقفل على غير المشترك، والمجاني يفتح
+  const start = (c: Client, o: object = {}) =>
+    c.call("bankStart", {
+      courseId: c2.id,
+      mode: "ch",
+      chs: [CH],
+      kinds: ["mcq", "tf", "multi", "output", "error", "complete"],
+      n: 50,
+      ...o,
+    });
+  assert.equal((await start(visitor)).status, 401);
+  assert.equal((await start(st)).status, 403);
+  await admin.call("grant", { userId: u.id, courseId: c2.id, until: addDays(today(), 3) });
+  for (const good of [true, false]) {
+    const r = await start(st);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const [run] = await db.select().from(bankRuns).where(eq(bankRuns.id, r.body.id));
+    assert.equal(run.qs.length, 6);
+    const page = await st.text(`/exams/java-2/run/${run.id}`);
+    assert.ok(page.includes(mark) && !page.includes(`شرح-${mark}`), "الشرح ما يطلع قبل الحل");
+    for (const [i, [q]] of run.qs.entries()) {
+      const m = made[ids.indexOf(q)],
+        x = await st.call("bankCheck", { id: run.id, i, value: good ? m[1] : m[2] });
+      assert.equal(x.status, 200, JSON.stringify(x.body));
+      assert.equal(x.body.r.g.s > 0.99, good, `${m[0].type}: ${JSON.stringify(x.body.r.g)}`);
+      assert.equal(x.body.r.ex, `شرح-${mark}`);
+    }
+    assert.equal((await visitor.call("bankCheck", { id: run.id, i: 0, value: 1 })).status, 401);
+    const thief = new Client();
+    await thief.login(rnd());
+    assert.equal((await thief.call("bankCheck", { id: run.id, i: 0, value: 1 })).status, 404);
+    assert.equal((await st.call("bankFinish", { id: run.id })).status, 200);
+    const [end] = await db.select().from(bankRuns).where(eq(bankRuns.id, run.id));
+    assert.ok(end.doneAt && (good ? end.score === 6 : end.score < 2), String(end.score));
+    assert.ok((await st.text(`/exams/java-2/run/${run.id}`)).includes("مراجعة الأسئلة"));
+  }
+  const bad = await db
+    .select()
+    .from(bankStats)
+    .where(and(eq(bankStats.userId, u.id), eq(bankStats.ok, false)));
+  assert.equal(bad.length, 6, "كلها صارت في أخطائي");
+  assert.equal((await start(st, { mode: "bad" })).status, 200);
+
+  // تعديل جماعي، ثم الفلتر والمخفي
+  assert.equal(
+    (await admin.call("bankQBulk", { courseId: c2.id, ids: ids.slice(0, 2), level: "top" })).body.n,
+    2,
+  );
+  const top = await start(st, { from: "top" });
+  assert.equal((await db.select().from(bankRuns).where(eq(bankRuns.id, top.body.id)))[0].qs.length, 2);
+  await admin.call("bankQBulk", { courseId: c2.id, ids, live: false });
+  assert.equal((await start(st)).status, 400, "المخفي ما يطلع");
+  await admin.call("bankQBulk", { courseId: c2.id, ids, live: true });
+
+  // للكويز: نسخة مربوطة، وتعديل الأصل يعدلها
+  const [sec] = await db
+    .select()
+    .from(sections)
+    .where(and(eq(sections.courseId, c2.id), eq(sections.kind, "chapter")));
+  const qz = (
+    await admin.call("quizAdd", { sectionId: sec.id, folderId: null, title: `بنك-${mark}`, timed: false })
+  ).body.id as string;
+  assert.deepEqual((await admin.call("bankToQuiz", { courseId: c2.id, itemId: qz, ids })).body, {
+    added: 6,
+    had: 0,
+  });
+  assert.equal((await admin.call("bankToQuiz", { courseId: c2.id, itemId: qz, ids })).status, 400);
+  assert.ok(
+    (
+      await admin.call("bankQSave", {
+        ...made[1][0],
+        id: ids[1],
+        courseId: c2.id,
+        chapter: CH,
+        prompt: `معدّل ${mark}`,
+      })
+    ).body.copies === 1,
+  );
+  const copy = await db.select().from(questions).where(eq(questions.itemId, qz));
+  assert.ok(copy.some((q) => q.bankId === ids[1] && q.prompt === `معدّل ${mark}`));
+  await admin.call("quizPlace", {
+    itemId: qz,
+    sectionId: sec.id,
+    folderId: null,
+    title: `بنك-${mark}`,
+    status: "published",
+  });
+  await st.call("quizStart", { itemId: qz });
+  const [at] = await db
+    .select()
+    .from(attempts)
+    .where(and(eq(attempts.itemId, qz), eq(attempts.userId, u.id)));
+  assert.ok((await st.text(`/lesson/${qz}`)).includes(`/api/pic/${pic}`), "الصورة تطلع في الكويز");
+  const sub = await st.call("quizSubmit", {
+    attemptId: at.id,
+    force: true,
+    answers: Object.fromEntries(copy.map((q) => [q.id, made[ids.indexOf(q.bankId!)][1]])),
+  });
+  assert.equal(sub.status, 200, JSON.stringify(sub.body));
+  const [done] = await db.select().from(attempts).where(eq(attempts.id, at.id));
+  assert.deepEqual([done.score, done.total, done.pending], [6, 6, 0]);
+  assert.ok((await st.text(`/lesson/${qz}?r=${at.id}`)).includes("إجابتك صح"));
+
+  // اختبار كامل: مسودة ما تنفتح، ومنشور ينفتح للمشترك بس
+  const ex = (
+    await admin.call("bankExamSave", {
+      courseId: c2.id,
+      title: `كامل-${mark}`,
+      kind: "mock",
+      minutes: 60,
+      live: false,
+      isFree: false,
+    })
+  ).body.id as string;
+  await admin.call("bankToExam", { courseId: c2.id, examId: ex, sec: 0, ids: ids.slice(0, 3) });
+  assert.equal((await st.call("bankExamStart", { examId: ex })).status, 404);
+  const [e] = await db.select().from(bankExams).where(eq(bankExams.id, ex));
+  assert.equal(e.secs[0].qs.length, 3);
+  const save = (o: object) =>
+    admin.call("bankExamSave", {
+      id: ex,
+      courseId: c2.id,
+      title: e.title,
+      kind: "mock",
+      minutes: 60,
+      live: true,
+      isFree: false,
+      ...o,
+    });
+  assert.equal((await save({})).status, 200);
+  const other = new Client();
+  await other.login(rnd());
+  assert.equal((await other.call("bankExamStart", { examId: ex })).status, 403);
+  assert.equal((await st.call("bankExamStart", { examId: ex, minutes: 30 })).status, 200);
+  await save({ isFree: true });
+  assert.equal((await other.call("bankExamStart", { examId: ex })).status, 200);
+  // الوقت من الخادم
+  const late = (await st.call("bankExamStart", { examId: ex, minutes: 1 })).body.id as string;
+  await db
+    .update(bankRuns)
+    .set({ startedAt: new Date(Date.now() - 300e3) })
+    .where(eq(bankRuns.id, late));
+  assert.match((await st.call("bankCheck", { id: late, i: 0, value: 1 })).body.error, /انتهى الوقت/);
+  assert.ok((await db.select().from(bankRuns).where(eq(bankRuns.id, late)))[0].doneAt);
+
+  await admin.call("bankQDelete", { courseId: c2.id, ids });
+  assert.equal((await db.select().from(bankExams).where(eq(bankExams.id, ex)))[0].secs[0].qs.length, 0);
+  assert.equal(
+    (await db.select().from(questions).where(eq(questions.itemId, qz))).length,
+    6,
+    "نسخ الكويز تبقى",
+  );
+  await db.delete(bankExams).where(eq(bankExams.id, ex));
+  await db.delete(items).where(eq(items.id, qz));
+  await db.delete(questions).where(inArray(questions.id, ids));
+});
+test("البنك: ملف Excel، والكود يتصحح على Java والمدرس يعدل درجته", async () => {
+  const x = new Uint8Array(await (await admin.fetch("/api/export/bank-template")).arrayBuffer()),
+    b64 = Buffer.from(x).toString("base64");
+  const look = await admin.call("bankImport", { courseId: c2.id, b64, save: false });
+  assert.equal(look.status, 200, JSON.stringify(look.body));
+  assert.ok(
+    look.body.good >= 8 && look.body.rows.every((r: { problem: string }) => !r.problem),
+    JSON.stringify(look.body),
+  );
+  assert.equal((await visitor.fetch("/api/export/bank-template")).status, 401);
+  if (!process.env.JAVA_URL) return;
+  const mark = crypto.randomUUID().slice(0, 8),
+    [sec] = await db
+      .select()
+      .from(sections)
+      .where(and(eq(sections.courseId, c2.id), eq(sections.kind, "chapter")));
+  const t = await admin.call("codeTry", {
+    type: "output",
+    code: "for (int i = 0; i < 3; i++) System.out.print(i);",
+  });
+  assert.equal(t.body.ro, "012", JSON.stringify(t.body));
+  const qz = (
+    await admin.call("quizAdd", { sectionId: sec.id, folderId: null, title: `كود-${mark}`, timed: false })
+  ).body.id as string;
+  const s = await admin.call("questionSave", {
+    itemId: qz,
+    type: "code",
+    points: 10,
+    prompt: "اكتب كلاس Sq فيه area",
+    accepted: ["class Sq { int s; Sq(int s) { this.s = s; } int area() { return s * s; } }"],
+    x: {
+      test: "class Test { public static void main(String[] a) { System.out.println(new Sq(4).area()); } }",
+    },
+  });
+  assert.ok(s.body.ok, JSON.stringify(s.body));
+  await admin.call("quizPlace", {
+    itemId: qz,
+    sectionId: sec.id,
+    folderId: null,
+    title: `كود-${mark}`,
+    status: "published",
+    isFree: true,
+  });
+  const st = new Client(),
+    ph = rnd();
+  await st.login(ph);
+  const [q] = await db.select().from(questions).where(eq(questions.itemId, qz));
+  const go = async (src: string) => {
+    await st.call("quizStart", { itemId: qz });
+    const l = await db
+      .select()
+      .from(attempts)
+      .where(and(eq(attempts.itemId, qz), isNull(attempts.submittedAt)));
+    await st.call("quizSubmit", { attemptId: l[0].id, force: true, answers: { [q.id]: { src, files: [] } } });
+    return (await db.select().from(attempts).where(eq(attempts.id, l[0].id)))[0];
+  };
+  const ok = await go(
+    "class Sq { private int side; Sq(int x) { side = x; } public int area() { return side * side; } }",
+  );
+  assert.deepEqual([ok.score, ok.pending], [10, 0]);
+  const off = await go("class Sq { Sq(int x) { } int area() { return 1; } }");
+  assert.deepEqual([off.score, off.pending], [5, 0]);
+  const [p] = await db.select().from(pendingReviews).where(eq(pendingReviews.attemptId, off.id));
+  assert.ok((await admin.text("/admin/answers?k=marks")).includes("صححه Java"));
+  await admin.call("codeGrade", { id: p.id, points: 7 });
+  assert.equal(
+    (await db.select().from(attempts).where(eq(attempts.id, off.id)))[0].score,
+    7,
+    "الفرق بس ينضاف",
+  );
+  assert.equal((await db.select().from(answers).where(eq(answers.attemptId, off.id)))[0].points, 7);
+  await db.delete(items).where(eq(items.id, qz));
 });

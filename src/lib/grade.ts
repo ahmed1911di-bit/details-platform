@@ -1,11 +1,14 @@
 import type { AnswerValue } from "@/db/schema";
+import type { QExtra } from "./bank-types";
+import type { QType } from "./labels";
 
 export type GradeQ = {
-  type: "mcq" | "output" | "error" | "complete" | "code" | "essay";
+  type: QType;
   correctIndex: number;
   errorLine: number;
   accepted: string[];
   caseSensitive: boolean;
+  x?: QExtra;
 };
 
 /** أسئلة يصححها المدرس بنفسه */
@@ -44,10 +47,12 @@ export function normCode(s: string, cs = true) {
 export const isBlank = (type: GradeQ["type"], a: AnswerValue | undefined) => {
   if (a === null || a === undefined) return true;
   if (type === "mcq") return typeof a !== "number";
+  if (type === "multi") return typeof a !== "object" || !("picks" in a) || !a.picks.length;
   if (type === "output" || type === "essay") return !String(a).trim();
   if (type === "code") return typeof a !== "object" || !("src" in a) || (!a.src.trim() && !a.files.length);
   if (type === "complete")
     return typeof a !== "object" || !("blanks" in a) || !a.blanks.length || a.blanks.some((x) => !x?.trim());
+  if (typeof a === "object" && "lines" in a) return !a.lines.length;
   return typeof a !== "object" || !("line" in a) || (!a.line && !a.fix?.trim());
 };
 
@@ -63,6 +68,13 @@ export function gradeBlanks(q: GradeQ, a: AnswerValue | undefined): boolean[] {
 export function gradeAnswer(q: GradeQ, a: AnswerValue | undefined): boolean {
   if (manual(q.type) || isBlank(q.type, a)) return false; // الكود يصححه المدرس
   if (q.type === "mcq") return a === q.correctIndex;
+  if (q.type === "multi")
+    return (
+      typeof a === "object" &&
+      !!a &&
+      "picks" in a &&
+      [...a.picks].sort().join() === [...(q.x?.right ?? [])].sort().join()
+    );
   if (q.type === "output")
     return (
       typeof a === "string" &&
@@ -92,7 +104,8 @@ function distance(a: string, b: string) {
 
 /** الإجابة الغلط «القريبة» من المقبولة تروح للمدرّس يراجعها */
 export function isClose(q: GradeQ, a: AnswerValue | undefined): boolean {
-  if (q.type === "mcq" || q.type === "complete" || manual(q.type) || isBlank(q.type, a)) return false;
+  if (["mcq", "multi", "complete"].includes(q.type) || manual(q.type) || isBlank(q.type, a)) return false;
+  if (typeof a === "object" && a && "lines" in a) return false; // أكثر من خطأ: يتصحح على Java
   let mine: string;
   if (q.type === "error") {
     if (typeof a !== "object" || a === null || !("line" in a) || Number(a.line) !== q.errorLine) return false;

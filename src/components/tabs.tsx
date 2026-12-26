@@ -17,7 +17,7 @@ export function TabLinks({
   label,
 }: {
   list: { href: string; label: ReactNode; on: boolean }[];
-  cls?: "tabs" | "fchips";
+  cls?: "tabs" | "fchips" | "bktabs";
   label?: string;
 }) {
   const cur = list.find((x) => x.on)?.href ?? "",

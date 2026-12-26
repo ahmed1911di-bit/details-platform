@@ -14,6 +14,8 @@ import {
   register,
   registerSend,
 } from "./auth";
+import * as bank from "./bank";
+import * as bankAdmin from "./bank-admin";
 import * as content from "./content";
 import * as student from "./student";
 
@@ -21,6 +23,8 @@ const { STATUS_AR: _s, BULK_COLS: _b, parseStamps: _p, ...contentActions } = con
 /** كل العمليات متاحة من POST /api/a/<name>، وكل وحدة تفحص الصلاحية بنفسها */
 export const registry = {
   ...student,
+  ...bank,
+  ...bankAdmin,
   ...contentActions,
   ...admin,
   registerSend,

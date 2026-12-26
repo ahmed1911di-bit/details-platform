@@ -2,6 +2,8 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   attempts,
+  bankRuns,
+  bankStats,
   courses,
   db,
   devices,
@@ -31,6 +33,7 @@ import {
   watchDays,
   drills,
   items,
+  type AnswerValue,
   type DrillState,
 } from "@/db";
 import { joinable, openGroup, pendingGroups } from "@/lib/groups";
@@ -48,6 +51,7 @@ import {
   addMistake,
   completeItem,
   finishAttempt,
+  javaPass,
   type Question,
   lessonsOf,
   liveQuestions,
@@ -57,6 +61,9 @@ import {
 } from "@/lib/quiz";
 import { priceNow } from "@/lib/price";
 import { limit } from "@/lib/ratelimit";
+import { check } from "@/lib/bank";
+import { full, grade, toBQ } from "@/lib/bank-q";
+import { answer } from "./answer";
 import { action } from "./define";
 
 const id = z.uuid("معرّف غير صحيح");
@@ -281,17 +288,6 @@ export const noteDelete = action("student", z.object({ id }), async ({ id }, use
 });
 
 /* ---------- الاختبار القصير ---------- */
-const answer = z.union([
-  z.number().int().min(0).max(20),
-  z.string().max(5000),
-  z.object({ line: z.number().int().min(0).max(9999), fix: z.string().max(1000) }),
-  z.object({ blanks: z.array(z.string().max(300)).max(20) }),
-  z.object({
-    src: z.string().max(40_000),
-    files: z.array(z.object({ name: z.string().max(120), code: z.string().max(60_000) })).max(6),
-  }),
-  z.null(),
-]);
 
 export const quizStart = action("student", z.object({ itemId: id }), async ({ itemId }, user) => {
   const i = await openItem(user, itemId);
@@ -359,9 +355,15 @@ export const quizSubmit = action(
       if (blank) return { blank };
     }
     await finishAttempt(a.id, late);
+    await javaPass(a.id);
     return { ok: true };
   },
 );
+
+/** نقارن بالنص أول، وإذا ما طابق نجربه على Java */
+const rightly = async (q: Question, value: AnswerValue) =>
+  gradeAnswer(q, value) ||
+  ((q.type === "error" || q.type === "complete") && full((await check(toBQ(q), value)).s));
 
 export const mistakeCheck = action(
   "student",
@@ -376,7 +378,7 @@ export const mistakeCheck = action(
     const [q] = await db.select().from(questions).where(eq(questions.id, questionId));
     if (!m || !q || manual(q.type)) throw missing();
     if (isBlank(q.type, value)) throw bad("اكتب إجابتك أولًا");
-    if (gradeAnswer(q, value)) {
+    if (await rightly(q, value)) {
       await db
         .update(mistakes)
         .set({ resolvedAt: new Date() })
@@ -460,11 +462,15 @@ export const drillCheck = action(
   "user",
   z.object({ itemId: id, questionId: id, value: answer }),
   async ({ itemId, questionId, value }, user) => {
-    let right = false;
-    const { q, s } = await drill(user, itemId, questionId, (q, s) => {
-      if (manual(q.type)) throw missing();
-      if (isBlank(q.type, value)) throw bad("اكتب إجابتك أولًا");
-      right = gradeAnswer(q, value);
+    const [ask] = await db
+      .select()
+      .from(questions)
+      .where(and(eq(questions.id, questionId), eq(questions.itemId, itemId)));
+    if (!ask || manual(ask.type)) throw missing();
+    if (isBlank(ask.type, value)) throw bad("اكتب إجابتك أولًا");
+    await openItem(user, itemId);
+    const right = await rightly(ask, value);
+    const { q, s } = await drill(user, itemId, questionId, (_q, s) => {
       return right ? { ...s, d: "ok" } : { n: s.n + 1 };
     });
     if (right) return { correct: true as const, explanation: q.explanation };
@@ -473,6 +479,10 @@ export const drillCheck = action(
       const m = gradeBlanks(q, value),
         k = m.filter(Boolean).length;
       if (k) near = `الصح لين الحين ${k} من ${m.length}.`;
+    } else if (q.x.errs) {
+      const g = grade(toBQ(q), value).errs!,
+        k = g.filter((e) => e.l).length;
+      near = k ? `حددت صح ${k} من ${g.length}. راجع التصحيح.` : "الخطأ مو في هذا السطر.";
     } else if (q.type === "error")
       near =
         typeof value === "object" && value && "line" in value && +value.line === q.errorLine
@@ -497,6 +507,9 @@ export const drillShow = action(
       errorLine: q.errorLine,
       accepted: q.accepted,
       explanation: q.explanation,
+      right: q.x.right,
+      errs: q.x.errs?.map((e) => ({ l: e.l[0], f: e.f, ex: e.ex ?? "" })),
+      exImg: q.x.img?.ex,
     };
   },
 );
@@ -717,6 +730,8 @@ export const deleteAccount = action(
         favorites,
         progress,
         drills,
+        bankRuns,
+        bankStats,
         htmlStates,
         watchDays,
         mistakes,

@@ -806,8 +806,8 @@ export const SayForm = () => (
   </F>
 );
 
-export function CodeGrade({ id, max }: { id: string; max: number }) {
-  const [n, setN] = useState<number | null>(null),
+export function CodeGrade({ id, max, was }: { id: string; max: number; was?: number }) {
+  const [n, setN] = useState<number | null>(was ?? null),
     [t, setT] = useState(""),
     { busy, run } = useAct();
   return (
@@ -859,7 +859,7 @@ export function CodeGrade({ id, max }: { id: string; max: number }) {
       </label>
       <div>
         <button className={`btn pri ${busy ? "busy" : ""}`} disabled={n === null}>
-          حفظ الدرجة
+          {was !== undefined && n === was ? "اعتمد الدرجة" : "حفظ الدرجة"}
         </button>
       </div>
     </form>

@@ -183,7 +183,11 @@ export function LessonPick({
 }
 type Row = { n: number; type: string; prompt: string; problem: string; note: string };
 /** رفع أسئلة من Excel: يقرأ الملف ويعرضها قبل ما تنضاف */
-export function QuizImport({ itemId }: { itemId: string }) {
+export function QuizImport({ itemId, courseId }: { itemId?: string; courseId?: string }) {
+  const send = (b64: string, save: boolean) =>
+    courseId
+      ? call("bankImport", { courseId, b64, save })
+      : call("questionsImport", { itemId: itemId!, b64, save });
   const [open, setOpen] = useState(false),
     [f, setF] = useState<{ name: string; b64: string; rows: Row[]; good: number } | null>(null),
     { busy, run } = useAct();
@@ -195,7 +199,7 @@ export function QuizImport({ itemId }: { itemId: string }) {
     let s = "";
     for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
     const b64 = btoa(s),
-      r = await run(() => call("questionsImport", { itemId, b64, save: false }), undefined, false);
+      r = await run(() => send(b64, false), undefined, false);
     if (r) setF({ name: x.name, b64, rows: r.rows, good: r.good });
   };
   const close = () => {
@@ -216,7 +220,7 @@ export function QuizImport({ itemId }: { itemId: string }) {
                 <li>امسح الأمثلة واكتب أسئلتك، كل صف سؤال.</li>
                 <li>ارفعه هنا، ونوريك الأسئلة قبل ما تنضاف.</li>
               </ol>
-              <a className="btn" href="/api/export/quiz-template" download>
+              <a className="btn" href={`/api/export/${courseId ? "bank" : "quiz"}-template`} download>
                 <Ic n="dl" /> تنزيل النموذج
               </a>
               <label className={`drop ${busy ? "busy" : ""}`} style={{ padding: 24 }}>
@@ -262,7 +266,7 @@ export function QuizImport({ itemId }: { itemId: string }) {
                   onClick={async () => {
                     if (
                       await run(
-                        () => call("questionsImport", { itemId, b64: f.b64, save: true }),
+                        () => send(f.b64, true),
                         (r) => `انضافت ${questionsN(r.added)}`,
                       )
                     )

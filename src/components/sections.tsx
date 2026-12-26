@@ -1,16 +1,28 @@
 import Link from "next/link";
 import type { SecPlan, Section, Tree } from "@/lib/content";
 import { percent } from "@/lib/content";
+import { questionsN } from "@/lib/fmt";
 import { SectionBody, type View } from "./course";
 import type { IconName } from "./icons";
 import { KeepOpen, Parts } from "./parts";
 import { Bar, Bd, Empty, Ic } from "./ui";
 
-type Q = { t: Tree; v: View; plans: SecPlan[] };
-const Sec = ({ s, v, plans, all, open }: { s: Section; all?: boolean; open?: boolean } & Omit<Q, "t">) => {
+/** أسئلة البنك لكل تشابتر: عددها، وهل هي مفتوحة له */
+export type BankAt = Record<number, { n: number; open: boolean }>;
+type Q = { t: Tree; v: View; plans: SecPlan[]; bank?: BankAt; slug: string };
+const Sec = ({
+  s,
+  v,
+  plans,
+  all,
+  open,
+  bank,
+  slug,
+}: { s: Section; all?: boolean; open?: boolean } & Omit<Q, "t">) => {
   const p = percent(s.items, v.done),
     free = s.items.filter((i) => i.isFree && i.live).length;
   const sub = v.own || !free ? "" : free === s.items.length ? "مجاني للجميع" : "فيه دروس مجانية",
+    ask = s.kind === "chapter" && s.number !== null ? bank?.[s.number] : undefined,
     plan = all ? undefined : plans.find((x) => x.sectionId === s.id);
   return (
     <details id={`s-${s.id}`} className="sec" open={all || open}>
@@ -67,6 +79,18 @@ const Sec = ({ s, v, plans, all, open }: { s: Section; all?: boolean; open?: boo
           </Link>
         )}
         <SectionBody s={s} v={v} forceOpen={all} />
+        {!all && ask && (
+          <Link className="planl" href={`/exams/${slug}/start?ch=${s.number}`} prefetch={false}>
+            <Ic n="exam" />
+            <span>
+              <b>
+                تدرّب على أسئلة <bdi dir="ltr">Chapter {s.number}</bdi>
+              </b>
+              <small>{questionsN(ask.n)} من الاختبارات السابقة، بتصحيح وتوضيح</small>
+            </span>
+            <Ic n={ask.open ? "next" : "lock"} />
+          </Link>
+        )}
       </div>
     </details>
   );
@@ -78,9 +102,10 @@ export function SectionList({
   q,
   plans,
   slug,
+  bank,
   part = 0,
   open,
-}: Q & { q: string; slug: string; part?: number; open?: string }) {
+}: Q & { q: string; part?: number; open?: string }) {
   if (q) {
     const k = q.toLowerCase(),
       hit = (i: { title: string; tags: string[] }) =>
@@ -96,7 +121,7 @@ export function SectionList({
     return l.length ? (
       <div>
         {l.map((s) => (
-          <Sec key={s.id} s={s} v={v} plans={plans} all />
+          <Sec key={s.id} s={s} v={v} plans={plans} slug={slug} all />
         ))}
       </div>
     ) : (
@@ -114,14 +139,16 @@ export function SectionList({
     groups.filter((g) => g.secs.length && !g.secs.some((s) => s.kind === "exams")).at(-1)?.secs ?? top;
   home.push(...t.sections.filter((s) => s.kind === "end"));
   const parts = groups.filter((g) => g.secs.length),
-    sec = (s: Section) => <Sec key={s.id} s={s} v={v} plans={plans} open={s.id === open} />;
+    sec = (s: Section) => (
+      <Sec key={s.id} s={s} v={v} plans={plans} bank={bank} slug={slug} open={s.id === open} />
+    );
   const icon = (g: Section[]): IconName =>
     g.some((s) => s.kind === "chapter") ? "layers" : g.some((s) => s.kind === "exams") ? "exam" : "folder";
   const body = (g: Section[]) => (
     <>
       {g.map(sec)}
       {g.some((s) => s.kind === "exams") && (
-        <Link className="card banklink" href={`/exams/${slug}`}>
+        <Link className="card banklink" href={`/exams/${slug}?t=past`}>
           <Ic n="search" />
           <span>
             <b>تدور اختبار معيّن؟</b>

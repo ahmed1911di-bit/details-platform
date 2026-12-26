@@ -13,6 +13,9 @@ import {
   type AnswerValue,
   type Tx,
 } from "@/db";
+import { full, grade, needsJava, toBQ } from "./bank-q";
+import type { Marks } from "./bank-types";
+import { javaOn, judge } from "./jgrade";
 import { gradeAnswer, isBlank, isClose, manual } from "./grade";
 
 export type Question = typeof questions.$inferSelect;
@@ -66,7 +69,7 @@ export async function finishAttempt(attemptId: string, auto: boolean) {
       pending = 0;
     for (const q of qs) {
       const value = (a.draft[q.id] ?? null) as AnswerValue;
-      const ok = gradeAnswer(q, value);
+      const ok = gradeAnswer(q, value) || (!!q.x.errs && full(grade(toBQ(q), value).s));
       if (manual(q.type)) {
         // المدرس يصححه بنفسه، وما يدخل في «أخطائي»
         const wait = !isBlank(q.type, value);
@@ -119,6 +122,66 @@ export const addMistake = (tx: Tx, userId: string, questionId: string) =>
       set: { count: sql`${mistakes.count} + 1`, lastAt: new Date(), resolvedAt: null },
     });
 
+/** بعد التسليم: نجرب على Java الأكواد، والإجابات اللي ما طابقت النص. إذا ما ردت Java يبقى التصحيح مثل ما هو */
+export async function javaPass(attemptId: string) {
+  if (!javaOn()) return;
+  const l = await db
+    .select({ x: answers, q: questions, userId: attempts.userId })
+    .from(answers)
+    .innerJoin(questions, eq(questions.id, answers.questionId))
+    .innerJoin(attempts, eq(attempts.id, answers.attemptId))
+    .where(and(eq(answers.attemptId, attemptId), eq(answers.correct, false), isNull(answers.auto)));
+  const todo = l.filter(({ x, q }) => {
+    const b = toBQ(q);
+    return q.type === "code"
+      ? x.pending && (!!q.x.jt || q.x.ro != null)
+      : needsJava(b, x.value, grade(b, x.value));
+  });
+  const work = async () => {
+    for (let r = todo.shift(); r; r = todo.shift()) {
+      const { x, q, userId } = r,
+        b = toBQ(q),
+        m = await judge(b, x.value);
+      if (m.off) continue;
+      const g = grade(b, x.value, m),
+        auto: Marks = { ...m, s: g.s, p: g.p };
+      if (g.p) continue; // يحتاج عين المدرس
+      const points = full(g.s)
+        ? q.points
+        : q.type === "code" || (q.x.errs?.length ?? 0) > 1
+          ? Math.min(q.points - 1, Math.round(g.s * q.points))
+          : 0;
+      await db.transaction(async (tx) => {
+        const [was] = await tx
+          .update(answers)
+          .set({ auto, points, correct: points === q.points, pending: false })
+          .where(and(eq(answers.attemptId, attemptId), eq(answers.questionId, q.id), isNull(answers.auto)))
+          .returning();
+        if (!was) return;
+        await tx
+          .update(attempts)
+          .set({
+            score: sql`${attempts.score} + ${points - x.points}`,
+            ...(x.pending && { pending: sql`greatest(0, ${attempts.pending} - 1)` }),
+          })
+          .where(eq(attempts.id, attemptId));
+        if (points === q.points) {
+          await tx
+            .update(mistakes)
+            .set({ resolvedAt: new Date() })
+            .where(and(eq(mistakes.userId, userId), eq(mistakes.questionId, q.id)));
+          if (q.type !== "code")
+            await tx
+              .update(pendingReviews)
+              .set({ status: "accepted", reviewedAt: new Date() })
+              .where(and(eq(pendingReviews.attemptId, attemptId), eq(pendingReviews.questionId, q.id)));
+        }
+      });
+    }
+  };
+  await Promise.all([work(), work(), work()]);
+}
+
 /** بعد إضافة إجابة مقبولة: يعيد تصحيح الإجابات المعلّقة لنفس السؤال ويحدّث الدرجات والإكمال */
 export async function regrade(questionId: string) {
   return db.transaction(async (tx) => {
@@ -139,7 +202,7 @@ export async function regrade(questionId: string) {
         .update(mistakes)
         .set({ resolvedAt: new Date() })
         .where(and(eq(mistakes.userId, p.userId), eq(mistakes.questionId, questionId)));
-      fixed.push({ userId: p.userId, itemId: q.itemId });
+      fixed.push({ userId: p.userId, itemId: q.itemId! });
       if (!p.attemptId) continue;
       const [was] = await tx
         .update(answers)
@@ -172,18 +235,26 @@ export async function gradeCode(reviewId: string, points: number, feedback: stri
     const [q] = p ? await tx.select().from(questions).where(eq(questions.id, p.questionId)) : [];
     if (!p?.attemptId || !q || !manual(q.type)) return null;
     const got = Math.min(points, q.points),
-      full = got === q.points;
+      all = got === q.points;
+    const [now] = await tx
+      .select()
+      .from(answers)
+      .where(and(eq(answers.attemptId, p.attemptId), eq(answers.questionId, q.id)));
     await tx
       .update(pendingReviews)
-      .set({ status: full ? "accepted" : "rejected", reviewedAt: new Date() })
+      .set({ status: all ? "accepted" : "rejected", reviewedAt: new Date() })
       .where(eq(pendingReviews.id, p.id));
     await tx
       .update(answers)
-      .set({ points: got, correct: full, pending: false, feedback })
+      .set({ points: got, correct: all, pending: false, feedback })
       .where(and(eq(answers.attemptId, p.attemptId), eq(answers.questionId, q.id)));
     const [a] = await tx
       .update(attempts)
-      .set({ score: sql`${attempts.score} + ${got}`, pending: sql`greatest(0, ${attempts.pending} - 1)` })
+      .set({
+        // ممكن Java عطته درجة قبل، فنحسب الفرق
+        score: sql`${attempts.score} + ${got - (now?.points ?? 0)}`,
+        ...(now?.pending !== false && { pending: sql`greatest(0, ${attempts.pending} - 1)` }),
+      })
       .where(eq(attempts.id, p.attemptId))
       .returning();
     return { a, q, got };

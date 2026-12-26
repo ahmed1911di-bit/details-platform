@@ -3,10 +3,11 @@ import { and, eq } from "drizzle-orm";
 import { db, drills } from "@/db";
 import type { User } from "@/lib/auth";
 import { minutesN, questionsN } from "@/lib/fmt";
+import { pubQ } from "@/lib/bank-q";
 import { manual } from "@/lib/grade";
+import { kindOf, QKIND } from "@/lib/labels";
 import { lessonFinder, liveQuestions } from "@/lib/quiz";
-import { CodeBlanks } from "./blanks";
-import { Numbered } from "./code";
+import { Solved } from "./answer";
 import { DrillAgain, DrillRun } from "./drill";
 import { LessonLinks, Rich } from "./quiz";
 import { Ic } from "./ui";
@@ -54,17 +55,7 @@ export async function DrillPanel({
           oneByOne={qz.oneByOne}
           uid={user.id}
           state={state}
-          qs={qs.map((q) => ({
-            id: q.id,
-            type: q.type,
-            prompt: q.prompt,
-            code: q.code,
-            options: q.options,
-            caseSensitive: q.caseSensitive,
-            points: 1,
-            answerMode: "text" as const,
-            file: q.fileMediaId ? { itemId: id, mediaId: q.fileMediaId } : null,
-          }))}
+          qs={qs.map((q) => ({ ...pubQ(q, id), points: 1, answerMode: "text" as const }))}
         />
       </div>
     );
@@ -92,7 +83,7 @@ export async function DrillPanel({
             <summary>
               <b>{n + 1}</b>
               <span className="dqt">
-                <Rich>{q.prompt}</Rich>
+                <Rich>{q.prompt || QKIND[kindOf(q)]}</Rich>
               </span>
               <span className={`chip ${s.d === "ok" && !s.n ? "ok" : ""}`}>
                 {s.d === "self"
@@ -107,39 +98,7 @@ export async function DrillPanel({
                 <Ic n="chev" />
               </span>
             </summary>
-            {q.type === "complete" ? (
-              <CodeBlanks
-                code={q.code}
-                values={q.accepted.map((a) => a.split("\n")[0])}
-                marks={q.accepted.map(() => true)}
-              />
-            ) : (
-              q.code && q.type !== "code" && <Numbered code={q.code} />
-            )}
-            {q.type === "mcq" ? (
-              <div className="opt right" style={{ cursor: "default" }}>
-                <Rich>{q.options[q.correctIndex]}</Rich>
-              </div>
-            ) : q.type === "essay" ? (
-              q.accepted[0] && (
-                <p className="essay">
-                  <Rich>{q.accepted[0]}</Rich>
-                </p>
-              )
-            ) : q.type === "code" ? (
-              q.accepted[0] && <Numbered code={q.accepted[0]} />
-            ) : (
-              q.type !== "complete" && (
-                <pre className="ans good" dir="ltr">
-                  {q.accepted[0]}
-                </pre>
-              )
-            )}
-            {q.explanation && (
-              <p style={{ margin: "12px 0 0", whiteSpace: "pre-wrap" }}>
-                <Rich>{q.explanation}</Rich>
-              </p>
-            )}
+            <Solved q={q} />
             <LessonLinks list={lessons(q)} />
           </details>
         );

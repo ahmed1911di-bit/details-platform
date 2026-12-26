@@ -5,6 +5,7 @@ export const ADMIN_PAGES = [
   { key: "media", label: "مكتبة الوسائط", icon: "media" },
   { key: "bulk", label: "رفع جماعي", icon: "upload" },
   { key: "quizzes", label: "الاختبارات القصيرة", icon: "quiz" },
+  { key: "bank", label: "بنك الأسئلة", icon: "exam" },
   { key: "announcements", label: "الإعلانات", icon: "mega" },
   { key: "plans", label: "خطط المذاكرة", icon: "list" },
   { key: "answers", label: "إجابات للمراجعة", icon: "check" },
@@ -30,6 +31,7 @@ export const DEFAULT_PERMS: Perm[] = [
   "media",
   "bulk",
   "quizzes",
+  "bank",
   "announcements",
   "plans",
   "answers",
@@ -50,7 +52,7 @@ export function can(u: { role: string; perms: string[] } | null, perm: Perm) {
 /** ترتيب صفحات لوحة التحكم في القائمة */
 export const ADMIN_GROUPS: [string, string[]][] = [
   ["", ["home"]],
-  ["المحتوى", ["content", "quizzes", "plans", "media", "bulk", "announcements"]],
+  ["المحتوى", ["content", "quizzes", "bank", "plans", "media", "bulk", "announcements"]],
   ["الطلاب", ["students", "questions", "answers", "groups", "surveys"]],
   ["المبيعات", ["sales", "coupons", "marketers", "refunds"]],
   ["المتابعة", ["reports", "replays", "log"]],

@@ -20,6 +20,7 @@ import { coursesFor } from "@/lib/content";
 import { siteUrl } from "@/lib/env";
 import { getSettings } from "@/lib/settings";
 import "./globals.css";
+import "./bank.css";
 
 const latin = localFont({
   variable: "--f-la",

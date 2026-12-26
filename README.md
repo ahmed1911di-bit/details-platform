@@ -14,6 +14,7 @@ cp .env.example .env      # عبّ DATABASE_URL و SESSION_SECRET و CRON_SECRET
 npm install
 npm run db:migrate        # ينشئ الجداول
 npm run db:setup          # المواد الثلاث وفصولها وحساب المدير
+npm run db:bank           # بنك أسئلة Java 2 (مرة وحدة)
 npm run db:demo           # اختياري: محتوى تجريبي (ممنوع في الإنتاج)
 npm run dev               # http://localhost:3000
 ```
@@ -46,6 +47,7 @@ docker compose up -d --build
 | Resend | `EMAIL_PROVIDER=resend`، `RESEND_API_KEY`، `EMAIL_FROM` | وثّق النطاق |
 | Bunny Stream | `VIDEO_PROVIDER=bunny`، `BUNNY_*` | من إعدادات الـ Pull Zone التابع للمكتبة فعّل Token Authentication وانسخ مفتاحها إلى `BUNNY_TOKEN_KEY`، وعطّل MP4 Fallback، وفعّل جودات 360 و720 و1080 |
 | Cloudflare R2 | `STORAGE_PROVIDER=s3`، `S3_*` | حاوية خاصة، مع CORS يسمح لنطاقك بـ `GET` و `PUT` والترويسة `content-type` |
+| تصحيح أكواد Java | `JAVA_URL` | خدمة منفصلة (فرع `exams`، المسار `/api/java`). بدونها الطالب يقارن بنفسه والمدرس يصحح |
 | إشعارات المتصفح | `VAPID_*` | `npx web-push generate-vapid-keys` |
 
 `APP_ENV=production` يرفض بوابة الدفع الوهمية والرسائل الوهمية. `APP_ENV=staging` لبيئة التجربة، ويمنع محركات البحث.
@@ -76,6 +78,7 @@ npm run test:e2e          # معايير القبول عبر HTTP (على بيئ
 | الحسابات | users, staff_permissions, devices, sessions, login_events, otp_codes, rate_limits |
 | المحتوى | courses, sections, folders, items, media_assets, item_files, timestamps, java_files, past_exams, exam_videos |
 | الاختبارات | quizzes, questions, attempts, answers, pending_reviews, mistakes |
+| بنك الأسئلة | questions (بـ course_id بدل item_id), pics, bank_exams, bank_runs, bank_stats |
 | الشراء | terms, coupons, orders, payment_events, refunds, enrollments |
 | النشاط | progress, favorites, notes, watch_days, replay_events (بدون أي ربط بالطالب) |
 | التواصل | announcements, study_plans, exam_dates, survey_questions, survey_responses, testimonials, notifications, push_subscriptions |

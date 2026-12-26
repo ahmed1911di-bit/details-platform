@@ -6,7 +6,7 @@ import { canUndo, undoable } from "@/lib/undo";
 
 /** في معاينة الطالب: يجرب الدروس والكويزات، وما يشتري ولا يرسل ولا يعدل حساب */
 const IN_PREVIEW = new Set(
-  "video file htmlLoad htmlSave opened beat done favorite noteAdd noteEdit noteDelete quizStart quizSave quizSubmit drillCheck drillShow drillReset mistakeCheck planTick notifsRead logout preview".split(
+  "video file htmlLoad htmlSave opened beat done favorite noteAdd noteEdit noteDelete quizStart quizSave quizSubmit drillCheck drillShow drillReset mistakeCheck bankStart bankExamStart bankRetry bankSave bankCheck bankAgain bankMark bankNoTimer bankFinish planTick notifsRead logout preview".split(
     " ",
   ),
 );

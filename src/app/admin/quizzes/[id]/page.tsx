@@ -8,11 +8,16 @@ import { PreviewBtn } from "@/components/preview";
 import { library } from "@/lib/library";
 import { quizPlaces } from "@/lib/quiz-places";
 import { db, items, quizzes } from "@/db";
-import { getItem } from "@/lib/content";
+import { chapterNames } from "@/lib/bank";
+import { courseById, getItem } from "@/lib/content";
+import { javaOn } from "@/lib/jgrade";
+import { can } from "@/lib/perms";
+import { contentOf } from "@/lib/question";
 import { liveQuestions } from "@/lib/quiz";
 export const metadata = { title: "أسئلة الاختبار" };
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  if (!(await guard("quizzes"))) return <Denied />;
+  const u = await guard("quizzes");
+  if (!u) return <Denied />;
   const i = await getItem((await params).id);
   if (!i || i.type !== "quiz") notFound();
   const [[qz], qs, places, lib, lessons] = await Promise.all([
@@ -32,6 +37,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       )
       .orderBy(asc(items.title)),
   ]);
+  const [names, course] = await Promise.all([chapterNames(i.courseId), courseById(i.courseId)]),
+    slug = course?.slug ?? "";
   return (
     <>
       <nav className="crumbs">
@@ -50,25 +57,18 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <QuizBuilder
         assets={lib.filter((a) => a.kind === "pdf").map(({ createdAt: _a, error: _e, ...a }) => a)}
         itemId={i.id}
+        java={javaOn()}
+        bank={
+          can(u, "bank")
+            ? {
+                href: `/admin/bank?course=${slug}&quiz=${i.id}`,
+                chapters: [...names].sort((a, b) => a[0] - b[0]).map(([n, t]) => ({ n, t })),
+              }
+            : null
+        }
         how={{ minutes: qz.minutes, oneByOne: qz.oneByOne, interactive: qz.interactive, timed: qz.timed }}
         lessons={lessons}
-        qs={qs.map((q) => ({
-          id: q.id,
-          type: q.type,
-          points: q.points,
-          answerMode: q.answerMode,
-          fileMediaId: q.fileMediaId,
-          prompt: q.prompt,
-          code: q.code,
-          options: q.options,
-          correctIndex: q.correctIndex,
-          errorLine: q.errorLine,
-          accepted: q.accepted,
-          caseSensitive: q.caseSensitive,
-          explanation: q.explanation,
-          hint: q.hint,
-          lessonIds: q.lessonIds,
-        }))}
+        qs={qs.map((q) => ({ ...contentOf(q), id: q.id, points: q.points, bankId: q.bankId }))}
       />
     </>
   );

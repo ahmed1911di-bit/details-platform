@@ -30,6 +30,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ what: st
       survey: "surveys",
       "bulk-template": "bulk",
       "quiz-template": "quizzes",
+      "bank-template": "bank",
     } as Record<string, Perm>
   )[what];
   if (!perm) return new Response(null, { status: 404 });
@@ -57,6 +58,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ what: st
       "details-bulk-template.xlsx",
       XLSX,
     );
+  if (what === "bank-template")
+    return file(writeBook(quizTemplate(true)), "details-bank-template.xlsx", XLSX);
   if (what === "quiz-template") return file(writeBook(quizTemplate()), "details-quiz-template.xlsx", XLSX);
   if (what === "sales" || what === "students") {
     const id = q.get("course") ?? "",

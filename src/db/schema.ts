@@ -3,6 +3,7 @@ import {
   type AnyPgColumn,
   bigserial,
   boolean,
+  customType,
   date,
   index,
   integer,
@@ -17,11 +18,13 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { Badge } from "../lib/labels";
+import type { Badge, Level } from "../lib/labels";
+import type { QExtra, Marks } from "../lib/bank-types";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
 const at = (name: string) => timestamp(name, { withTimezone: true });
 const created = () => at("created_at").notNull().defaultNow();
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
 export const roleEnum = pgEnum("role", ["student", "assistant", "admin"]);
 export const sectionKind = pgEnum("section_kind", ["start", "chapter", "tutorials", "exams", "end", "head"]);
@@ -37,7 +40,15 @@ export const itemType = pgEnum("item_type", [
 ]);
 export const itemStatus = pgEnum("item_status", ["draft", "published", "scheduled", "soon"]);
 export const orderStatus = pgEnum("order_status", ["pending", "paid", "failed", "refunded"]);
-export const questionType = pgEnum("question_type", ["mcq", "output", "error", "complete", "code", "essay"]);
+export const questionType = pgEnum("question_type", [
+  "mcq",
+  "output",
+  "error",
+  "complete",
+  "code",
+  "essay",
+  "multi",
+]);
 
 /* ---------- المستخدمون والأجهزة ---------- */
 export const users = pgTable("users", {
@@ -187,6 +198,11 @@ export const courses = pgTable("courses", {
   position: integer("position").notNull().default(0),
   hidden: boolean("hidden").notNull().default(false), // نسخة الفصل القادم قبل اعتمادها، أو نسخة سابقة
   clonedFrom: uuid("cloned_from"),
+  /** تشابترات بنك الأسئلة المفتوحة لغير المشتركين */
+  bankFree: integer("bank_free")
+    .array()
+    .notNull()
+    .default(sql`'{}'::integer[]`),
 });
 
 export const terms = pgTable("terms", {
@@ -357,9 +373,12 @@ export const questions = pgTable(
   "questions",
   {
     id: id(),
-    itemId: uuid("item_id")
-      .notNull()
-      .references(() => items.id, { onDelete: "cascade" }),
+    /** سؤال داخل كويز. فاضي = سؤال في البنك */
+    itemId: uuid("item_id").references(() => items.id, { onDelete: "cascade" }),
+    /** سؤال في بنك المادة */
+    courseId: uuid("course_id").references(() => courses.id, { onDelete: "cascade" }),
+    /** نسخة سؤال البنك داخل الكويز: تعديل الأصل يعدّلها */
+    bankId: uuid("bank_id").references((): AnyPgColumn => questions.id, { onDelete: "set null" }),
     type: questionType("type").notNull(),
     prompt: text("prompt").notNull(),
     code: text("code").notNull().default(""),
@@ -381,9 +400,106 @@ export const questions = pgTable(
     /** الدروس اللي تشرح الفكرة */
     lessonIds: jsonb("lesson_ids").$type<string[]>().notNull().default([]),
     position: integer("position").notNull().default(0),
+    /** tf: صح أو خطأ، scn: سيناريو، فاضي: شكل النوع نفسه */
+    look: text("look").$type<"" | "tf" | "scn">().notNull().default(""),
+    /** الصور، وأكثر من خطأ أو إجابة، وتجربة الكود على Java */
+    x: jsonb("x").$type<QExtra>().notNull().default({}),
+    /* للبنك بس */
+    chapter: integer("chapter"),
+    level: text("level").$type<Level>().notNull().default("mid"),
+    /** من وين السؤال: Final Exam 2021 */
+    sources: jsonb("sources").$type<string[]>().notNull().default([]),
+    inFinal: boolean("in_final").notNull().default(false),
+    /** ظاهر للطلاب */
+    live: boolean("live").notNull().default(true),
+    /** رقم السؤال في الملف اللي انرفع منه، عشان ما يتكرر */
+    ref: text("ref"),
+    createdAt: created(),
     deletedAt: at("deleted_at"),
   },
-  (t) => [index("questions_item").on(t.itemId, t.position)],
+  (t) => [
+    index("questions_item").on(t.itemId, t.position),
+    index("questions_bank").on(t.courseId, t.chapter),
+    index("questions_copy").on(t.bankId),
+    uniqueIndex("questions_ref").on(t.courseId, t.ref),
+  ],
+);
+
+/** صور الأسئلة. المتصفح يصغرها قبل الرفع */
+export const pics = pgTable("pics", {
+  id: id(),
+  mime: text("mime").notNull(),
+  bytes: bytea("bytes").notNull(),
+  createdAt: created(),
+});
+
+/* ---------- بنك الأسئلة ---------- */
+/** اختبار كامل من البنك: فاينل سابق أو تجريبي. qs = [السؤال، درجته] */
+export type BankSec = { t: string; qs: [string, number][] };
+export const bankExams = pgTable(
+  "bank_exams",
+  {
+    id: id(),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    kind: text("kind").$type<"mock" | "past">().notNull().default("mock"),
+    minutes: integer("minutes").notNull().default(120),
+    secs: jsonb("secs").$type<BankSec[]>().notNull().default([]),
+    live: boolean("live").notNull().default(false),
+    isFree: boolean("is_free").notNull().default(false),
+    position: integer("position").notNull().default(0),
+    ref: text("ref"),
+    createdAt: created(),
+  },
+  (t) => [index("bank_exams_course").on(t.courseId, t.position)],
+);
+/** محاولة الطالب. qs = [السؤال، درجته، القسم]، والإجابات والتصحيح بنفس ترتيبها */
+export const bankRuns = pgTable(
+  "bank_runs",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    /** ch:3 أو exam:<id> أو mix أو scn أو bad */
+    key: text("key").notNull(),
+    title: text("title").notNull(),
+    secs: jsonb("secs").$type<string[]>().notNull().default([]),
+    qs: jsonb("qs").$type<[string, number, number][]>().notNull(),
+    ans: jsonb("ans").$type<Record<string, AnswerValue>>().notNull().default({}),
+    marks: jsonb("marks").$type<Record<string, Marks>>().notNull().default({}),
+    at: integer("at").notNull().default(0),
+    /** بالثواني، فاضي = بدون وقت */
+    limitSec: integer("limit_sec"),
+    score: real("score").notNull().default(0),
+    total: real("total").notNull().default(0),
+    startedAt: at("started_at").notNull().defaultNow(),
+    doneAt: at("done_at"),
+  },
+  (t) => [index("bank_runs_user").on(t.userId, t.courseId, t.startedAt)],
+);
+/** آخر حالة لكل سؤال عند كل طالب: للأخطاء، ولتقديم اللي ما مرّ عليه */
+export const bankStats = pgTable(
+  "bank_stats",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => questions.id, { onDelete: "cascade" }),
+    seen: integer("seen").notNull().default(0),
+    /** مجموع نتائجه من 0 إلى 1، لنسبة الصح */
+    sum: real("sum").notNull().default(0),
+    ok: boolean("ok").notNull().default(false),
+    lastAt: at("last_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.questionId] }), index("bank_stats_question").on(t.questionId)],
 );
 
 /** n: كم مرة غلط، d: كيف انتهى السؤال (حله، شاف الحل، قارن حله) */
@@ -405,7 +521,14 @@ export const drills = pgTable(
 
 export type CodeAnswer = { src: string; files: { name: string; code: string }[] };
 export type AnswerValue =
-  number | string | { line: number; fix: string } | { blanks: string[] } | CodeAnswer | null;
+  | number
+  | string
+  | { line: number; fix: string }
+  | { blanks: string[] }
+  | { picks: number[] }
+  | { lines: number[]; fixes: Record<string, string> }
+  | CodeAnswer
+  | null;
 
 export const attempts = pgTable(
   "attempts",
@@ -452,6 +575,8 @@ export const answers = pgTable(
     points: integer("points").notNull().default(0),
     /** ينتظر تصحيح المدرس */
     pending: boolean("pending").notNull().default(false),
+    /** تصحيح Java التلقائي، والمدرس يقدر يعدله */
+    auto: jsonb("auto").$type<Marks>(),
     feedback: text("feedback").notNull().default(""),
   },
   (t) => [primaryKey({ columns: [t.attemptId, t.questionId] })],

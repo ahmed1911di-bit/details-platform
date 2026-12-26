@@ -1,11 +1,13 @@
 import { PageTop } from "@/components/pagetop";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { Solved } from "@/components/answer";
 import { MistakeCard, LessonLinks, Rich } from "@/components/quiz";
 import { Bd, Empty, Ic, NeedLogin } from "@/components/ui";
-import { courses, db, items, mistakes, questions, sections } from "@/db";
+import { bankStats, courses, db, items, mistakes, questions, sections } from "@/db";
 import { currentUser } from "@/lib/auth";
+import { pubQ } from "@/lib/bank-q";
 import { lessonFinder } from "@/lib/quiz";
 import { ago, count, questionsN } from "@/lib/fmt";
 export const metadata: Metadata = { title: "أخطائي", robots: { index: false } };
@@ -21,6 +23,20 @@ export default async function Mistakes() {
     .innerJoin(courses, eq(courses.id, items.courseId))
     .where(and(eq(mistakes.userId, user.id), isNull(questions.deletedAt), sql`${items.status} <> 'draft'`))
     .orderBy(asc(courses.position), asc(sections.position), asc(questions.position));
+  const bank = await db
+    .select({ slug: courses.slug, name: courses.name, n: sql<number>`count(*)::int` })
+    .from(bankStats)
+    .innerJoin(questions, eq(questions.id, bankStats.questionId))
+    .innerJoin(courses, eq(courses.id, questions.courseId))
+    .where(
+      and(
+        eq(bankStats.userId, user.id),
+        eq(bankStats.ok, false),
+        isNull(questions.deletedAt),
+        questions.live,
+      ),
+    )
+    .groupBy(courses.id);
   const open = rows.filter((r) => !r.m.resolvedAt),
     fixed = rows.filter((r) => r.m.resolvedAt),
     by = Map.groupBy(open, (r) => `${r.course} › ${r.section}`),
@@ -40,6 +56,18 @@ export default async function Mistakes() {
       />
       <section className="band">
         <div className="wrap stackg" style={{ maxWidth: 820 }}>
+          {bank.map((b) => (
+            <Link key={b.slug} className="card banklink" href={`/exams/${b.slug}?t=bad`}>
+              <Ic n="exam" />
+              <span>
+                <b>
+                  أخطاؤك في بنك اختبارات <Bd>{b.name}</Bd>
+                </b>
+                <small>{questionsN(b.n)} للمراجعة</small>
+              </span>
+              <Ic n="next" />
+            </Link>
+          ))}
           {[...by].map(([k, l]) => (
             <div className="stackg" key={k}>
               <h2 style={{ fontSize: 18, margin: 0 }}>
@@ -48,24 +76,17 @@ export default async function Mistakes() {
               {l.map(({ m, q, quiz }) => (
                 <MistakeCard
                   key={q.id + m.count}
-                  quiz={{ id: q.itemId, title: quiz }}
+                  quiz={{ id: q.itemId!, title: quiz }}
                   lesson={lessons(q)}
                   meta={`${count(m.count, "مرة", "مرتين", "مرات", "مرة")} · ${ago(m.lastAt)}`}
-                  q={{
-                    id: q.id,
-                    type: q.type,
-                    prompt: q.prompt,
-                    code: q.code,
-                    options: q.options,
-                    caseSensitive: q.caseSensitive,
-                    points: 1,
-                    answerMode: q.answerMode,
-                  }}
+                  q={{ ...pubQ(q), points: 1 }}
                 />
               ))}
             </div>
           ))}
-          {!open.length && <Empty>{fixed.length ? "حليت كل أخطائك. ممتاز!" : "ما عندك أخطاء للحين."}</Empty>}
+          {!open.length && !bank.length && (
+            <Empty>{fixed.length ? "حليت كل أخطائك. ممتاز!" : "ما عندك أخطاء للحين."}</Empty>
+          )}
           {fixed.length > 0 && (
             <div className="card" style={{ padding: 0, overflow: "hidden" }}>
               <h2 style={{ fontSize: 18, margin: 0, padding: "16px 18px" }}>أسئلة حليتها ({fixed.length})</h2>

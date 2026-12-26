@@ -1,0 +1,359 @@
+import Link from "next/link";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { BankExams, BankFree, BankTools, BankList, type Row } from "@/components/admin/bank";
+import { Denied, guard, Title } from "@/components/admin/guard";
+import { Filters } from "@/components/course-client";
+import { TabLinks } from "@/components/tabs";
+import { Bd, Empty, Ic } from "@/components/ui";
+import { bankStats, db, items, questions, quizzes } from "@/db";
+import { chapterNames, examsOf, examSize } from "@/lib/bank";
+import { coursesWithHidden } from "@/lib/content";
+import { questionsN, results } from "@/lib/fmt";
+import { javaOn } from "@/lib/jgrade";
+import { LEVEL_KEYS, LEVELS, QKIND, QKINDS } from "@/lib/labels";
+import { library } from "@/lib/library";
+import { contentOf } from "@/lib/question";
+
+export const metadata = { title: "بنك الأسئلة" };
+const PER = 25;
+type SP = Record<string, string | undefined>;
+export default async function Page({ searchParams }: { searchParams: Promise<SP> }) {
+  if (!(await guard("bank"))) return <Denied />;
+  const [f, cs] = await Promise.all([searchParams, coursesWithHidden()]),
+    c = cs.find((x) => x.slug === f.course) ?? cs.find((x) => x.slug === "java-2") ?? cs[0];
+  if (!c) return <Empty>ما فيه مواد للحين.</Empty>;
+  const link = (o: SP) =>
+    `/admin/bank?${new URLSearchParams(Object.entries({ course: c.slug, ...o }).filter((x): x is [string, string] => !!x[1]))}`;
+  const base = and(eq(questions.courseId, c.id), isNull(questions.deletedAt)),
+    kind = QKINDS.find((k) => k === f.kind),
+    level = LEVEL_KEYS.find((k) => k === f.level),
+    word = f.q?.trim().slice(0, 100),
+    page = Math.max(1, Math.min(999, Number(f.page) || 1));
+  const where: (SQL | undefined)[] = [
+    base,
+    f.ch === "none"
+      ? isNull(questions.chapter)
+      : f.ch && /^\d{1,2}$/.test(f.ch)
+        ? eq(questions.chapter, +f.ch)
+        : undefined,
+    kind === "tf" || kind === "scn"
+      ? eq(questions.look, kind)
+      : kind === "mcq"
+        ? and(eq(questions.type, "mcq"), eq(questions.look, ""))
+        : kind
+          ? eq(questions.type, kind)
+          : undefined,
+    level ? eq(questions.level, level) : undefined,
+    f.src ? sql`${questions.sources} ? ${f.src}` : undefined,
+    f.show === "off"
+      ? eq(questions.live, false)
+      : f.show === "final"
+        ? eq(questions.inFinal, true)
+        : f.show === "pic"
+          ? sql`${questions.x} ? 'img'`
+          : f.show === "noex"
+            ? eq(questions.explanation, "")
+            : undefined,
+    word
+      ? or(ilike(questions.prompt, `%${like(word)}%`), ilike(questions.code, `%${like(word)}%`))
+      : undefined,
+  ];
+  const picking = f.quiz || f.exam;
+  const [names, exams, sum, srcs, quiz, qzs] = await Promise.all([
+    chapterNames(c.id),
+    examsOf(c.id, true),
+    db
+      .select({
+        ch: questions.chapter,
+        n: sql<number>`count(*)::int`,
+      })
+      .from(questions)
+      .where(base)
+      .groupBy(questions.chapter),
+    db.execute<{ s: string }>(
+      sql`select distinct jsonb_array_elements_text(sources) as s from questions where course_id = ${c.id} and deleted_at is null order by 1`,
+    ),
+    f.quiz && /^[0-9a-f-]{36}$/.test(f.quiz)
+      ? db
+          .select({ id: items.id, title: items.title })
+          .from(items)
+          .where(and(eq(items.id, f.quiz), eq(items.courseId, c.id)))
+      : [],
+    db
+      .select({ id: items.id, title: items.title })
+      .from(quizzes)
+      .innerJoin(items, eq(items.id, quizzes.itemId))
+      .where(eq(items.courseId, c.id))
+      .orderBy(desc(items.createdAt)),
+  ]);
+  const all = sum.reduce((n, x) => n + x.n, 0),
+    chapters = [...new Set([...names.keys(), ...sum.flatMap((x) => (x.ch === null ? [] : [x.ch]))])]
+      .sort((a, b) => a - b)
+      .map((n) => ({ n, t: names.get(n) ?? "" })),
+    ex = exams.find((e) => e.id === f.exam),
+    sec = Math.max(0, Math.min((ex?.secs.length ?? 1) - 1, Number(f.sec) || 0)),
+    target = quiz[0]
+      ? { kind: "quiz" as const, id: quiz[0].id, title: quiz[0].title, back: `/admin/quizzes/${quiz[0].id}` }
+      : ex
+        ? {
+            kind: "exam" as const,
+            id: ex.id,
+            sec,
+            title: `${ex.title}، ${ex.secs[sec]?.t ?? ""}`,
+            back: `/admin/bank/exam/${ex.id}`,
+          }
+        : null;
+  const tab = f.v === "exams" && !picking ? "exams" : "q";
+  const head = (
+    <>
+      <Title
+        t="بنك الأسئلة"
+        sub="أسئلة كل مادة في مكان واحد. الطالب يتدرب عليها من «بنك الاختبارات»، وتستخدمها أنت في الكويزات والاختبارات التجريبية."
+      >
+        <Link className="btn" href={`/exams/${c.slug}`} target="_blank">
+          <Ic n="eye" /> شوفه كطالب
+        </Link>
+      </Title>
+      <TabLinks
+        list={cs.map((x) => ({ href: `/admin/bank?course=${x.slug}`, label: x.name, on: x.id === c.id }))}
+      />
+      {!picking && (
+        <TabLinks
+          cls="fchips"
+          label="القسم"
+          list={[
+            {
+              href: link({}),
+              label: (
+                <>
+                  الأسئلة <b>{all}</b>
+                </>
+              ),
+              on: tab === "q",
+            },
+            {
+              href: link({ v: "exams" }),
+              label: (
+                <>
+                  الاختبارات الكاملة <b>{exams.length}</b>
+                </>
+              ),
+              on: tab === "exams",
+            },
+          ]}
+        />
+      )}
+    </>
+  );
+  if (tab === "exams")
+    return (
+      <>
+        {head}
+        <BankExams
+          courseId={c.id}
+          list={exams.map((e) => ({
+            id: e.id,
+            title: e.title,
+            kind: e.kind,
+            live: e.live,
+            isFree: e.isFree,
+            minutes: e.minutes,
+            ...examSize(e),
+          }))}
+        />
+      </>
+    );
+  const stat = db
+    .select({
+      id: bankStats.questionId,
+      n: sql<number>`sum(${bankStats.seen})::int`.as("n"),
+      p: sql<number>`sum(${bankStats.sum}) / nullif(sum(${bankStats.seen}), 0)`.as("p"),
+    })
+    .from(bankStats)
+    .groupBy(bankStats.questionId)
+    .as("st");
+  const [rows, [{ n }], lib, lessons] = await Promise.all([
+    db
+      .select({
+        q: questions,
+        n: stat.n,
+        p: stat.p,
+        used: sql<number>`(select count(*)::int from questions k where k.bank_id = ${questions.id} and k.deleted_at is null)`,
+        exams: sql<number>`(select count(*)::int from bank_exams e where e.course_id = ${c.id} and e.secs::text like '%' || ${questions.id}::text || '%')`,
+      })
+      .from(questions)
+      .leftJoin(stat, eq(stat.id, questions.id))
+      .where(and(...where))
+      .orderBy(
+        ...(f.sort === "hard"
+          ? [sql`case when ${stat.n} >= 3 then ${stat.p} end asc nulls last`]
+          : f.sort === "new"
+            ? [desc(questions.createdAt)]
+            : []),
+        sql`${questions.chapter} asc nulls last`,
+        asc(questions.position),
+        sql`coalesce((${questions.x}->>'gi')::int, 1)`,
+      )
+      .limit(PER)
+      .offset((page - 1) * PER),
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(questions)
+      .where(and(...where)),
+    library(),
+    db
+      .select({ id: items.id, title: items.title })
+      .from(items)
+      .where(and(eq(items.courseId, c.id), inArray(items.type, ["video", "text"])))
+      .orderBy(asc(items.title)),
+  ]);
+  const keep = { quiz: f.quiz, exam: f.exam, sec: f.sec },
+    pages = Math.ceil(n / PER),
+    list: Row[] = rows.map(({ q, n, p, used, exams }) => ({
+      ...contentOf(q),
+      id: q.id,
+      points: 1,
+      chapter: q.chapter,
+      level: q.level,
+      sources: q.sources,
+      inFinal: q.inFinal,
+      live: q.live,
+      stat: n ? { n, p: Math.round((p ?? 0) * 100) } : null,
+      used,
+      exams,
+    }));
+  return (
+    <>
+      {head}
+      {!picking && (
+        <div className="row">
+          <BankFree courseId={c.id} chapters={chapters} on={c.bankFree} />
+        </div>
+      )}
+      <BankTools
+        key={`t${c.id}`}
+        q={word ?? ""}
+        courseId={c.id}
+        chapters={chapters}
+        sources={[...srcs].map((s) => s.s)}
+        lessons={lessons}
+        assets={lib.filter((a) => a.kind === "pdf").map(({ createdAt: _a, error: _e, ...a }) => a)}
+        java={javaOn()}
+        ch={f.ch && f.ch !== "none" ? +f.ch : null}
+        picking={!!target}
+      />
+      <details className="bkfil" open={[f.ch, kind, level, f.src, f.show, f.sort].some(Boolean)}>
+        <summary>
+          <Ic n="list" /> فلترة الأسئلة
+          <span className="chev">
+            <Ic n="chev" />
+          </span>
+        </summary>
+        <Filters
+          key={c.id}
+          defs={[
+            { key: "course", label: "", value: c.slug, options: [] },
+            { key: "quiz", label: "", value: keep.quiz ?? "", options: [] },
+            { key: "exam", label: "", value: keep.exam ?? "", options: [] },
+            { key: "sec", label: "", value: keep.sec ?? "", options: [] },
+            { key: "q", label: "", value: word ?? "", options: [] },
+            {
+              key: "ch",
+              label: "التشابتر",
+              value: f.ch ?? "",
+              options: [
+                ...chapters.map(
+                  (x) =>
+                    [String(x.n), `Chapter ${x.n} (${sum.find((s) => s.ch === x.n)?.n ?? 0})`] as [
+                      string,
+                      string,
+                    ],
+                ),
+                ["none", `بدون تشابتر (${sum.find((s) => s.ch === null)?.n ?? 0})`],
+              ],
+            },
+            {
+              key: "kind",
+              label: "النوع",
+              value: kind ?? "",
+              options: QKINDS.map((k) => [k, QKIND[k]]),
+            },
+            {
+              key: "level",
+              label: "الأهمية",
+              value: level ?? "",
+              options: LEVEL_KEYS.map((k) => [k, LEVELS[k].label]),
+            },
+            { key: "src", label: "المصدر", value: f.src ?? "", options: [...srcs].map((s) => [s.s, s.s]) },
+            {
+              key: "show",
+              label: "اعرض",
+              value: f.show ?? "",
+              options: [
+                ["final", "أسئلة الفاينل"],
+                ["pic", "فيها صور"],
+                ["off", "المخفية"],
+                ["noex", "بدون توضيح"],
+              ],
+            },
+            {
+              key: "sort",
+              label: "الترتيب",
+              value: f.sort ?? "",
+              all: "حسب التشابتر",
+              options: [
+                ["hard", "الأصعب على الطلاب"],
+                ["new", "الأحدث إضافة"],
+              ],
+            },
+          ]}
+        />
+      </details>
+      <p className="mut" style={{ margin: 0 }} aria-live="polite">
+        {n ? questionsN(n) : results(0)}
+      </p>
+      <BankList
+        key={JSON.stringify(f)}
+        rows={list}
+        courseId={c.id}
+        chapters={chapters}
+        sources={[...srcs].map((s) => s.s)}
+        lessons={lessons}
+        assets={lib.filter((a) => a.kind === "pdf").map(({ createdAt: _a, error: _e, ...a }) => a)}
+        java={javaOn()}
+        target={target}
+        quizzes={qzs}
+        exams={exams.map((e) => ({ id: e.id, title: e.title, secs: e.secs.map((s) => s.t) }))}
+      />
+      {!n && (
+        <Empty>
+          {all ? (
+            "ما فيه أسئلة تطابق الفلاتر."
+          ) : (
+            <>
+              بنك <Bd>{c.name}</Bd> فاضي. أضف أول سؤال من فوق، أو ارفع أسئلتك من Excel.
+            </>
+          )}
+        </Empty>
+      )}
+      {pages > 1 && (
+        <nav className="row" style={{ justifyContent: "center" }} aria-label="الصفحات">
+          {page > 1 && (
+            <Link className="btn" href={link({ ...f, page: String(page - 1) })}>
+              <Ic n="prev" /> السابق
+            </Link>
+          )}
+          <span className="mut">
+            {page} من {pages}
+          </span>
+          {page < pages && (
+            <Link className="btn" href={link({ ...f, page: String(page + 1) })}>
+              التالي <Ic n="next" />
+            </Link>
+          )}
+        </nav>
+      )}
+    </>
+  );
+}
+const like = (s: string) => s.replace(/[\\%_]/g, "\\$&");

@@ -19,8 +19,33 @@ export const QTYPE = {
   complete: "أكمل الكود",
   code: "اكتب الكود",
   essay: "سؤال مقالي",
+  multi: "أكثر من إجابة صحيحة",
 } as const;
 export type QType = keyof typeof QTYPE;
+/** الشكل اللي يشوفه الطالب: النوع، ومعه صح أو خطأ والسيناريو (كلها اختيار من متعدد) */
+export const QKIND = {
+  mcq: QTYPE.mcq,
+  multi: QTYPE.multi,
+  tf: "صح أو خطأ",
+  scn: "سيناريو",
+  output: QTYPE.output,
+  error: QTYPE.error,
+  complete: QTYPE.complete,
+  code: QTYPE.code,
+  essay: QTYPE.essay,
+} as const;
+export type QKind = keyof typeof QKIND;
+export const QKINDS = Object.keys(QKIND) as [QKind, ...QKind[]];
+export const kindOf = (q: { type: QType; look?: "" | "tf" | "scn" }): QKind =>
+  q.type === "mcq" && q.look ? q.look : q.type;
+/** أهمية السؤال في البنك */
+export const LEVELS = {
+  top: { label: "مهم جدًا", cls: "pri" },
+  mid: { label: "مهم", cls: "" },
+  low: { label: "أقل أهمية", cls: "warn" },
+} as const;
+export type Level = keyof typeof LEVELS;
+export const LEVEL_KEYS = Object.keys(LEVELS) as [Level, ...Level[]];
 /** مكان الفراغ داخل كود سؤال «أكمل الكود» */
 export const BLANK = "____";
 export const blanksOf = (code: string) => code.split(BLANK).length - 1;

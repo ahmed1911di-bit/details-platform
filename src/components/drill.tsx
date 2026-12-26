@@ -10,11 +10,20 @@ import { CodeBlanks } from "./blanks";
 import { call, toast, useAct } from "./client";
 import { Numbered } from "./code";
 import { Head, QInput, Rich, toQuiz, type PubQ } from "./quiz";
+import { ErrSols, Pics } from "./qx";
 import { Slide } from "./slide";
 import { Bd, Ic } from "./ui";
 
 type Wrong = { tries: number; near: string; hint: string; lessons: { id: string; title: string }[] };
-type Shown = { correctIndex: number; errorLine: number; accepted: string[]; explanation: string };
+type Shown = {
+  correctIndex: number;
+  errorLine: number;
+  accepted: string[];
+  explanation: string;
+  right?: number[];
+  errs?: { l: number; f: string; ex: string }[];
+  exImg?: string[];
+};
 
 type View = {
   v?: AnswerValue;
@@ -58,11 +67,15 @@ const solved = (q: PubQ, x: Shown): AnswerValue | undefined => {
   const a = x.accepted.map((l) => l.split("\n")[0]);
   return q.type === "mcq"
     ? x.correctIndex
-    : q.type === "complete"
-      ? { blanks: a }
-      : q.type === "error"
-        ? { line: x.errorLine, fix: x.accepted[0] ?? "" }
-        : x.accepted[0];
+    : q.type === "multi"
+      ? { picks: x.right ?? [] }
+      : x.errs
+        ? { lines: x.errs.map((e) => e.l), fixes: Object.fromEntries(x.errs.map((e) => [e.l, e.f])) }
+        : q.type === "complete"
+          ? { blanks: a }
+          : q.type === "error"
+            ? { line: x.errorLine, fix: x.accepted[0] ?? "" }
+            : x.accepted[0];
 };
 
 type Props = { itemId: string; uid: string; qs: PubQ[]; state: DrillState };
@@ -301,17 +314,23 @@ export function Drill({ itemId, uid, qs, state, no, onDone }: Props & { no?: num
                   if (mcq) void check(x);
                 }}
                 cls={(k) =>
-                  sol
-                    ? k === sol.correctIndex
+                  q.type === "multi"
+                    ? (
+                        sol?.right ?? (good && typeof v === "object" && v && "picks" in v ? v.picks : [])
+                      ).includes(k)
                       ? "right"
-                      : bad.includes(k)
-                        ? "wrong"
-                        : ""
-                    : good && v === k
-                      ? "right"
-                      : bad.includes(k)
-                        ? `wrong ${v === k && !good ? "shake" : ""}`
-                        : ""
+                      : ""
+                    : sol
+                      ? k === sol.correctIndex
+                        ? "right"
+                        : bad.includes(k)
+                          ? "wrong"
+                          : ""
+                      : good && v === k
+                        ? "right"
+                        : bad.includes(k)
+                          ? `wrong ${v === k && !good ? "shake" : ""}`
+                          : ""
                 }
               />
             </div>
@@ -384,8 +403,11 @@ export function Drill({ itemId, uid, qs, state, no, onDone }: Props & { no?: num
                         المدرّس ما أضاف حل نموذجي لهذا السؤال.
                       </p>
                     )
+                  ) : sol.errs ? (
+                    <ErrSols list={sol.errs} />
                   ) : (
-                    !mcq && (
+                    !mcq &&
+                    q.type !== "multi" && (
                       <>
                         <b>الحل{q.type === "error" && ` (السطر ${sol.errorLine})`}</b>
                         <pre className="ans good" dir="ltr">
@@ -399,6 +421,7 @@ export function Drill({ itemId, uid, qs, state, no, onDone }: Props & { no?: num
                       <Rich>{sol.explanation}</Rich>
                     </p>
                   )}
+                  <Pics ids={sol.exImg} />
                 </div>
               )}
             </div>

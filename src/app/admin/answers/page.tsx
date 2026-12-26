@@ -1,14 +1,14 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { CodeShown } from "@/components/answer";
 import { Seen } from "@/components/seen";
 import { AcceptForm, CodeGrade, CaseSwitch, Do } from "@/components/admin/forms";
 import { Denied, guard, Title } from "@/components/admin/guard";
 import { Numbered } from "@/components/code";
 import { FileButton } from "@/components/pdf";
-import { Rich } from "@/components/quiz";
+import { Pics, Rich } from "@/components/qx";
 import { QTYPE } from "@/lib/labels";
 import { Bd, Empty } from "@/components/ui";
-import { courses, db, items, pendingReviews, questions, users } from "@/db";
+import { answers, courses, db, items, pendingReviews, questions, users } from "@/db";
 import Link from "next/link";
 import { TabLinks } from "@/components/tabs";
 import { ago } from "@/lib/fmt";
@@ -21,6 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       .select({
         p: pendingReviews,
         q: questions,
+        x: { auto: answers.auto, points: answers.points },
         quiz: items.title,
         who: users.name,
         course: courses.name,
@@ -32,6 +33,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       .innerJoin(items, eq(items.id, questions.itemId))
       .innerJoin(courses, eq(courses.id, items.courseId))
       .innerJoin(users, eq(users.id, pendingReviews.userId))
+      .leftJoin(
+        answers,
+        and(
+          eq(answers.attemptId, pendingReviews.attemptId),
+          eq(answers.questionId, pendingReviews.questionId),
+        ),
+      )
       .where(eq(pendingReviews.status, "pending"))
       .orderBy(asc(pendingReviews.createdAt))
       .limit(300);
@@ -89,7 +97,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
           </p>
         </>
       )}
-      {codes.map(({ p, q, quiz, who, course }) => (
+      {codes.map(({ p, q, x, quiz, who, course }) => (
         <div className="card" key={p.id}>
           <div className="row">
             <span className="chip pri">{QTYPE[q.type]}</span>
@@ -104,12 +112,29 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
           <p style={{ margin: "10px 0", whiteSpace: "pre-wrap", fontWeight: 700 }}>
             <Rich>{q.prompt}</Rich>
           </p>
+          <Pics ids={q.x.img?.q} />
           {q.fileMediaId && (
             <div style={{ marginBottom: 12 }}>
-              <FileButton itemId={q.itemId} mediaId={q.fileMediaId} label="ورقة السؤال" sub="PDF" open />
+              <FileButton itemId={q.itemId!} mediaId={q.fileMediaId} label="ورقة السؤال" sub="PDF" open />
             </div>
           )}
           <CodeShown v={p.value} />
+          {x?.auto?.code && (
+            <div
+              className={`alert ${x.auto.code.ok ? "ok" : "bad"} sm`}
+              style={{ display: "block", marginTop: 10 }}
+            >
+              <b>
+                صححه Java: {x.points} من {q.points}.
+              </b>{" "}
+              {x.auto.code.ok
+                ? x.auto.code.same === false
+                  ? "الكود يشتغل، بس مخرجه يختلف عن الحل النموذجي."
+                  : "الكود يشتغل."
+                : "الكود فيه ايرور."}{" "}
+              الدرجة وصلت الطالب، وتقدر تعدّلها.
+            </div>
+          )}
           {q.accepted[0] && (
             <details style={{ marginTop: 10 }}>
               <summary style={{ cursor: "pointer", minHeight: 40 }}>
@@ -124,7 +149,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
               )}
             </details>
           )}
-          <CodeGrade id={p.id} max={q.points} />
+          <CodeGrade id={p.id} max={q.points} was={x?.auto ? x.points : undefined} />
         </div>
       ))}
       {[...Map.groupBy(l, (x) => x.q.id).values()].map((g) => {

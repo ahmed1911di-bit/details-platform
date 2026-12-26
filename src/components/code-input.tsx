@@ -11,7 +11,9 @@ export function CodeInput({
   mode,
   value,
   set,
+  auto,
 }: {
+  auto?: boolean | "self";
   start: string;
   mode: "text" | "file" | "both";
   value: AnswerValue | undefined;
@@ -50,12 +52,20 @@ export function CodeInput({
             value={src}
             onChange={(e) => put({ src: e.target.value })}
             onKeyDown={(e) => {
-              if (e.key !== "Tab" || e.shiftKey) return;
-              e.preventDefault();
               const t = e.currentTarget,
                 a = t.selectionStart;
-              put({ src: src.slice(0, a) + "    " + src.slice(t.selectionEnd) });
-              requestAnimationFrame(() => t.setSelectionRange(a + 4, a + 4));
+              // Tab مسافات، وEnter ينزل بنفس بداية السطر اللي قبله
+              const line = src.slice(0, a).split("\n").pop()!,
+                pad =
+                  e.key === "Tab" && !e.shiftKey
+                    ? "    "
+                    : e.key === "Enter" && !e.nativeEvent.isComposing
+                      ? "\n" + /^\s*/.exec(line)![0] + (/\{\s*$/.test(line) ? "    " : "")
+                      : "";
+              if (!pad || pad === "\n") return;
+              e.preventDefault();
+              put({ src: src.slice(0, a) + pad + src.slice(t.selectionEnd) });
+              requestAnimationFrame(() => t.setSelectionRange(a + pad.length, a + pad.length));
             }}
           />
         </label>
@@ -96,7 +106,11 @@ export function CodeInput({
         </div>
       )}
       <p className="xs mut" style={{ margin: "10px 0 0" }}>
-        المدرّس يصحح الكود بنفسه، وتوصلك الدرجة بإشعار.
+        {auto === "self"
+          ? "اضغط «شوف الجواب» ونجرب كودك على Java."
+          : auto
+            ? "نجرب كودك على Java، والمدرّس يقدر يعدّل الدرجة بعدها."
+            : "المدرّس يصحح الكود بنفسه، وتوصلك الدرجة بإشعار."}
       </p>
     </div>
   );

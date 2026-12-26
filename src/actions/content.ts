@@ -36,6 +36,9 @@ import {
 } from "@/lib/labels";
 import { parseRow, Q_COLS } from "@/lib/quiz-import";
 import { deleteAsset, finishUpload, refreshAsset, startUpload } from "@/lib/media";
+import { copyBank } from "@/lib/bank-copy";
+import { build, qBody, qPoints, spread, tidy } from "@/lib/question";
+import { readSheet } from "@/lib/question-sheet";
 import { regrade } from "@/lib/quiz";
 import { getSettings, saveSetting } from "@/lib/settings";
 import { readXlsx, safeUnzip } from "@/lib/xlsx";
@@ -741,6 +744,7 @@ export const cloneCourse = action(
           position: (p ?? 0) + 1,
           hidden: true,
           clonedFrom: c.id,
+          bankFree: c.bankFree,
         })
         .returning();
       for (const s of secs) {
@@ -784,6 +788,7 @@ export const cloneCourse = action(
           n++;
         }
       }
+      const bank = await copyBank(tx, courseId, nc.id, map);
       for (const [old, now] of map) {
         const copy = async <T extends { id: string; itemId: string }>(
           t: typeof timestamps | typeof itemFiles | typeof javaFiles | typeof examVideos,
@@ -813,6 +818,7 @@ export const cloneCourse = action(
             ...x,
             itemId: now,
             lessonItemId: null,
+            bankId: x.bankId ? (bank.get(x.bankId) ?? null) : null,
             lessonIds: x.lessonIds.flatMap((l) => map.get(l) ?? []),
           });
         const [i] = await tx.select().from(items).where(eq(items.id, now));
@@ -1296,51 +1302,6 @@ export const quizPlace = action(
     return { ok: true };
   },
 );
-const manualQ = (t: string) => t === "code" || t === "essay";
-/** يرتب السؤال ويتأكد إنه كامل. نفس الفحص للإضافة اليدوية وللرفع من Excel */
-function tidy<
-  T extends {
-    type: keyof typeof QTYPE;
-    prompt: string;
-    code: string;
-    options: string[];
-    correctIndex: number;
-    errorLine: number;
-    accepted: string[];
-    fileMediaId?: string | null;
-  },
->(v: T): T {
-  v.code = cleanCode(v.code).replace(/\s+$/, "");
-  if (v.type !== "code") v.fileMediaId = null;
-  if (!v.prompt) {
-    if (!v.fileMediaId) throw bad(v.type === "code" ? "اكتب السؤال أو ارفع ملفه" : "اكتب نص السؤال");
-    v.prompt = "حل السؤال اللي في الملف";
-  }
-  if (v.type === "complete") {
-    const n = blanksOf(v.code);
-    if (!n) throw bad("حدد فراغ واحد على الأقل داخل الكود");
-    if (n > 15) throw bad("الحد الأعلى 15 فراغ في السؤال");
-    v.accepted = v.accepted.slice(0, n).map((a) =>
-      cleanCode(a)
-        .split("\n")
-        .map((x) => x.trim())
-        .filter(Boolean)
-        .join("\n"),
-    );
-    if (v.accepted.length < n || v.accepted.some((a) => !a)) throw bad("اكتب إجابة كل فراغ");
-  } else v.accepted = v.accepted.map(cleanCode).filter((a) => a.trim());
-  if (v.type === "mcq") {
-    if (v.options.filter(Boolean).length < 2 || v.options.some((o) => !o))
-      throw bad("اكتب خيارين على الأقل بدون خيارات فاضية");
-    if (v.correctIndex >= v.options.length) throw bad("حدد الخيار الصحيح");
-  } else if (!manualQ(v.type)) {
-    if (!v.code) throw bad("السؤال يحتاج كود");
-    if (!v.accepted.length) throw bad("أضف إجابة مقبولة واحدة على الأقل");
-    if (v.type === "error" && (v.errorLine < 1 || v.errorLine > v.code.split("\n").length))
-      throw bad("رقم سطر الخطأ خارج الكود");
-  }
-  return v;
-}
 const nextQ = async (itemId: string, tx: Db = db) =>
   ((
     await tx
@@ -1350,49 +1311,29 @@ const nextQ = async (itemId: string, tx: Db = db) =>
   )[0].m ?? -1) + 1;
 export const questionSave = action(
   quiz,
-  z.object({
-    id: id.optional(),
-    itemId: id,
-    type: z.enum(Object.keys(QTYPE) as [QType, ...QType[]]),
-    points: z.number().int("الدرجة رقم صحيح").min(1, "أقل درجة 1").max(100).default(1),
-    answerMode: z.enum(["text", "file", "both"]).default("both"),
-    fileMediaId: id.nullable().default(null),
-    prompt: z.string().trim().max(3000),
-    code: z.string().max(20_000).default(""),
-    options: z.array(z.string().trim().max(1000)).max(8).default([]),
-    correctIndex: z.number().int().min(0).max(7).default(0),
-    errorLine: z.number().int().min(0).max(9999).default(0),
-    accepted: z.array(z.string().max(5000)).max(30).default([]),
-    caseSensitive: z.boolean().default(true),
-    explanation: z.string().trim().max(5000).default(""),
-    hint: z.string().trim().max(1000).default(""),
-    lessonIds: z.array(id).max(10, "الحد الأعلى 10 دروس للسؤال").default([]),
-  }),
-  async ({ id, ...v }, user) => {
-    tidy(v);
-    if (
-      v.fileMediaId &&
-      one(
-        await db.select().from(mediaAssets).where(eq(mediaAssets.id, v.fileMediaId)),
-        "الملف غير موجود في المكتبة",
-      ).kind !== "pdf"
-    )
-      throw bad("ورقة السؤال لازم تكون PDF");
-    if (id) {
-      one(
-        await db
-          .update(questions)
-          .set(v)
-          .where(and(eq(questions.id, id), eq(questions.itemId, v.itemId)))
-          .returning(),
-      );
-      await regrade(id);
-    } else {
-      one(await db.select().from(quizzes).where(eq(quizzes.itemId, v.itemId)), "الاختبار غير موجود");
-      await db.insert(questions).values({ ...v, position: await nextQ(v.itemId) });
-    }
-    await audit(user, id ? "عدّل سؤالًا" : "أضاف سؤالًا", v.prompt.slice(0, 80));
-    return { ok: true };
+  z.object({ id: id.optional(), itemId: id, points: qPoints, ...qBody }),
+  async ({ id, itemId, points, ...v }, user) => {
+    const old = id
+      ? one(
+          await db
+            .select()
+            .from(questions)
+            .where(and(eq(questions.id, id), eq(questions.itemId, itemId))),
+        )
+      : null;
+    if (!old) one(await db.select().from(quizzes).where(eq(quizzes.itemId, itemId)), "الاختبار غير موجود");
+    const { set, note, ok } = await build(v, old);
+    if (old) {
+      await db
+        .update(questions)
+        .set({ ...set, points })
+        .where(eq(questions.id, old.id));
+      await regrade(old.id);
+      // السؤال من البنك: الأصل وكل نسخه تتعدل معه
+      if (old.bankId) await spread(old.bankId, set);
+    } else await db.insert(questions).values({ ...set, itemId, points, position: await nextQ(itemId) });
+    await audit(user, id ? "عدّل سؤالًا" : "أضاف سؤالًا", set.prompt.slice(0, 80) || "سؤال بصورة");
+    return { note, ok };
   },
 );
 /** أسئلة من ملف Excel: معاينة أول، وبعدها إضافة الصفوف السليمة دفعة وحدة */
@@ -1402,66 +1343,15 @@ export const questionsImport = action(
   async ({ itemId, b64, save }, user) => {
     const i = await theItem(itemId);
     if (i.type !== "quiz") throw missing();
-    const [head = [], ...body] = readXlsx(new Uint8Array(Buffer.from(b64, "base64"))),
-      nice = (x: string) => x.replace(/\s/g, ""),
-      at = new Map(Q_COLS.map((c) => [c, head.findIndex((h) => nice(h) === nice(c))]));
-    const lost = ["النوع", "السؤال", "الإجابة"].filter((c) => at.get(c)! < 0);
-    if (lost.length) throw bad(`الأعمدة الناقصة في الملف: ${lost.join("، ")}. نزّل النموذج وعبّيه.`);
-    if (!body.length) throw bad("الملف ما فيه أسئلة");
-    if (body.length > 200) throw bad("الحد الأعلى 200 سؤال في الملف الواحد");
-    const lessons = await db
-      .select({ id: items.id, title: items.title })
-      .from(items)
-      .where(and(eq(items.courseId, i.courseId), inArray(items.type, ["video", "text"])));
-    const rows = body.map((r, k) => {
-      const x = parseRow((c) => (at.get(c)! < 0 ? "" : (r[at.get(c)!] ?? "")).trim()),
-        n = k + 2;
-      if ("problem" in x)
-        return {
-          n,
-          type: r[at.get("النوع")!] ?? "",
-          prompt: r[at.get("السؤال")!] ?? "",
-          problem: x.problem,
-          note: "",
-          q: null,
-        };
-      const found = x.q.lessons.map((t) =>
-          lessons.find((l) => plain(l.title) === plain(t) || plain(shortTitle(l.title)) === plain(t)),
-        ),
-        gone = x.q.lessons.filter((_, j) => !found[j]);
-      try {
-        const { lessons: _l, ...q } = tidy(x.q);
-        return {
-          n,
-          type: QTYPE[q.type],
-          prompt: q.prompt,
-          problem: "",
-          note: gone.length ? `ما لقينا درس: ${gone.join("، ")}` : "",
-          q: {
-            ...q,
-            lessonIds: found
-              .filter((l) => !!l)
-              .map((l) => l.id)
-              .slice(0, 10),
-          },
-        };
-      } catch (e) {
-        return {
-          n,
-          type: QTYPE[x.q.type],
-          prompt: x.q.prompt,
-          problem: (e as Error).message,
-          note: "",
-          q: null,
-        };
-      }
-    });
+    const rows = await readSheet(b64, i.courseId, false);
     const good = rows.flatMap((r) => (r.q ? [r.q] : []));
     if (save) {
       if (!good.length) throw bad("ما فيه أسئلة سليمة نضيفها");
       await db.transaction(async (tx) => {
         const from = await nextQ(itemId, tx);
-        await tx.insert(questions).values(good.map((q, k) => ({ ...q, itemId, position: from + k })));
+        await tx
+          .insert(questions)
+          .values(good.map(({ about: _a, ...q }, k) => ({ ...q, itemId, position: from + k })));
         await audit(user, "أضاف أسئلة من Excel", `${i.title}: ${good.length}`, tx);
       });
     }

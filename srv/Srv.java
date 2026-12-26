@@ -173,7 +173,7 @@ public class Srv {
     /* ===== ملفات الموقع (كلها في الذاكرة) ===== */
     record F(byte[] raw, byte[] gz, String type) {}
     static final Map<String, F> FILES = new HashMap<>();
-    static final Map<String, String> TYPE = Map.of("html", "text/html; charset=utf-8", "css", "text/css; charset=utf-8", "js", "text/javascript; charset=utf-8", "svg", "image/svg+xml", "png", "image/png", "woff2", "font/woff2", "pdf", "application/pdf", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    static final Map<String, String> TYPE = Map.of("html", "text/html; charset=utf-8", "css", "text/css; charset=utf-8", "js", "text/javascript; charset=utf-8", "svg", "image/svg+xml", "png", "image/png", "jpg", "image/jpeg", "woff2", "font/woff2", "pdf", "application/pdf", "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     static void load(Path root) throws IOException {
         try (var s = Files.walk(root)) { for (Path f : (Iterable<Path>) s.filter(Files::isRegularFile)::iterator) {
             String n = "/" + root.relativize(f).toString().replace('\\', '/'), t = TYPE.get(n.substring(n.lastIndexOf('.') + 1)); if (t == null) continue;

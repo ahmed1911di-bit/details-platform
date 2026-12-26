@@ -44,7 +44,7 @@ const tone=s=>s>=.999?'g':s<=.001?'b':'h';
 
 
 /* ===== محاولة ===== */
-let R=ls.get('run',null),tick;const QV=2;if(R&&/^m\d/.test(R.key||'')&&R.qv!==QV)R=null; /* التجريبية تغيرت أسئلتها */if(R){R.jv??={};R.chk??={};R.me??={}}
+let R=ls.get('run',null),tick;const QV=3;if(R&&/^m\d/.test(R.key||'')&&R.qv!==QV)R=null; /* التجريبية تغيرت أسئلتها */if(R){R.jv??={};R.chk??={};R.me??={}}
 const save=()=>ls.set('run',R);
 const start=o=>{R={...o,qv:QV,ans:{},me:{},chk:{},jv:{},at:0,t0:Date.now(),done:0};save();location.hash='#/run';if(location.hash==='#/run')route()};
 const g=i=>grade(Q[R.it[i][0]],R.ans[i],R.me[i],R.jv[i]);

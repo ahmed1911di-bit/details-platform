@@ -153,6 +153,7 @@ input[role=switch]{width:52px;height:32px;border-radius:16px;border:0;background
 .pk label{transition:transform .16s,background .18s,border-color .18s}.pk label:active{transform:scale(.98)}.pk small[dir=ltr]{text-align:right}
 .emp{text-align:center;margin-top:22px;padding:34px 18px;display:grid;gap:8px;justify-items:center}.emp>svg{width:44px;height:44px;color:var(--prit)}.emp .btn{margin-top:10px}
 /* شاشة السؤال */
+.prev{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:0 12px}.prev summary{display:flex;align-items:center;gap:8px;min-height:46px;cursor:pointer;list-style:none;color:var(--acc);font-weight:500}.prev summary::-webkit-details-marker{display:none}
 .rt{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 96%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:calc(8px + env(safe-area-inset-top)) 0 9px}
 .rb{display:flex;align-items:center;gap:10px}.rb .sp b,.rb .sp span{display:block;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rb .btn{min-height:44px;padding:0 14px}.rb .btn.icon{padding:0}
 .qclock{display:inline-flex;align-items:center;gap:5px;min-height:44px;border:0;background:var(--pri2);color:var(--prit);border-radius:12px;padding:0 10px;font-weight:700;font-size:15px}.qclock bdi{font-family:M,monospace;min-width:3.1em;text-align:center}.qclock.low{background:var(--badb);color:var(--bad)}

@@ -4090,6 +4090,38 @@ main > .hsec.abt {
 .ptop + .wrap > :nth-child(n + 3) {
   animation-delay: 0.36s;
 }
+/* صفحة المادة: التشابترز تطلع وحدة ورا الثانية أول ما تنفتح الصفحة، واللي تحت الشاشة تطلع لما توصلها */
+.ptop + .wrap > #secs {
+  animation: none;
+}
+#secs:not(.seen) .ptabs,
+#secs:not(.seen) .sec:not(.rv) {
+  animation: rise 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) calc(0.36s + var(--n, 0) * 90ms) backwards;
+}
+#secs .sec:nth-child(1) {
+  --n: 1;
+}
+#secs .sec:nth-child(2) {
+  --n: 2;
+}
+#secs .sec:nth-child(3) {
+  --n: 3;
+}
+#secs .sec:nth-child(4) {
+  --n: 4;
+}
+#secs .sec:nth-child(5) {
+  --n: 5;
+}
+#secs .sec:nth-child(6) {
+  --n: 6;
+}
+#secs .sec:nth-child(7) {
+  --n: 7;
+}
+#secs .sec:nth-child(n + 8) {
+  --n: 8;
+}
 /* السعر المخفض */
 .sale {
   display: inline-flex;

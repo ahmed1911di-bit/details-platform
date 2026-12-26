@@ -124,7 +124,7 @@ export function Parts({
   );
 }
 
-/** الأقسام اللي فتحها الطالب تبقى مفتوحة لما يرجع من الدرس */
+/** الأقسام اللي فتحها الطالب تبقى مفتوحة لما يرجع من الدرس. والظهور التدريجي لأول فتحة للصفحة بس: مو إذا رجع من درس، ولا إذا فتح تشابتر */
 const OPENED = new Set<string>();
 export function KeepOpen() {
   useLayoutEffect(() => {
@@ -140,7 +140,21 @@ export function KeepOpen() {
       else OPENED.delete(d.id);
     };
     box?.addEventListener("toggle", f, true);
-    return () => box?.removeEventListener("toggle", f, true);
+    const seen = () => box?.classList.add("seen"),
+      back = !!box?.querySelector("details.sec[open]") || new URLSearchParams(location.search).has("open");
+    if (back) seen();
+    const t = setTimeout(seen, 2000);
+    // أول ما يفتح تشابتر: اللي تحته يصير ظاهر على طول، عشان ما يطلع مكانه فاضي
+    const all = (e: Event) => {
+      if ((e.target as Element).closest?.("summary"))
+        box!.querySelectorAll(".sec.rv:not(.in)").forEach((x) => x.classList.add("in", "still"));
+    };
+    box?.addEventListener("click", all, true);
+    return () => {
+      clearTimeout(t);
+      box?.removeEventListener("toggle", f, true);
+      box?.removeEventListener("click", all, true);
+    };
   }, []);
   return null;
 }

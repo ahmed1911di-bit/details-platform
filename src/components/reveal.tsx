@@ -16,6 +16,7 @@ const PICK = [
   ".mq",
   ".fin",
   ".doc section",
+  "#secs:not(.seen) .sec",
 ]
   .map((x) => `#main ${x}`)
   .join(",");
@@ -82,13 +83,17 @@ export function Reveal() {
     for (const e of all) {
       let k = 0;
       for (let p = e.previousElementSibling; p && k < 5; p = p.previousElementSibling) if (set.has(p)) k++;
-      e.style.setProperty("--d", `${(e.classList.contains("sec") ? k % 3 : k) * 80}ms`);
+      e.style.setProperty("--d", `${k * 80}ms`);
       e.classList.add("rv");
     }
     const io = new IntersectionObserver(
       (es) => {
+        // التشابترز تطلع بالترتيب: اللي ظهر منها مع بعض، كل واحد بعد اللي فوقه
+        let n = 0;
         for (const x of es)
           if (x.isIntersecting || x.boundingClientRect.top < 0) {
+            if (x.isIntersecting && x.target.classList.contains("sec"))
+              (x.target as HTMLElement).style.setProperty("--d", `${n++ * 90}ms`);
             x.target.classList.add("in");
             io.unobserve(x.target);
           }

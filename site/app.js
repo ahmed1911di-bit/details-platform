@@ -57,7 +57,7 @@ async function finish(){if(R.done)return;R.done=Date.now();clearInterval(tick);c
  if(w.length){document.body.insertAdjacentHTML('beforeend','<div class="load" role="status"><div><i class="spin"></i><b>نصحح أكوادك…</b></div></div>');const q=[...w];await Promise.all([0,1].map(async()=>{while(q.length)await judge(q.shift())}));$('.load')?.remove()}
  R.it.forEach((_,i)=>{if(!R.chk[i])track(i)});keepBest();save();location.hash='#/result';if(location.hash==='#/result')route()}
 const keepBest=()=>{const t=total(),b=ls.get('best',{}),v=t.m?t.s/t.m:0;if(R.key){b[R.key]=Math.max(b[R.key]??0,v);ls.set('best',b)}};
-const pick=(pool,n)=>{const seen=ls.get('seen',{}),by={};shuf(pool).sort((a,b)=>(seen[a]||0)-(seen[b]||0)).forEach(id=>(by[(Q[id].ch||0)+Kd(Q[id])]??=[]).push(id));const ks=shuf(Object.keys(by)),out=[];while(out.length<n){let any=0;for(const k of ks){if(out.length>=n)break;const x=by[k].shift();if(x){out.push(x);any=1}}if(!any)break}return out.sort((a,b)=>ORD.indexOf(Kd(Q[a]))-ORD.indexOf(Kd(Q[b])))};
+const pick=(pool,n)=>{const seen=ls.get('seen',{}),by={};shuf(pool).sort((a,b)=>(seen[a]||0)*2+(Q[a].low||0)-(seen[b]||0)*2-(Q[b].low||0)).forEach(id=>(by[(Q[id].ch||0)+Kd(Q[id])]??=[]).push(id));const ks=shuf(Object.keys(by)),out=[];while(out.length<n){let any=0;for(const k of ks){if(out.length>=n)break;const x=by[k].shift();if(x){out.push(x);any=1}}if(!any)break}return out.sort((a,b)=>ORD.indexOf(Kd(Q[a]))-ORD.indexOf(Kd(Q[b])))};
 const sugg=ids=>Math.max(5,Math.round(ids.reduce((s,i)=>s+MIN[Kd(Q[i])],0)/5)*5);
 
 const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -109,15 +109,14 @@ function setup(ch,scn){const CS=Object.keys(CH).filter(c=>!scn||bank([+c],['scn'
  <fieldset ${scn?'hidden':''}><legend>مصدر الأسئلة</legend>${seg()}<p class="mut sm" id="fi" style="margin-top:8px"></p></fieldset>
  ${ch?'':`<fieldset><legend>التشابترز</legend><div class="pk two">${CS.map(c=>`<label><input type="checkbox" name="ch" value="${c}" ${S.chs.includes(+c)?'checked':''}><span class="sp"><span dir="ltr">Chapter ${c}</span><small dir="ltr">${CH[c]}</small></span></label>`).join('')}</div></fieldset>`}
  <fieldset ${scn?'hidden':''}><legend>نوع الأسئلة</legend><div class="pk">${ORD.map(t=>`<label><input type="checkbox" name="ty" value="${t}" ${!scn||t==='scn'?'checked':''}><span class="sp">${TY[t]}</span><span class="chip" data-n="${t}"></span></label>`).join('')}</div></fieldset>
- <fieldset id="lowf" hidden><legend>الأهمية</legend><div class="pk"><label><input type="checkbox" name="low"><span class="sp">أضف الأسئلة الأقل أهمية<small></small></span></label></div></fieldset>
  <fieldset><legend>عدد الأسئلة</legend><div class="num"><button type="button" class="btn icon" data-d="-1" aria-label="أقل">−</button><output id="no" aria-live="polite"></output><button type="button" class="btn icon" data-d="1" aria-label="أكثر">+</button><span id="qk" class="row"></span></div></fieldset>
  ${timer()}<div class="go"><span class="sp sm" id="sum"></span><button class="btn pri big">ابدأ</button></div></form>`;
  const f=$('form');let tmr;
- const up=()=>{S.chs=ch?[ch]:$$('[name=ch]:checked',f).map(x=>+x.value);if(!ch&&!scn)S.chsM=S.chs;const F=!scn&&FIN(),low=$('[name=low]',f).checked,full=bank(S.chs,ORD,low,F);
+ const up=()=>{S.chs=ch?[ch]:$$('[name=ch]:checked',f).map(x=>+x.value);if(!ch&&!scn)S.chsM=S.chs;const F=!scn&&FIN(),full=bank(S.chs,ORD,1,F);
   $('#fi').textContent=F?`الأسئلة اللي مكتوب تحتها Final في التجميعات: ${nQ(full.length)}`:'فاينل وميد وكويز، وأسئلة السيناريو';
   ORD.forEach(t=>{const n=full.filter(i=>Kd(Q[i])===t).length,x=$(`[value=${t}]`,f);$(`[data-n=${t}]`).textContent=n;x.disabled=!n});
-  const ty=$$('[name=ty]:checked',f).filter(x=>!x.disabled).map(x=>x.value),ln=scn?0:bank(S.chs,ORD,1,F).length-bank(S.chs,ORD,0,F).length;$('#lowf').hidden=!ln;$('#lowf small').textContent=nQ(ln)+' فكرتها أقل احتمال';
-  S.pool=bank(S.chs,ty,low,F);const N=S.pool.length;if(all)S.n=N;S.n=Math.min(Math.max(S.n,N?1:0),N);$('#no').textContent=S.n;
+  const ty=$$('[name=ty]:checked',f).filter(x=>!x.disabled).map(x=>x.value);
+  S.pool=bank(S.chs,ty,1,F);const N=S.pool.length;if(all)S.n=N;S.n=Math.min(Math.max(S.n,N?1:0),N);$('#no').textContent=S.n;
   $('#qk').innerHTML=[5,10,20,30].filter(x=>x<N).map(x=>`<button type="button" class="btn ${!all&&S.n===x?'on':''}" data-s="${x}">${x}</button>`).join('')+(N?`<button type="button" class="btn ${S.n===N?'on':''}" data-s="all">الكل</button>`:'');
   $('#sum').innerHTML=S.n?`<b>${nQ(S.n)}</b>`:'اختر تشابتر ونوع أسئلة';$('.go .btn').disabled=!S.n;tmr?.up()};
  tmr=timerOn(f,()=>{const p=S.pool||[];return p.length?Math.max(5,Math.round(p.reduce((s,i)=>s+MIN[Kd(Q[i])],0)/p.length*S.n/5)*5):5});

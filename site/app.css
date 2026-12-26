@@ -118,7 +118,7 @@ body.sub .go{bottom:calc(14px + env(safe-area-inset-bottom))}body.focus .tabs,bo
 main.fwd>.hero .wrap,main.fwd>.wrap,main.fwd>form{animation:fwd .3s cubic-bezier(.2,.8,.3,1)}main.bwd>.hero .wrap,main.bwd>.wrap,main.bwd>form{animation:bwd .3s cubic-bezier(.2,.8,.3,1)}
 @keyframes fwd{from{opacity:0;transform:translateX(-34px)}}@keyframes bwd{from{opacity:0;transform:translateX(34px)}}@keyframes pop{from{opacity:0;transform:scale(.9)}}@keyframes rise{from{opacity:0;transform:translateY(12px)}}@keyframes shake{20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}@keyframes spin{to{transform:rotate(360deg)}}
 html,body{overflow-x:clip}main{overflow-x:clip}body.focus main{overflow-x:visible}
-.top1{margin-top:22px;margin-bottom:14px}.pad{padding-top:22px}
+.h2{margin:28px 0 12px}fieldset[hidden]{display:none}.top1{margin-top:22px;margin-bottom:14px}.pad{padding-top:22px}
 .res1{margin-top:18px;color:var(--ink);transition:transform .16s}.res1:active{transform:scale(.98)}.res1 .sp>*{display:block}.res1 b{line-height:1.4}
 .it .prog{display:block;margin-top:8px;height:6px}.it .prog i{transition:width .5s}
 .seg{position:relative;display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:14px;background:var(--card2);border:1px solid var(--line)}.seg i{position:absolute;inset-block:4px;inset-inline-start:4px;width:calc(50% - 4px);border-radius:11px;background:var(--card);box-shadow:0 1px 6px rgba(10,15,40,.16);transition:transform .3s cubic-bezier(.3,1.2,.4,1)}.seg.two i{transform:translateX(-100%)}

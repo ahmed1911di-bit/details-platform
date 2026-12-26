@@ -16,7 +16,7 @@ const norm=s=>String(s??'').split('\n').map(l=>l.trim().replace(/\s+/g,' ')).fil
 const wordy=s=>/[\u0600-\u06ff]/.test(s)||!/[;{}()=<>@.]/.test(s);
 
 /* ===== رسائل Java بالعربي ===== */
-const EM=[[/cant\.resolve/,m=>{const n=(m.match(/symbol:\s+(?:variable|class|method|constructor)\s+([\w<>]+)/)||[])[1];return n?`Java ما تعرف <bdi>${n}</bdi>. تأكد من كتابته، أو إنه معرف قبل.`:'فيه اسم Java ما تعرفه. تأكد من كتابته.'}],
+const EM=[[/cant\.resolve/,m=>{const n=(m.match(/symbol:\s+(?:variable|class|method|constructor)\s+([\w<>]+)/)||[])[1];return n?`ما فيه شيء اسمه <bdi>${n}</bdi> في الكود. راجع الاسم.`:'فيه اسم مو معرف في الكود. راجع كتابته.'}],
 [/expected/,m=>{const x=(m.match(/^(.+?) expected/)||[])[1];return x&&!/class|<identifier>/.test(x)?`ناقص <bdi>${x.replace(/'/g,'').replace(/</g,'&lt;')}</bdi>`:'فيه شيء ناقص أو زايد في الكتابة هنا.'}],
 [/premature\.eof/,()=>'ناقص قوس إغلاق } في آخر الكود.'],[/not\.stmt|illegal\.start|else\.without|orphaned/,()=>'ترتيب الكتابة غلط هنا. راجع الأقواس والفواصل.'],[/unclosed\.str/,()=>'ناقص علامة " في آخر النص.'],
 [/prob\.found\.req|incompatible/,()=>'النوع ما يناسب: القيمة نوعها غير النوع المطلوب.'],[/type\.found\.req/,()=>'ما يصير نوع primitive هنا. استخدم Integer أو Double.'],
@@ -25,7 +25,7 @@ const EM=[[/cant\.resolve/,m=>{const n=(m.match(/symbol:\s+(?:variable|class|met
 [/unreported\.exception/,()=>'فيه checked exception. تحتاج throws بهيدر الميثود، أو try و catch.'],[/except\.already\.caught/,()=>'السوبر كلاس مسك الاكسبشن قبل. حط السب كلاس أول.'],[/except\.never\.thrown/,()=>'الاكسبشن هذا ما ينرمي داخل try، فما يصير له catch.'],[/try\.without/,()=>'try ناقصها catch أو finally.'],[/(catch|finally)\.without/,()=>'catch أو finally بدون try قبلها على طول.'],
 [/non-static/,()=>'تستخدم شيء عادي (instance) داخل static.'],[/cant\.apply/,()=>'الباراميترات ما تناسب: راجع عددها وأنواعها.'],[/report\.access/,()=>'العضو private وما توصل له من هنا.'],[/does\.not\.override\.superclass/,()=>'@Override على ميثود مو موجودة في السوبر كلاس.'],[/override\.weaker/,()=>'الميثود لازم تكون public مثل الأصل.'],[/override\.meth/,()=>'هيدر الميثود يختلف عن السوبر كلاس.'],
 [/missing\.ret/,()=>'الميثود ناقصها return.'],[/ret\.type\.req/,()=>'الميثود ناقصها نوع الإرجاع، أو اسم الكونستركتر غلط.'],[/operator\.cant/,()=>'العلامة هذي ما تشتغل على هالأنواع.'],[/already\.defined|duplicate/,()=>'الاسم مكرر.'],[/call\.must|first\.stmt|call\.to\.super/,()=>'super() وthis() لازم تكون أول سطر.'],[/intf\.expected|no\.intf\.expected/,()=>'اختلط عليك extends وimplements.']];
-const ar=e=>{for(const[r,f]of EM)if(r.test(e.c||''))return f(e.m||'');return 'Java ما قبلت الكود.'};
+const ar=e=>{for(const[r,f]of EM)if(r.test(e.c||''))return f(e.m||'');return 'فيه خطأ في الكتابة هنا.'};
 const er=e=>e&&{l:e.l,a:ar(e),m:(e.m||'').split('\n')[0].slice(0,160)};
 
 /* ===== صحّح الخطأ ===== */
@@ -44,7 +44,13 @@ const srcFill=(q,f)=>{const[c,t]=q.jt?.ctx?[q.jt.ctx,q.jt.t]:[[],''];return merg
 async function fill(q,a,same){const b=blanksOf(q),A=b.map((m,j)=>{const x=qt(a?.[j]||''),t=noC(x).trim(),y=m[0].trim();return !t?x:/;$/.test(y)&&!/[;{}]$/.test(t)?t+';':!/;$/.test(y)&&/;$/.test(t)?t.replace(/;+$/,''):x}),r=b.map((x,j)=>same(A[j],x)?{v:true}:A[j].trim()?{v:null}:{v:false}),bad=r.map((x,j)=>j).filter(j=>r[j].v===null);if(!bad.length)return r;
  const run=q.ro!=null,jobs=bad.map(j=>({r:run,s:srcFill(q,k=>k===j?A[j]:b[k][0])}));jobs.push({r:run,s:srcFill(q,k=>A[k].trim()?A[k]:b[k][0])});
  const o=await call(jobs);if(!o)return null;const good=x=>x.ok&&(!run||(!x.s&&norm(x.o)===norm(q.ro))),w=o[o.length-1];
- bad.forEach((j,n)=>{const x=o[n];if(run?(good(x)||good(w)):0)r[j]={v:true,j:1};else if(!x.ok)r[j]=!run&&w.ok?{v:null}:{v:false,e:er(x.e[0])};else if(!run||(x.s||'').startsWith('deny'))r[j]={v:null,c:1};else r[j]={v:false,o:x.s==='time'?'الكود يعلق وما يخلص.':(x.s||'').startsWith('ex:')?'الكود يطلع اكسبشن: <bdi>'+x.s.slice(3).replace(/^(\w+\.)+/,'').replace(/</g,'&lt;')+'</bdi>':'الكود يشتغل، بس المخرج يختلف عن المطلوب.'}});return r}
+ bad.forEach((j,n)=>{const x=o[n];const U=q.unc?.includes(j);if(/^(\w+)\s*=\s*\1\s*;?$/.test(noC(A[j]).trim()))r[j]={v:false,h:'كذا الباراميتر ينحفظ في نفسه، ومتغير الكلاس ما يتغير.'};else if(run&&(good(x)||good(w)))r[j]=U?{v:null,c:1}:{v:true,j:1};else if(!x.ok){const e=er(x.e[0]),m=/cant\.resolve/.test(x.e[0].c||'')&&(x.e[0].m.match(/symbol:\s+variable\s+(\w+)/)||[])[1];if(m&&!new RegExp('\\b'+m+'\\b').test(A[j]))e.a=`الاسم ما يطابق: باقي الكود يستخدم <bdi>${m}</bdi>.`;r[j]=!run&&w.ok?{v:null}:{v:false,e}}else if(!run||(x.s||'').startsWith('deny'))r[j]={v:null,c:1};else r[j]={v:false,o:x.s==='time'?'الكود يعلق وما يخلص.':(x.s||'').startsWith('ex:')?'الكود يطلع اكسبشن: <bdi>'+x.s.slice(3).replace(/^(\w+\.)+/,'').replace(/</g,'&lt;')+'</bdi>':'الكود يشتغل، بس المخرج يختلف عن المطلوب.'}});
+ const id=t=>new Set(noC(t).replace(/"(?:[^"\\]|\\.)*"/g,'').match(/[A-Za-z_]\w*/g)||[]),left=bad.filter(j=>r[j].v!==true&&!r[j].h);if(left.length<2)return r;
+ const own=Object.fromEntries(left.map(j=>[j,[...id(A[j])].filter(x=>!id(b[j][0]).has(x))])),G=[],seen=new Set();for(const j of left){if(seen.has(j))continue;const g=[j];seen.add(j);for(let q0=0;q0<g.length;q0++)for(const k of left)if(!seen.has(k)&&own[g[q0]].some(x=>own[k].includes(x))){seen.add(k);g.push(k)}if(g.length>1)G.push(g)}
+ if(!G.length)return r;const o2=await call(G.map(g=>({r:run,s:srcFill(q,k=>g.includes(k)?A[k]:b[k][0])})));if(!o2)return r;
+ const tk=t=>noC(t).match(/"(?:[^"\\]|\\.)*"|[A-Za-z_]\w*|\d[\d.]*|\S/g)||[],ren=g=>{const m={};return g.every(k=>{const x=tk(A[k]),y=tk(b[k][0]);return x.length===y.length&&x.every((t,i)=>{if(!/^[A-Za-z_]/.test(t)||!/^[A-Za-z_]/.test(y[i]))return t===y[i];return(m[t]??=y[i])===y[i]})})};
+ G.forEach((g,n)=>{const x=o2[n];const y=ren(g);if(run?good(x):x.ok&&y)g.forEach(k=>r[k]=!y&&q.unc?.includes(k)?{v:null,c:1}:{v:true,j:1});else if(!run&&x.ok)g.forEach(k=>r[k]={v:null,c:1})});
+ return r}
 
 /* ===== اكتب الكود ===== */
 async function write(q,a){const w=q.jt;let s=qt(a);const n0=noC(s);if(!w||!n0.trim())return null;

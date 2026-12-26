@@ -43,9 +43,9 @@ const tone=s=>s>=.999?'g':s<=.001?'b':'h';
 
 
 /* ===== محاولة ===== */
-let R=ls.get('run',null),tick;if(R){R.jv??={};R.chk??={};R.me??={}}
+let R=ls.get('run',null),tick;const QV=2;if(R&&/^m\d/.test(R.key||'')&&R.qv!==QV)R=null; /* التجريبية تغيرت أسئلتها */if(R){R.jv??={};R.chk??={};R.me??={}}
 const save=()=>ls.set('run',R);
-const start=o=>{R={...o,ans:{},me:{},chk:{},jv:{},at:0,t0:Date.now(),done:0};save();location.hash='#/run';if(location.hash==='#/run')route()};
+const start=o=>{R={...o,qv:QV,ans:{},me:{},chk:{},jv:{},at:0,t0:Date.now(),done:0};save();location.hash='#/run';if(location.hash==='#/run')route()};
 const g=i=>grade(Q[R.it[i][0]],R.ans[i],R.me[i],R.jv[i]);
 const track=i=>{const id=R.it[i][0],b=new Set(ls.get('bad',[])),s=g(i).s;s>=.999?b.delete(id):b.add(id);ls.set('bad',[...b]);const e=ls.get('seen',{});e[id]=(e[id]||0)+1;ls.set('seen',e);tabs()};
 const total=()=>{let s=0,m=0,p=0;R.it.forEach((x,i)=>{const r=g(i);s+=r.s*x[1];m+=x[1];p+=r.p});return{s:r2(s),m:r2(m),p}};
@@ -130,7 +130,7 @@ const whyB=m=>(WB.find(([r])=>r.test(m.trim()))||[])[1]||'';
 
 /* ===== سؤال ===== */
 const AT='autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"';
-const isC=o=>/[;{}()<>]|^\w+ .*=/.test(o)&&!/ (is|can|must|the|a|does|to) /.test(o);
+const isC=o=>!/[^\d]\.$/.test(o)&&/[;{}()<>]|^\w+ .*=/.test(o)&&!/ (is|can|must|the|a|does|to) /.test(o);
 const why=(t,w)=>t?`<div class="why ${w?'':'soft'}">${ic('bulb')}<div><b>التوضيح</b><p>${mix(t)}</p></div></div>`:'';
 const jerr=e=>e?`<div class="je"><b>رد Java</b> <span>${e.a}</span>${e.m?`<div class="en">${E(e.m)}</div>`:''}</div>`:'';
 const verdict=(q,a,r,i)=>{const e=empty(q,a),t=r.p?'h':tone(r.s),n=q.t==='fill'?`${r.d.filter(Boolean).length} من ${r.d.length} فراغات صح`:q.t==='err'&&q.err.length>1?`${r.d.filter(x=>x.ok).length} من ${q.err.length} أخطاء تصحيحها صح`:q.t==='err'&&t==='h'?'حددت السطر بس':q.t==='write'&&!R.me[i]?.r&&R.jv[i]?.ok===false?'فيه ايرور في كودك':q.t==='write'?`${r.r.length} من ${q.rub.length} نقاط`:'جزء منها صح';

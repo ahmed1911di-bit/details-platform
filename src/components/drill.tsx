@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { cheer } from "./cheer";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { AnswerValue, DrillState } from "@/db/schema";
@@ -165,6 +166,7 @@ function DrillAll(p: Props) {
         style={{ width: "100%" }}
         disabled={n > 0}
         onClick={() => {
+          cheer(p.itemId);
           r.refresh();
           toQuiz();
         }}
@@ -220,7 +222,11 @@ export function Drill({ itemId, uid, qs, state, no, onDone }: Props & { no?: num
     toQuiz();
   };
   const forward = () =>
-    !last ? go(at + 1) : left ? go(qs.findIndex((x) => !st[x.id]?.d)) : (r.refresh(), toQuiz());
+    !last
+      ? go(at + 1)
+      : left
+        ? go(qs.findIndex((x) => !st[x.id]?.d))
+        : (cheer(itemId), r.refresh(), toQuiz());
 
   // كل الأسئلة محلولة والصفحة قديمة: نجيب الملخص
   useEffect(() => {

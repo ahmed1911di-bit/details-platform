@@ -41,7 +41,7 @@ import { ApiError, bad, forbidden, missing } from "@/lib/api";
 import { HTML_STATE_MAX } from "@/lib/html";
 import { clientInfo, endSession, type User } from "@/lib/auth";
 import { accessTo, activeEnrollments, currentTerm, getItem, owns, planById } from "@/lib/content";
-import { planOf, stepKey } from "@/lib/plan";
+import { planOf, isAuto, stepKey } from "@/lib/plan";
 import { env } from "@/lib/env";
 import { clock, today } from "@/lib/fmt";
 import { gradeAnswer, gradeBlanks, isBlank, isClose, manual, normOutput } from "@/lib/grade";
@@ -528,7 +528,8 @@ export const planTick = action(
   async ({ planId, step, on }, user) => {
     const x = await planById(planId);
     if (!x || !(await owns(user, x.p.courseId))) throw missing();
-    if (!planOf(x.p).steps.some((s, i) => stepKey(s, i) === step)) throw bad("الخطة تغيّرت. حدّث الصفحة.");
+    if (!isAuto(step) && !planOf(x.p).steps.some((s, i) => stepKey(s, i) === step))
+      throw bad("الخطة تغيّرت. حدّث الصفحة.");
     if (on) await db.insert(planTicks).values({ userId: user.id, planId, step }).onConflictDoNothing();
     else
       await db

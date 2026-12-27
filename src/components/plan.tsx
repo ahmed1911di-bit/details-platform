@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { count } from "@/lib/fmt";
+import { count, questionsN } from "@/lib/fmt";
+import { arrange, WAYS, wayFor, type Way } from "@/lib/plan";
 import { call, toast } from "./client";
 import { slideTo } from "./folds";
 import { Bar, Bd, Ic, LessonName, TypeIcon, type ItemKind } from "./ui";
@@ -11,9 +12,48 @@ export type PStep = {
   title: string;
   body: ReactNode;
   chapter: { href: string; title: string; p: number } | null;
+  pri?: 1 | 2 | 3;
+  ch?: number;
+  /** أسئلة التشابتر في البنك. weight: كم منها مهم أو جاء في فاينل */
+  bank: { href: string; ch: number; all: number; top: number; fin: number } | null;
+  weight: number;
   items: { id: string; title: string; type: ItemKind; done: boolean; open: boolean }[];
 };
 export type PPhase = { title: string; steps: PStep[] };
+const TIP: Record<Exclude<Way, "all">, string> = {
+  w: "عندك وقت: شف الشرح، وحل الكويزات، وبعدها أسئلة التشابتر من البنك.",
+  d3: "ركّز على اللي عليه أسئلة. ارجع للشرح في اللي ما فهمته بس، وحل أسئلة الفاينل.",
+  n: "لا تبدأ شي جديد. راجع الأساسي، وحل المهم، ونم بدري.",
+};
+/** وش يحل من البنك، حسب الوقت اللي معه */
+function Ask({ b, way }: { b: NonNullable<PStep["bank"]>; way: Way }) {
+  const l: [string, string, number][] =
+    way === "all" || way === "w"
+      ? [["", "كل أسئلة", b.all]]
+      : [
+          ...(b.top ? ([["&from=top", "المهم جدًا من", b.top]] as [string, string, number][]) : []),
+          ...(b.fin
+            ? ([
+                [
+                  `&from=final${way === "n" ? "&n=10" : ""}`,
+                  "أسئلة الفاينل من",
+                  way === "n" ? Math.min(10, b.fin) : b.fin,
+                ],
+              ] as [string, string, number][])
+            : []),
+        ];
+  return (l.length ? l : ([["&n=10", "أسئلة من", Math.min(10, b.all)]] as [string, string, number][])).map(
+    ([q, t, n]) => (
+      <Link className="pch" key={q} href={`${b.href}${q}`} prefetch={false}>
+        <Ic n="exam" />
+        <span>
+          {t} <bdi dir="ltr">Chapter {b.ch}</bdi>، {questionsN(n)}
+        </span>
+        <Ic n="next" />
+      </Link>
+    ),
+  );
+}
 const lessonsN = (n: number) => count(n, "درس واحد", "درسان", "دروس", "درسًا");
 /** الخطة: شريط فوق يقول وين وصلت ووش التالي، وخطوات مقفلة إلا اللي عليها الدور */
 export function PlanView({
@@ -22,15 +62,27 @@ export function PlanView({
   phases,
   on,
   canTick,
+  left,
+  links,
 }: {
   planId: string;
   intro: ReactNode;
   phases: PPhase[];
   on: string[];
   canTick: boolean;
+  /** كم يوم باقي على الاختبار */
+  left: number | null;
+  /** للمراجعة الأخيرة */
+  links: { href: string; icon: "repeat" | "exam" | "timer"; t: string }[];
 }) {
   const [d, setD] = useState(new Set(on)),
-    all = useMemo(() => phases.flatMap((p) => p.steps), [phases]),
+    [way, setWay] = useState<Way>(() => (phases.flatMap((p) => p.steps).length < 3 ? "all" : wayFor(left))),
+    plan = useMemo(() => {
+      const steps = phases.flatMap((p) => p.steps);
+      return way === "all" ? { groups: phases, review: "", skip: [] as PStep[] } : arrange(steps, way, left);
+    }, [phases, way, left]),
+    many = phases.flatMap((p) => p.steps).length > 2,
+    all = useMemo(() => plan.groups.flatMap((p) => p.steps), [plan]),
     n = all.filter((s) => d.has(s.key)).length,
     next = all.find((s) => !d.has(s.key)),
     full = n === all.length;
@@ -46,6 +98,32 @@ export function PlanView({
     if (bar.current) o.observe(bar.current);
     return () => o.disconnect();
   }, []);
+  const KEY = `plan-way:${planId}`;
+  const choose = (w: Way) => {
+    const steps = phases.flatMap((p) => p.steps),
+      to = w === "all" ? steps : arrange(steps, w, left).groups.flatMap((g) => g.steps);
+    start.current = to.find((x) => !d.has(x.key))?.key;
+    setWay(w);
+  };
+  useEffect(() => {
+    try {
+      const w = localStorage.getItem(KEY) as Way | null;
+      if (many && w && WAYS.some(([k]) => k === w)) choose(w);
+    } catch {
+      /* بدون تخزين */
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    box.current
+      ?.querySelectorAll(".pphase,.ptip,.pskip")
+      .forEach((x) => x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" }));
+  }, [way]);
   const el = (k: string) =>
     box.current?.querySelector<HTMLDetailsElement>(`details[data-k="${CSS.escape(k)}"]`);
   const goTo = (k: string, scroll = true) => {
@@ -86,6 +164,32 @@ export function PlanView({
   let i = 0;
   return (
     <div className="stackg" ref={box}>
+      {many && (
+        <div className="pway">
+          <b>كم باقي معك؟</b>
+          <div className="bkseg" role="radiogroup" aria-label="كم باقي معك؟">
+            {WAYS.map(([k, t]) => (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={way === k}
+                key={k}
+                onClick={() => {
+                  choose(k);
+                  try {
+                    localStorage.setItem(KEY, k);
+                  } catch {
+                    /* بدون تخزين */
+                  }
+                }}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+          {way !== "all" && <p className="ptip">{TIP[way]}</p>}
+        </div>
+      )}
       {canTick && all.length > 1 && (
         <>
           <div ref={bar} style={{ height: 1, marginBottom: -17 }} />
@@ -121,10 +225,10 @@ export function PlanView({
           <div style={{ paddingTop: 12 }}>{intro}</div>
         </details>
       )}
-      {phases.map((p, k) => {
+      {plan.groups.map((p, k) => {
         const m = p.steps.filter((s) => d.has(s.key)).length;
         return (
-          <section key={k} className="pphase">
+          <section key={`${way}${k}`} className="pphase">
             {p.title && (
               <div className="row">
                 <h2>
@@ -171,7 +275,7 @@ export function PlanView({
                         <span>{no}</span>
                       </span>
                     )}
-                    <details data-k={s.key} open={all.length <= 2 || start.current === s.key}>
+                    <details data-k={s.key} open={!many || start.current === s.key}>
                       <summary>
                         <span>
                           <b>
@@ -210,6 +314,7 @@ export function PlanView({
                             ))}
                           </ul>
                         )}
+                        {s.bank && <Ask b={s.bank} way={way} />}
                         {s.chapter && (
                           <Link className="pch" href={s.chapter.href}>
                             <Ic n="layers" />
@@ -239,6 +344,33 @@ export function PlanView({
           </section>
         );
       })}
+      {plan.review && (
+        <section className="pphase">
+          <div className="row">
+            <h2>{plan.review}</h2>
+          </div>
+          <div className="card prev1">
+            {links.map((l) => (
+              <Link className="pch" key={l.href} href={l.href} prefetch={false}>
+                <Ic n={l.icon} />
+                <span>{l.t}</span>
+                <Ic n="next" />
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      {plan.skip.length > 0 && (
+        <p className="pskip mut sm">
+          خلها للأخير إذا بقى معك وقت:{" "}
+          {plan.skip.map((s, k) => (
+            <span key={s.key}>
+              {k > 0 && "، "}
+              <Bd>{s.title}</Bd>
+            </span>
+          ))}
+        </p>
+      )}
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { questionsN } from "@/lib/fmt";
 import { javaOn, tryQuestion } from "@/lib/jgrade";
 import { cleanCode } from "@/lib/java";
 import { toBQ } from "@/lib/bank-q";
-import { LEVEL_KEYS, LEVELS } from "@/lib/labels";
+import { DIFF_KEYS, DIFFS, LEVEL_KEYS, LEVELS } from "@/lib/labels";
 import { can } from "@/lib/perms";
 import { build, contentOf, qBody, spread } from "@/lib/question";
 import { readSheet, warm } from "@/lib/question-sheet";
@@ -40,15 +40,16 @@ export const bankQSave = action(
     courseId: id,
     chapter,
     level: z.enum(LEVEL_KEYS).default("mid"),
+    diff: z.enum(DIFF_KEYS).default("mid"),
     sources: z.array(z.string().trim().min(1).max(120)).max(12).default([]),
     inFinal: z.boolean().default(false),
     live: z.boolean().default(true),
     after: id.optional(),
     ...qBody,
   }),
-  async ({ id, courseId, chapter, level, sources, inFinal, live, after, ...v }, user) => {
+  async ({ id, courseId, chapter, level, diff, sources, inFinal, live, after, ...v }, user) => {
     const c = await theCourse(courseId),
-      about = { chapter, level, sources: [...new Set(sources)], inFinal, live };
+      about = { chapter, level, diff, sources: [...new Set(sources)], inFinal, live };
     const old = id
       ? one(
           await db
@@ -111,6 +112,7 @@ export const bankQBulk = action(
     courseId: id,
     ids,
     level: z.enum(LEVEL_KEYS).optional(),
+    diff: z.enum(DIFF_KEYS).optional(),
     chapter: chapter.optional(),
     live: z.boolean().optional(),
     inFinal: z.boolean().optional(),
@@ -130,17 +132,19 @@ export const bankQBulk = action(
       );
     const what = v.level
       ? `الأهمية: ${LEVELS[v.level].label}`
-      : v.chapter !== undefined
-        ? v.chapter === null
-          ? "بدون تشابتر"
-          : `Chapter ${v.chapter}`
-        : v.live !== undefined
-          ? v.live
-            ? "ظاهرة للطلاب"
-            : "مخفية"
-          : v.inFinal
-            ? "من أسئلة الفاينل"
-            : "مو من أسئلة الفاينل";
+      : v.diff
+        ? `الصعوبة: ${DIFFS[v.diff].label}`
+        : v.chapter !== undefined
+          ? v.chapter === null
+            ? "بدون تشابتر"
+            : `Chapter ${v.chapter}`
+          : v.live !== undefined
+            ? v.live
+              ? "ظاهرة للطلاب"
+              : "مخفية"
+            : v.inFinal
+              ? "من أسئلة الفاينل"
+              : "مو من أسئلة الفاينل";
     await audit(user, "عدّل أسئلة في البنك", `${questionsN(l.length)}، ${what}`);
     return { n: l.length };
   },

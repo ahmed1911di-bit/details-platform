@@ -68,8 +68,10 @@ export default async function Start({ params, searchParams }: P) {
   const pool: Pool = [];
   for (const x of all) {
     if (x.chapter === null || !opens(g, x.chapter)) continue;
-    const k = { ch: x.chapter, kind: x.kind, top: x.level === "top", fin: x.fin },
-      old = pool.find((p) => p.ch === k.ch && p.kind === k.kind && p.top === k.top && p.fin === k.fin);
+    const k = { ch: x.chapter, kind: x.kind, diff: x.diff, top: x.level === "top", fin: x.fin },
+      old = pool.find(
+        (p) => p.ch === k.ch && p.kind === k.kind && p.diff === k.diff && p.top === k.top && p.fin === k.fin,
+      );
     if (old) old.n++;
     else pool.push({ ...k, n: 1 });
   }
@@ -162,6 +164,8 @@ export default async function Start({ params, searchParams }: P) {
               key={ch ?? mode}
               mode={mode as "ch" | "mix" | "scn"}
               ch={ch}
+              from={q.from === "top" || q.from === "final" ? q.from : undefined}
+              n={q.n && /^[1-9]\d?$/.test(q.n) ? +q.n : undefined}
               pool={pool}
               minutes={MINUTES}
               chapters={chs

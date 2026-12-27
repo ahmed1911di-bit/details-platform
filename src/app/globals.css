@@ -6862,3 +6862,162 @@ button.sc-p:active {
     0 0 0 7px var(--bg),
     0 -6px 0 7px var(--bg);
 }
+/* عنوان فاصل بين الدروس */
+.dvd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 16px 8px;
+  color: var(--acc);
+  font-weight: 700;
+  font-size: 15px;
+}
+.dvd::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.foldb .dvd {
+  padding-inline-start: 34px;
+}
+.trow.tdvd {
+  background: var(--acc2);
+}
+/* الاختبارات السابقة: سطر لكل اختبار ينفتح على ملفاته */
+.pexl {
+  padding: 0;
+  overflow: hidden;
+}
+.pex + .pex {
+  border-top: 1px solid var(--line);
+}
+.pexh {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 16px;
+  list-style: none;
+}
+.pexh::-webkit-details-marker {
+  display: none;
+}
+summary.pexh {
+  cursor: pointer;
+}
+.pexh .sp {
+  flex: 1;
+}
+.pexh small {
+  display: block;
+  color: var(--mut);
+}
+.pex.off {
+  opacity: 0.75;
+}
+.pex .chev {
+  color: var(--mut);
+  transition: transform 0.25s;
+}
+.pex[open]:not(.closing) > .pexh .chev {
+  transform: rotate(180deg);
+}
+.pexb {
+  display: grid;
+  gap: 8px;
+  padding: 2px 16px 16px;
+}
+/* خطة المذاكرة حسب الوقت */
+.pway {
+  display: grid;
+  gap: 10px;
+}
+.pway .bkseg button {
+  font-size: 14px;
+}
+.ptip {
+  margin: 0;
+  color: var(--mut);
+}
+.prev1 {
+  display: grid;
+  gap: 8px;
+}
+.prev1 .pch {
+  margin: 0;
+}
+.pskip {
+  margin: 0;
+}
+/* آخر درس في التشابتر */
+.cheer {
+  text-align: center;
+}
+.cheer h2 {
+  margin: 14px 0 6px;
+}
+.chb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 96px;
+}
+.chb > span {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 22px;
+  background: var(--pri);
+  color: var(--on);
+  animation: chpop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.chb > span svg {
+  width: 40px;
+  height: 40px;
+}
+.chb > i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--z);
+  height: var(--z);
+  border-radius: 2px;
+  background: var(--pri);
+  pointer-events: none;
+}
+.chb > i.v {
+  background: var(--acc);
+}
+.chb > i.y {
+  background: #ffc45e;
+}
+.cpr {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin: 4px 0 20px;
+}
+.cpr i {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--card2);
+  border: 1px solid var(--line);
+}
+.cpr i.on {
+  background: var(--pri);
+  border-color: var(--pri);
+}
+@keyframes chpop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chb > span {
+    animation: none;
+  }
+}

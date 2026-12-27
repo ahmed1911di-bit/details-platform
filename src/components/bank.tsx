@@ -6,12 +6,13 @@ import type { AnswerValue } from "@/db/schema";
 import type { RunItem } from "@/lib/bank";
 import { emptyA, full, type Reveal } from "@/lib/bank-q";
 import { clock, minutesN, questionsN } from "@/lib/fmt";
-import { QKIND, QKINDS, type QKind } from "@/lib/labels";
-import { Ask, Code, Shown, toneOf } from "./bank-show";
+import { DIFF_KEYS, DIFFS, QKIND, QKINDS, type Diff, type QKind } from "@/lib/labels";
+import { Ask, Bulb, Code, Shown, toneOf } from "./bank-show";
 import { call, Modal, Switch, toast } from "./client";
 import { intoView } from "./tabs";
 import { QInput } from "./quiz";
 import { Slide } from "./slide";
+import { Rich } from "./qx";
 import { Bd, Ic } from "./ui";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -19,8 +20,8 @@ const r2 = (x: number) => Math.round(x * 100) / 100;
 
 /* ---------- قبل البداية ---------- */
 /** كم سؤال من كل نوع، لكل تشابتر ومصدر */
-export type Pool = { ch: number; kind: QKind; top: boolean; fin: boolean; n: number }[];
-type From = "all" | "top" | "final";
+export type Pool = { ch: number; kind: QKind; diff: Diff; top: boolean; fin: boolean; n: number }[];
+export type From = "all" | "top" | "final";
 export type SetupProps = {
   courseId: string;
   slug: string;
@@ -31,6 +32,9 @@ export type SetupProps = {
       pool: Pool;
       chapters: { n: number; title: string; locked: boolean }[];
       ch?: number;
+      /** جاي من خطة المذاكرة: المصدر والعدد جاهزين */
+      from?: From;
+      n?: number;
       minutes: Record<QKind, number>;
     }
   | { mode: "exam"; examId: string; n: number; suggest: number }
@@ -43,9 +47,10 @@ export function BankSetup(p: SetupProps) {
     open = exam ? [] : p.chapters.filter((c) => !c.locked).map((c) => c.n);
   const [chs, setChs] = useState<number[]>(!exam && p.ch !== undefined ? [p.ch] : open),
     [off, setOff] = useState<QKind[]>([]),
-    [from, setFrom] = useState<From>("all"),
-    [n, setN] = useState(15),
-    [all, setAll] = useState(p.mode === "ch"),
+    [from, setFrom] = useState<From>((!exam && p.from) || "all"),
+    [diffs, setDiffs] = useState<Diff[]>([]),
+    [n, setN] = useState((!exam && p.n) || 15),
+    [all, setAll] = useState(p.mode === "ch" && !p.n),
     [timed, setTimed] = useState(false),
     [mins, setMins] = useState(0),
     [busy, setBusy] = useState(false),
@@ -53,7 +58,8 @@ export function BankSetup(p: SetupProps) {
   const inCh = pool.filter((x) => chs.includes(x.ch) && (p.mode !== "scn" || x.kind === "scn")),
     has = (f: From) => inCh.filter((x) => f === "all" || (f === "top" ? x.top : x.fin)),
     sum = (l: Pool) => l.reduce((a, x) => a + x.n, 0),
-    src = has(from),
+    bySrc = has(from),
+    src = diffs.length ? bySrc.filter((x) => diffs.includes(x.diff)) : bySrc,
     kinds = QKINDS.filter((k) => sum(inCh.filter((x) => x.kind === k)) > 0),
     use = src.filter((x) => !off.includes(x.kind)),
     max = sum(use),
@@ -79,6 +85,7 @@ export function BankSetup(p: SetupProps) {
             chs,
             kinds: kinds.filter((k) => !off.includes(k)),
             from,
+            diffs,
             n: take,
             minutes,
           });
@@ -120,6 +127,34 @@ export function BankSetup(p: SetupProps) {
                   {t} <b>{sum(has(k))}</b>
                 </button>
               ))}
+          </div>
+        </fieldset>
+      )}
+      {!exam && p.mode !== "scn" && (
+        <fieldset>
+          <legend>الصعوبة</legend>
+          <div className="bkseg" role="group" aria-label="الصعوبة">
+            <button type="button" aria-pressed={!diffs.length} onClick={() => setDiffs([])}>
+              الكل <b>{sum(bySrc)}</b>
+            </button>
+            {DIFF_KEYS.map((k) => {
+              const c = sum(bySrc.filter((x) => x.diff === k)),
+                on = diffs.includes(k);
+              return (
+                <button
+                  type="button"
+                  key={k}
+                  aria-pressed={on}
+                  disabled={!c && !on}
+                  onClick={() => {
+                    const l = on ? diffs.filter((x) => x !== k) : [...diffs, k];
+                    setDiffs(l.length === DIFF_KEYS.length ? [] : l);
+                  }}
+                >
+                  {DIFFS[k].label} <b>{c}</b>
+                </button>
+              );
+            })}
           </div>
         </fieldset>
       )}
@@ -346,30 +381,91 @@ export function BankGo({
 }
 
 /* ---------- الحل ---------- */
+/** شاف تنبيه الحفظ من قبل؟ */
+const kept1 = () => {
+  try {
+    const was = localStorage.getItem("bank-kept");
+    localStorage.setItem("bank-kept", "1");
+    return !!was;
+  } catch {
+    return false;
+  }
+};
+/** يحفظ السؤال عشان يرجع له وقت المراجعة */
+function Keep({ x }: { x: RunItem }) {
+  const [on, setOn] = useState(x.saved);
+  return (
+    <button
+      type="button"
+      className={`bkkeep ${on ? "on" : ""}`}
+      aria-pressed={on}
+      aria-label="احفظ السؤال للمراجعة"
+      title="احفظ السؤال للمراجعة"
+      onClick={async () => {
+        const v = !on;
+        setOn(v);
+        x.saved = v; // يبقى إذا تنقل بين الأسئلة ورجع
+        try {
+          await call("bankKeep", { id: x.q.id, on: v });
+          // النجمة تكفي بعد أول مرة، والتنبيه يغطي زر الجواب
+          if (v && !kept1()) toast("انحفظ السؤال، تلقاه في بنك الاختبارات عند «للمراجعة»");
+        } catch (e) {
+          setOn(!v);
+          x.saved = !v;
+          toast((e as Error).message, true);
+        }
+      }}
+    >
+      <Ic n="star" />
+    </button>
+  );
+}
+/** التلميح يطلع بضغطة، قبل ما يشوف الجواب */
+function Hint({ t }: { t: string }) {
+  const [on, setOn] = useState(false);
+  return on ? (
+    <div className="bkhint" role="status">
+      <Bulb />
+      <span>
+        <Rich>{t}</Rich>
+      </span>
+    </div>
+  ) : (
+    <button type="button" className="btn s bkhintb" onClick={() => setOn(true)}>
+      <Bulb /> أعطني تلميح
+    </button>
+  );
+}
 const Head = ({ x, exam }: { x: RunItem; exam: boolean }) => (
-  <div className="row" style={{ gap: 6 }}>
-    <span className="chip pri">{QKIND[x.q.kind]}</span>
-    {exam ? (
-      <span className="chip">
-        {x.pts === 1
-          ? "درجة"
-          : x.pts === 2
-            ? "درجتين"
-            : `${x.pts} ${x.pts % 1 || x.pts > 10 ? "درجة" : "درجات"}`}
-      </span>
-    ) : (
-      x.chapter !== null && (
+  <div className="bkhead">
+    <div className="row" style={{ gap: 6, flex: 1 }}>
+      <span className="chip pri">{QKIND[x.q.kind]}</span>
+      {exam ? (
         <span className="chip">
-          <bdi dir="ltr">Chapter {x.chapter}</bdi>
+          {x.pts === 1
+            ? "درجة"
+            : x.pts === 2
+              ? "درجتين"
+              : `${x.pts} ${x.pts % 1 || x.pts > 10 ? "درجة" : "درجات"}`}
         </span>
-      )
-    )}
-    {x.top && <span className="chip warn">مهم جدًا</span>}
-    {!exam && x.gn > 1 && (
-      <span className="chip">
-        جزء {x.gi} من {x.gn}
-      </span>
-    )}
+      ) : (
+        x.chapter !== null && (
+          <span className="chip">
+            <bdi dir="ltr">Chapter {x.chapter}</bdi>
+          </span>
+        )
+      )}
+      {x.top && <span className="chip warn">مهم جدًا</span>}
+      {!exam && x.gn > 1 && (
+        <span className="chip">
+          جزء {x.gi} من {x.gn}
+        </span>
+      )}
+      {!exam && x.diff !== "mid" && (
+        <span className={`chip ${DIFFS[x.diff].cls}`}>{DIFFS[x.diff].label}</span>
+      )}
+    </div>
+    <Keep key={x.q.id} x={x} />
   </div>
 );
 const Srcs = ({ l }: { l: string[] }) =>
@@ -679,6 +775,7 @@ export function BankRun({
                   !["complete", "error"].includes(x.q.type) &&
                   (x.q.type !== "code" || x.q.show) && <Code code={x.q.code} />}
                 <QInput q={x.q} value={ans[i]} set={set} scope="b" />
+                {x.hint && <Hint t={x.hint} />}
               </div>
             )}
             <Srcs l={x.sources} />

@@ -726,6 +726,7 @@
   font-size: 13px;
   font-weight: 500;
 }
+.bkseg button[aria-pressed="true"],
 .bkseg button[aria-checked="true"] {
   background: var(--card);
   color: var(--acct);
@@ -1405,4 +1406,51 @@ body:has(.pvbar) .rbb {
 }
 .form.bk input[type="radio"] {
   accent-color: var(--acc);
+}
+.bkhead {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.bkkeep {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -8px 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--mut);
+  cursor: pointer;
+}
+.bkkeep svg {
+  width: 26px;
+  height: 26px;
+  transition: transform 0.25s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.bkkeep.on {
+  color: var(--warn);
+}
+.bkkeep.on svg {
+  fill: currentColor;
+  transform: scale(1.12);
+}
+.bkhintb {
+  margin-top: 12px;
+}
+.bkhint {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--warnb);
+}
+.bkhint > svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--warn);
 }

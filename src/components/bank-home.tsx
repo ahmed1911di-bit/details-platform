@@ -6,6 +6,7 @@ import {
   openRun,
   opens,
   pastRuns,
+  savedOf,
   statsOf,
   type BankExam,
   type Lite,
@@ -23,7 +24,7 @@ export const TABS = [
   ["mix", "اصنع اختبارك", "edit"],
   ["past", "سابقة", "exam"],
   ["mock", "تجريبية", "timer"],
-  ["bad", "أخطائي", "repeat"],
+  ["bad", "للمراجعة", "repeat"],
 ] as const;
 
 type Card = {
@@ -74,16 +75,18 @@ export async function BankHome({
   exams: BankExam[];
 }) {
   const u = v.user,
-    [g, names, seen, run, past] = await Promise.all([
+    [g, names, seen, run, past, saved] = await Promise.all([
       gate(u, c),
       chapterNames(c.id),
       u ? statsOf(u.id, c.id) : new Map<string, { seen: number; ok: boolean }>(),
       u ? openRun(u.id, c.id) : null,
       u ? pastRuns(u.id, c.id) : [],
+      u ? savedOf(u.id) : new Set<string>(),
     ]);
   const base = `/exams/${c.slug}`,
     mine = bank.filter((q) => opens(g, q.chapter)),
     wrong = bank.filter((q) => seen.get(q.id)?.ok === false && (g.own || opens(g, q.chapter))),
+    kept = bank.filter((q) => saved.has(q.id) && opens(g, q.chapter)),
     best = (key: string) => {
       const l = past.filter((r) => r.key === key && r.total);
       return l.length ? Math.max(...l.map((r) => r.score / r.total)) : undefined;
@@ -114,6 +117,55 @@ export async function BankHome({
           />
         );
       });
+  /** أسئلة يرجع لها: اللي حفظها، واللي غلط فيها. كلها، أو تشابتر لحاله */
+  const again = (mode: "saved" | "bad", all: Lite[]) => (
+    <section className="stackg" style={{ gap: 12 }}>
+      <div className="row">
+        <h2 style={{ fontSize: 20, margin: 0 }}>{mode === "saved" ? "أسئلة حفظتها" : "أسئلة غلطت فيها"}</h2>
+        <span className="sp" />
+        {all.length > 0 && (
+          <BankGo
+            slug={c.slug}
+            name="bankStart"
+            input={{ courseId: c.id, mode }}
+            cls="btn pri"
+            warn={answered ? run!.title : undefined}
+          >
+            حلها كلها ({all.length})
+          </BankGo>
+        )}
+      </div>
+      {all.length ? (
+        <div className="bklist">
+          {[...Map.groupBy(all, (q) => q.chapter ?? 0)]
+            .sort((a, b) => (a[0] || 99) - (b[0] || 99))
+            .map(([n, l]) => (
+              <BankGo
+                key={n}
+                slug={c.slug}
+                name="bankStart"
+                input={{ courseId: c.id, mode, chs: [n] }}
+                cls={`bkit ${mode === "saved" ? "" : "y"}`}
+                warn={answered ? run!.title : undefined}
+              >
+                <span className="n">{n || <Num n="exam" />}</span>
+                <span>
+                  <b>{n ? <bdi dir="ltr">Chapter {n}</bdi> : "من الاختبارات الكاملة"}</b>
+                  <small>{questionsN(l.length)}</small>
+                </span>
+                <Ic n="next" />
+              </BankGo>
+            ))}
+        </div>
+      ) : (
+        <p className="mut" style={{ margin: 0 }}>
+          {mode === "saved"
+            ? "ما حفظت أسئلة للحين. اضغط النجمة فوق أي سؤال صعب، وتلقاه هنا وقت المراجعة."
+            : "ما عندك أخطاء. حل أي اختبار، والأسئلة اللي تغلط فيها تلقاها هنا."}
+        </p>
+      )}
+    </section>
+  );
   return (
     <div className="bk bkhome">
       <TabLinks
@@ -215,51 +267,16 @@ export async function BankHome({
       {tab === "bad" &&
         (!u ? (
           <Empty>
-            <p>سجّل دخولك، وأي سؤال تغلط فيه ينحفظ هنا.</p>
+            <p>سجّل دخولك، والأسئلة اللي تحفظها أو تغلط فيها تلقاها هنا.</p>
             <Link className="btn pri" href={`/login?next=${encodeURIComponent(`${base}?t=bad`)}`}>
               تسجيل / دخول
             </Link>
           </Empty>
-        ) : wrong.length ? (
-          <>
-            <div className="bklist">
-              {[...Map.groupBy(wrong, (q) => q.chapter ?? 0)]
-                .sort((a, b) => (a[0] || 99) - (b[0] || 99))
-                .map(([n, l]) => (
-                  <BankGo
-                    key={n}
-                    slug={c.slug}
-                    name="bankStart"
-                    input={{ courseId: c.id, mode: "bad", chs: [n] }}
-                    cls="bkit y"
-                    warn={answered ? run!.title : undefined}
-                  >
-                    <span className="n">{n || <Num n="exam" />}</span>
-                    <span>
-                      <b>{n ? <bdi dir="ltr">Chapter {n}</bdi> : "من الاختبارات الكاملة"}</b>
-                      <small>{questionsN(l.length)}</small>
-                    </span>
-                    <Ic n="next" />
-                  </BankGo>
-                ))}
-            </div>
-            <div>
-              <BankGo
-                slug={c.slug}
-                name="bankStart"
-                input={{ courseId: c.id, mode: "bad" }}
-                cls="btn pri big"
-                warn={answered ? run!.title : undefined}
-              >
-                حلها كلها ({wrong.length})
-              </BankGo>
-            </div>
-          </>
         ) : (
-          <Empty>
-            <b>ما عندك أخطاء</b>
-            <p className="mut">حل أي اختبار، والأسئلة اللي تغلط فيها تلقاها هنا.</p>
-          </Empty>
+          <>
+            {again("saved", kept)}
+            {again("bad", wrong)}
+          </>
         ))}
       {tab !== "past" && past.length > 0 && (
         <details className="card bkpast">

@@ -4,6 +4,8 @@ import { priceNow } from "@/lib/price";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, asc, eq, isNull } from "drizzle-orm";
+import { Cheer } from "@/components/cheer";
+import { bankList } from "@/lib/bank";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { CodeBlock, CodeView } from "@/components/code";
@@ -280,6 +282,17 @@ export default async function Lesson({ params, searchParams }: P) {
         })}
     </>
   );
+  // تهنئة آخر درس في التشابتر
+  const chaps = t.sections.filter((s) => s.kind === "chapter" && s.items.length > 0),
+    part = (s: (typeof chaps)[number]) => s.items.some((k) => k.soon),
+    whole = (s: (typeof chaps)[number]) =>
+      s.items.every((k) => !k.live || k.type === "survey" || k.id === id || v.done.has(k.id)),
+    after = chaps.slice(chaps.findIndex((s) => s.id === sec.id) + 1).find((s) => s.items.some((k) => k.live)),
+    first = after?.items.find((k) => k.live),
+    asks =
+      student && sec.kind === "chapter" && sec.number !== null
+        ? (await bankList(c.id)).some((q) => q.chapter === sec.number)
+        : false;
   const mine = sec.items.filter((k) => !k.soon || drafts);
   const near = (k?: (typeof flat)[number]) => k && { href: `/lesson/${k.id}`, title: shortTitle(k.title) },
     pn = { prev: near(prev), next: near(next) };
@@ -404,6 +417,21 @@ export default async function Lesson({ params, searchParams }: P) {
                 price={readiness(t).soon ? null : priceNow(c)}
                 next={near(frees[frees.findIndex((k) => k.id === id) + 1])}
                 guest={!user}
+              />
+            )}
+            {student && sec.kind === "chapter" && (
+              <Cheer
+                key={`c${id}`}
+                itemId={id}
+                sectionId={sec.id}
+                title={sec.title.split("|")[0].trim()}
+                last={!v.done.has(id) && whole(sec)}
+                more={part(sec)}
+                chapters={{ done: chaps.filter((s) => !part(s) && whole(s)).length, all: chaps.length }}
+                bank={asks ? `/exams/${c.slug}/start?ch=${sec.number}` : undefined}
+                next={
+                  first && after && { href: `/lesson/${first.id}`, title: after.title.split("|")[0].trim() }
+                }
               />
             )}
             <LessonNear {...pn} />

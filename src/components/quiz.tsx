@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { cheer } from "./cheer";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { AnswerValue } from "@/db/schema";
@@ -312,6 +313,7 @@ export function RunQuiz({
       stop.current = true;
       clearTimeout(soon.current);
       keep(attemptId, new Set(), {});
+      cheer(itemId);
       r.replace(`/lesson/${itemId}?r=${attemptId}`, { scroll: false });
       r.refresh();
       toQuiz();

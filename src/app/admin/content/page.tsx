@@ -167,17 +167,37 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
           kind: s.kind,
           title: s.title,
           folders: s.folders.map((f) => ({ id: f.id, name: f.name, parentId: f.parentId })),
-          items: s.items.map((i) => ({
-            id: i.id,
-            type: i.type,
-            title: i.title,
-            status: i.status,
-            publishOn: i.publishOn,
-            isFree: i.isFree,
-            folderId: s.folders.some((f) => f.id === i.folderId) ? i.folderId : null,
-            javaCount: i.javaCount,
-            media: lib.find((m) => m.id === i.mediaId)?.status ?? null,
-          })),
+          items: [
+            ...s.dividers.map((d) => ({ d, i: null, p: d.position - 0.5 })),
+            ...s.items.map((i) => ({ d: null, i, p: i.position })),
+          ]
+            .sort((a, b) => a.p - b.p)
+            .map(({ d, i }) =>
+              d
+                ? {
+                    id: d.id,
+                    type: "text" as const,
+                    title: d.title,
+                    status: "published" as const,
+                    publishOn: null,
+                    isFree: false,
+                    folderId: d.folderId,
+                    javaCount: 0,
+                    media: null,
+                    dvd: true,
+                  }
+                : {
+                    id: i.id,
+                    type: i.type,
+                    title: i.title,
+                    status: i.status,
+                    publishOn: i.publishOn,
+                    isFree: i.isFree,
+                    folderId: s.folders.some((f) => f.id === i.folderId) ? i.folderId : null,
+                    javaCount: i.javaCount,
+                    media: lib.find((m) => m.id === i.mediaId)?.status ?? null,
+                  },
+            ),
         }))}
       />
       {!c.hidden && boss && (

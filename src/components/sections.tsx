@@ -115,6 +115,7 @@ export function SectionList({
         ...s,
         loose: s.loose.filter(hit),
         folders: s.folders.map((f) => ({ ...f, items: f.items.filter(hit) })),
+        dividers: [],
         items: s.items.filter(hit),
       }))
       .filter((s) => s.items.length);

@@ -18,6 +18,8 @@ type It = {
   folderId: string | null;
   javaCount: number;
   media: string | null;
+  /** عنوان فاصل، مو درس */
+  dvd?: boolean;
 };
 type Sec = { id: string; kind: string; title: string; folders: FolderRow[]; items: It[] };
 export const STATUS = { draft: "مسودة", published: "منشور", scheduled: "مجدول", soon: "قريبًا" } as const;
@@ -301,112 +303,171 @@ export function ContentTree({
     </form>
   );
 
-  const row = (s: Sec, i: It) => (
+  const real = (l: It[]) => l.filter((i) => !i.dvd).length;
+  /** عنوان فاصل: يتعدل اسمه وينسحب مثل الدرس */
+  const divider = (s: Sec, i: It) => (
     <div
       key={i.id}
-      className={`trow ${i.folderId ? "inf" : ""} ${s.folders.find((f) => f.id === i.folderId)?.parentId ? "in2" : ""} ${drag?.id === i.id ? "drag" : ""} ${over === i.id ? "over" : ""}`}
+      className={`trow tdvd ${i.folderId ? "inf" : ""} ${s.folders.find((f) => f.id === i.folderId)?.parentId ? "in2" : ""} ${drag?.id === i.id ? "drag" : ""} ${over === i.id ? "over" : ""}`}
       {...dz(i.id, s, i.folderId, i.id)}
     >
-      <input
-        type="checkbox"
-        checked={pick.has(i.id)}
-        onChange={(e) =>
-          setPick((p) => {
-            const n = new Set(p);
-            if (e.target.checked) n.add(i.id);
-            else n.delete(i.id);
-            return n;
-          })
-        }
-        aria-label={`حدد ${i.title}`}
-        style={{ width: 20, height: 20, minHeight: 0, flex: "none" }}
-      />
-      <span className="hdl" {...grab({ kind: "item", id: i.id, sec: s.id })} title="اسحب العنصر">
+      <span className="hdl" {...grab({ kind: "item", id: i.id, sec: s.id })} title="اسحب العنوان">
         <Ic n="grip" />
       </span>
-      <TypeIcon t={i.type} />
-      <span className="tt">
-        <Link href={`/admin/content/${i.id}`} style={{ color: "var(--ink)", fontWeight: 500 }}>
-          <Bd>{i.title}</Bd>
-        </Link>{" "}
-        {isMedia(i.type) && i.media !== "ready" && (
-          <span className={`chip ${i.media === "processing" ? "warn" : "bad"}`}>
-            {!i.media ? "بدون ملف" : i.media === "processing" ? "يتجهز" : "الملف فيه مشكلة"}
-          </span>
-        )}
-        {i.type === "code" && <span className="chip pri">{i.javaCount} ملف</span>}
-      </span>
+      <b className="tt">
+        <Bd>{i.title}</Bd>
+      </b>
+      <span className="chip">عنوان فاصل</span>
       <span className="acts">
         <select
-          value={i.status}
-          onChange={(e) => {
-            const status = e.target.value as It["status"];
-            if (status === "scheduled" && !i.publishOn) {
-              const d = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
-              void save(i, { status, publishOn: d }, `الحالة: ${STATUS[status]}`);
-            } else void save(i, { status }, `الحالة: ${STATUS[status]}`);
-          }}
-          aria-label="حالة النشر"
-        >
-          {Object.entries(STATUS).map(([k, l]) => (
-            <option key={k} value={k}>
-              {l}
-            </option>
-          ))}
-        </select>
-        {(i.status === "scheduled" || i.status === "soon") && (
-          <input
-            type="date"
-            value={i.publishOn ?? ""}
-            onChange={(e) => e.target.value && void save(i, { publishOn: e.target.value }, "تم حفظ التاريخ")}
-            aria-label="تاريخ النزول"
-          />
-        )}
-        <select
-          value={i.folderId ? `f:${i.folderId}` : `s:${s.id}`}
-          onChange={(e) => {
-            const [k, id] = [e.target.value[0], e.target.value.slice(2)];
-            const to = k === "s" ? id : secs.find((x) => x.folders.some((f) => f.id === id))!.id;
-            void place(i.id, to, k === "f" ? id : null, null);
-          }}
-          aria-label="انقل إلى"
+          value=""
+          aria-label="انقل العنوان قبل درس"
           style={{ maxWidth: 190 }}
+          onChange={(e) => void place(i.id, s.id, i.folderId, e.target.value)}
         >
-          {secs
-            .filter((x) => x.kind !== "head" && (i.type !== "exam" || x.kind === "exams"))
+          <option value="">انقله قبل…</option>
+          {s.items
+            .filter((x) => !x.dvd && x.folderId === i.folderId)
             .map((x) => (
-              <optgroup key={x.id} label={x.title}>
-                <option value={`s:${x.id}`}>{x.folders.length ? "بدون مجلد" : x.title}</option>
-                {x.folders.map((f) => (
-                  <option key={f.id} value={`f:${f.id}`}>
-                    {folderPath(f, x.folders)}
-                  </option>
-                ))}
-              </optgroup>
+              <option key={x.id} value={x.id}>
+                {x.title}
+              </option>
             ))}
         </select>
-        {
-          <label className="row xs" style={{ gap: 6 }}>
-            مجاني{" "}
-            <Switch
-              on={i.isFree}
-              set={(v) => void save(i, { isFree: v }, v ? "صار معاينة مجانية" : "ألغينا المعاينة المجانية")}
-              label="معاينة مجانية"
-            />
-          </label>
-        }
-        <button className="btn icon" onClick={() => bump(s, i, -1)} aria-label="أعلى">
+        <button className="btn icon" onClick={() => bump(s, i, -1)} aria-label="العنوان لأعلى">
           <Ic n="up" />
         </button>
-        <button className="btn icon" onClick={() => bump(s, i, 1)} aria-label="أسفل">
+        <button className="btn icon" onClick={() => bump(s, i, 1)} aria-label="العنوان لأسفل">
           <Ic n="down" />
         </button>
-        <Link className="btn icon" href={`/admin/content/${i.id}`} aria-label={`تعديل ${i.title}`}>
+        <button
+          className="btn icon"
+          onClick={() => ask(`dren:${i.id}`, i.title)}
+          aria-label={`تعديل العنوان ${i.title}`}
+        >
           <Ic n="edit" />
-        </Link>
+        </button>
+        <button
+          className="btn icon danger"
+          onClick={() => void run(() => call("dividerDelete", { id: i.id }), "انحذف العنوان، والدروس مكانها")}
+          aria-label={`حذف العنوان ${i.title}`}
+        >
+          <Ic n="trash" />
+        </button>
       </span>
     </div>
   );
+  const row = (s: Sec, i: It) =>
+    i.dvd ? (
+      divider(s, i)
+    ) : (
+      <div
+        key={i.id}
+        className={`trow ${i.folderId ? "inf" : ""} ${s.folders.find((f) => f.id === i.folderId)?.parentId ? "in2" : ""} ${drag?.id === i.id ? "drag" : ""} ${over === i.id ? "over" : ""}`}
+        {...dz(i.id, s, i.folderId, i.id)}
+      >
+        <input
+          type="checkbox"
+          checked={pick.has(i.id)}
+          onChange={(e) =>
+            setPick((p) => {
+              const n = new Set(p);
+              if (e.target.checked) n.add(i.id);
+              else n.delete(i.id);
+              return n;
+            })
+          }
+          aria-label={`حدد ${i.title}`}
+          style={{ width: 20, height: 20, minHeight: 0, flex: "none" }}
+        />
+        <span className="hdl" {...grab({ kind: "item", id: i.id, sec: s.id })} title="اسحب العنصر">
+          <Ic n="grip" />
+        </span>
+        <TypeIcon t={i.type} />
+        <span className="tt">
+          <Link href={`/admin/content/${i.id}`} style={{ color: "var(--ink)", fontWeight: 500 }}>
+            <Bd>{i.title}</Bd>
+          </Link>{" "}
+          {isMedia(i.type) && i.media !== "ready" && (
+            <span className={`chip ${i.media === "processing" ? "warn" : "bad"}`}>
+              {!i.media ? "بدون ملف" : i.media === "processing" ? "يتجهز" : "الملف فيه مشكلة"}
+            </span>
+          )}
+          {i.type === "code" && <span className="chip pri">{i.javaCount} ملف</span>}
+        </span>
+        <span className="acts">
+          <select
+            value={i.status}
+            onChange={(e) => {
+              const status = e.target.value as It["status"];
+              if (status === "scheduled" && !i.publishOn) {
+                const d = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+                void save(i, { status, publishOn: d }, `الحالة: ${STATUS[status]}`);
+              } else void save(i, { status }, `الحالة: ${STATUS[status]}`);
+            }}
+            aria-label="حالة النشر"
+          >
+            {Object.entries(STATUS).map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </select>
+          {(i.status === "scheduled" || i.status === "soon") && (
+            <input
+              type="date"
+              value={i.publishOn ?? ""}
+              onChange={(e) =>
+                e.target.value && void save(i, { publishOn: e.target.value }, "تم حفظ التاريخ")
+              }
+              aria-label="تاريخ النزول"
+            />
+          )}
+          <select
+            value={i.folderId ? `f:${i.folderId}` : `s:${s.id}`}
+            onChange={(e) => {
+              const [k, id] = [e.target.value[0], e.target.value.slice(2)];
+              const to = k === "s" ? id : secs.find((x) => x.folders.some((f) => f.id === id))!.id;
+              void place(i.id, to, k === "f" ? id : null, null);
+            }}
+            aria-label="انقل إلى"
+            style={{ maxWidth: 190 }}
+          >
+            {secs
+              .filter((x) => x.kind !== "head" && (i.type !== "exam" || x.kind === "exams"))
+              .map((x) => (
+                <optgroup key={x.id} label={x.title}>
+                  <option value={`s:${x.id}`}>{x.folders.length ? "بدون مجلد" : x.title}</option>
+                  {x.folders.map((f) => (
+                    <option key={f.id} value={`f:${f.id}`}>
+                      {folderPath(f, x.folders)}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+          </select>
+          {
+            <label className="row xs" style={{ gap: 6 }}>
+              مجاني{" "}
+              <Switch
+                on={i.isFree}
+                set={(v) => void save(i, { isFree: v }, v ? "صار معاينة مجانية" : "ألغينا المعاينة المجانية")}
+                label="معاينة مجانية"
+              />
+            </label>
+          }
+          <button className="btn icon" onClick={() => bump(s, i, -1)} aria-label="أعلى">
+            <Ic n="up" />
+          </button>
+          <button className="btn icon" onClick={() => bump(s, i, 1)} aria-label="أسفل">
+            <Ic n="down" />
+          </button>
+          <Link className="btn icon" href={`/admin/content/${i.id}`} aria-label={`تعديل ${i.title}`}>
+            <Ic n="edit" />
+          </Link>
+        </span>
+      </div>
+    );
   return (
     <>
       {course.clone && (
@@ -599,7 +660,7 @@ export function ContentTree({
                 <b style={{ flex: "1 1 160px" }}>
                   <Bd>{s.title}</Bd>
                 </b>
-                <span className="xs mut">{elements(s.items.length)}</span>
+                <span className="xs mut">{elements(real(s.items))}</span>
                 {tools(s, si)}
                 <span className="chev">
                   <Ic n="chev" />
@@ -611,12 +672,15 @@ export function ContentTree({
                   <button className="btn" onClick={() => ask(`fadd:${s.id}`)}>
                     <Ic n="folder" /> مجلد جديد
                   </button>
+                  <button className="btn" onClick={() => ask(`dadd:${s.id}`)}>
+                    <Ic n="plus" /> عنوان فاصل
+                  </button>
                 </div>
                 {s.items.filter((i) => !i.folderId).map((i) => row(s, i))}
                 {s.folders.map((f) => {
                   const l = s.items.filter((i) => i.folderId === f.id),
                     subs = s.folders.filter((x) => x.parentId === f.id),
-                    all = l.length + s.items.filter((i) => subs.some((x) => x.id === i.folderId)).length,
+                    all = real(l) + real(s.items.filter((i) => subs.some((x) => x.id === i.folderId))),
                     sib = near(s, f),
                     fi = sib.indexOf(f);
                   return (
@@ -637,6 +701,14 @@ export function ContentTree({
                           <Bd>{f.name}</Bd>
                         </b>
                         <span className="xs mut">{elements(all)}</span>
+                        <button
+                          className="btn icon"
+                          onClick={() => ask(`dadd:${s.id}:${f.id}`)}
+                          aria-label={`عنوان فاصل داخل ${f.name}`}
+                          title="عنوان فاصل"
+                        >
+                          <Ic n="text" />
+                        </button>
                         {!f.parentId && (
                           <button
                             className="btn icon"
@@ -681,7 +753,7 @@ export function ContentTree({
                               t: "حذف المجلد",
                               m: [
                                 `ينحذف مجلد «${f.name}».`,
-                                l.length && `عناصره (${l.length}) ما تنحذف، وتنتقل لـ «بدون مجلد».`,
+                                real(l) && `عناصره (${real(l)}) ما تنحذف، وتنتقل لـ «بدون مجلد».`,
                                 subs.length && "والمجلدات اللي داخله تبقى بعناصرها، وتطلع برا.",
                               ]
                                 .filter(Boolean)
@@ -966,6 +1038,45 @@ export function ContentTree({
             </Modal>
           );
         })()}
+      {box?.startsWith("dadd:") && (
+        <Modal title="عنوان فاصل" onClose={() => setBox(null)}>
+          {form(
+            "العنوان، مثل: السلايدات",
+            () => {
+              const [, sectionId, folderId] = box.split(":");
+              return call("dividerAdd", {
+                sectionId,
+                folderId: folderId ?? null,
+                title: val,
+                before: before || null,
+              });
+            },
+            "انضاف العنوان",
+            <p className="mut sm" style={{ margin: 0 }}>
+              يطلع للطالب كعنوان بين المقاطع، وكل اللي تحته يتبع له لين العنوان اللي بعده.
+            </p>,
+            <label>
+              يطلع قبل
+              <select value={before} onChange={(e) => setBefore(e.target.value)}>
+                <option value="">في الآخر، بعد كل الدروس</option>
+                {secs
+                  .find((x) => x.id === box.split(":")[1])
+                  ?.items.filter((x) => !x.dvd && x.folderId === (box.split(":")[2] ?? null))
+                  .map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.title}
+                    </option>
+                  ))}
+              </select>
+            </label>,
+          )}
+        </Modal>
+      )}
+      {box?.startsWith("dren:") && (
+        <Modal title="تعديل العنوان" onClose={() => setBox(null)}>
+          {form("العنوان", () => call("dividerSave", { id: box.slice(5), title: val }), "تم الحفظ")}
+        </Modal>
+      )}
       {box?.startsWith("sren:") && (
         <Modal title="تعديل الاسم" onClose={() => setBox(null)}>
           {form("الاسم", () => call("sectionRename", { id: box.slice(5), title: val }), "تم الحفظ")}

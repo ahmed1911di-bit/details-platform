@@ -10,7 +10,7 @@ import { chapterNames, examsOf, examSize } from "@/lib/bank";
 import { coursesWithHidden } from "@/lib/content";
 import { questionsN, results } from "@/lib/fmt";
 import { javaOn } from "@/lib/jgrade";
-import { LEVEL_KEYS, LEVELS, QKIND, QKINDS } from "@/lib/labels";
+import { DIFF_KEYS, DIFFS, LEVEL_KEYS, LEVELS, QKIND, QKINDS } from "@/lib/labels";
 import { library } from "@/lib/library";
 import { contentOf } from "@/lib/question";
 
@@ -27,6 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const base = and(eq(questions.courseId, c.id), isNull(questions.deletedAt)),
     kind = QKINDS.find((k) => k === f.kind),
     level = LEVEL_KEYS.find((k) => k === f.level),
+    diff = DIFF_KEYS.find((k) => k === f.diff),
     word = f.q?.trim().slice(0, 100),
     page = Math.max(1, Math.min(999, Number(f.page) || 1));
   const where: (SQL | undefined)[] = [
@@ -44,6 +45,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           ? eq(questions.type, kind)
           : undefined,
     level ? eq(questions.level, level) : undefined,
+    diff ? eq(questions.diff, diff) : undefined,
     f.src ? sql`${questions.sources} ? ${f.src}` : undefined,
     f.show === "off"
       ? eq(questions.live, false)
@@ -53,7 +55,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           ? sql`${questions.x} ? 'img'`
           : f.show === "noex"
             ? eq(questions.explanation, "")
-            : undefined,
+            : f.show === "nohint"
+              ? eq(questions.hint, "")
+              : undefined,
     word
       ? or(ilike(questions.prompt, `%${like(word)}%`), ilike(questions.code, `%${like(word)}%`))
       : undefined,
@@ -215,6 +219,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       points: 1,
       chapter: q.chapter,
       level: q.level,
+      diff: q.diff,
       sources: q.sources,
       inFinal: q.inFinal,
       live: q.live,
@@ -242,7 +247,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         ch={f.ch && f.ch !== "none" ? +f.ch : null}
         picking={!!target}
       />
-      <details className="bkfil" open={[f.ch, kind, level, f.src, f.show, f.sort].some(Boolean)}>
+      <details className="bkfil" open={[f.ch, kind, level, diff, f.src, f.show, f.sort].some(Boolean)}>
         <summary>
           <Ic n="list" /> فلترة الأسئلة
           <span className="chev">
@@ -284,6 +289,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
               value: level ?? "",
               options: LEVEL_KEYS.map((k) => [k, LEVELS[k].label]),
             },
+            {
+              key: "diff",
+              label: "الصعوبة",
+              value: diff ?? "",
+              options: DIFF_KEYS.map((k) => [k, DIFFS[k].label]),
+            },
             { key: "src", label: "المصدر", value: f.src ?? "", options: [...srcs].map((s) => [s.s, s.s]) },
             {
               key: "show",
@@ -294,6 +305,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
                 ["pic", "فيها صور"],
                 ["off", "المخفية"],
                 ["noex", "بدون توضيح"],
+                ["nohint", "بدون تلميح"],
               ],
             },
             {

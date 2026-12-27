@@ -156,6 +156,7 @@ const step = z.object({
   title: z.string().trim().max(200),
   text: z.string().trim().max(10_000),
   itemIds: z.array(id).max(60),
+  pri: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
 });
 /** خطة المذاكرة: مقدمة وخطوات. ممكن تنربط بقسم اختبار وتطلع أعلاه */
 export const planSave = action(

@@ -2,7 +2,7 @@
  * تجهيز أول مرة: المواد الثلاث بأسمائها ورموزها وفصولها الحقيقية، وحساب المدير، ومسودات النصوص.
  * آمن للتكرار: ما يمسح ولا يغيّر شيئًا موجودًا.
  */
-import { seedBank } from "./bank";
+import { seedBank, seedLevels } from "./bank";
 import { eq } from "drizzle-orm";
 import { closeDb, courses, db, folders, items, sections, settings, surveyQuestions, users } from "../src/db";
 import { DEFAULTS } from "../src/lib/settings";
@@ -160,4 +160,5 @@ if (phone || email) {
   );
 } else console.log("تنبيه: عرّف ADMIN_PHONE أو ADMIN_EMAIL وأعد التشغيل عشان ينضاف حساب المدير.");
 await seedBank();
+await seedLevels();
 await closeDb();

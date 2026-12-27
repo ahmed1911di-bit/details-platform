@@ -177,3 +177,24 @@ export function KeepOpen() {
   }, []);
   return null;
 }
+
+/** الاختبار السابق اللي فتحه يبقى مفتوح لما يرجع من فيديو الحل */
+const EXAMS = new Set<string>();
+export function KeepExams() {
+  useLayoutEffect(() => {
+    const box = document.getElementById("secs-ex");
+    EXAMS.forEach((id) => {
+      const d = document.getElementById(id);
+      if (d instanceof HTMLDetailsElement) d.open = true;
+    });
+    const f = (e: Event) => {
+      const d = e.target as HTMLDetailsElement;
+      if (!d.id?.startsWith("x-")) return;
+      if (d.open) EXAMS.add(d.id);
+      else EXAMS.delete(d.id);
+    };
+    box?.addEventListener("toggle", f, true);
+    return () => box?.removeEventListener("toggle", f, true);
+  }, []);
+  return null;
+}

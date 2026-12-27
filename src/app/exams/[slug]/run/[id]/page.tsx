@@ -27,7 +27,7 @@ export default async function Page({ params }: { params: Promise<{ slug: string;
         ? `${base}/start?ch=${v}`
         : k === "exam"
           ? `${base}/start?exam=${v}`
-          : k === "bad"
+          : k === "bad" || k === "saved"
             ? `${base}?t=bad`
             : k === "again"
               ? base

@@ -7,7 +7,17 @@ import { VideoState } from "./video-state";
 import { Bd, Ic } from "./ui";
 
 type Stamp = { sec: number; label: string };
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+/** السرعة اللي اختارها تبقى لكل الفيديوهات على جهازه */
+const RKEY = "vrate";
+const keptRate = () => {
+  try {
+    const r = +(localStorage.getItem(RKEY) ?? 1);
+    return SPEEDS.includes(r) ? r : 1;
+  } catch {
+    return 1;
+  }
+};
 const BUCKET = 10;
 /** قناة بسيطة بين المشغّل وبقية الصفحة (الملاحظات والفواصل) */
 export const playerNow = () => (window as unknown as { __pt?: number }).__pt ?? 0;
@@ -50,6 +60,11 @@ export function Player({
     [full, setFull] = useState(false),
     [wait, setWait] = useState(false);
   const key = "introId" in source ? source.introId : `${source.itemId}/${source.mediaId ?? ""}`;
+  const speed = useRef(1);
+  useEffect(() => {
+    speed.current = keptRate();
+    setRate(speed.current);
+  }, []);
   const pos = useRef(start),
     watched = useRef(0),
     replayed = useRef(new Set<number>()),
@@ -94,7 +109,7 @@ export function Player({
         hls.current = null;
         const go = () => {
           setState("ready");
-          v.playbackRate = rate;
+          v.defaultPlaybackRate = v.playbackRate = speed.current;
           if (play) void v.play().catch(() => {});
         };
         const at = Math.max(0, pos.current >= (r.duration || Infinity) - 3 ? 0 : pos.current);
@@ -148,7 +163,7 @@ export function Player({
       }
       // eslint-disable-next-line react-hooks/exhaustive-deps
     },
-    [key, rate],
+    [key],
   );
 
   useEffect(() => {
@@ -399,7 +414,13 @@ export function Player({
             onChange={(e) => {
               const r = +e.target.value;
               setRate(r);
-              if (vid.current) vid.current.playbackRate = r;
+              speed.current = r;
+              if (vid.current) vid.current.defaultPlaybackRate = vid.current.playbackRate = r;
+              try {
+                localStorage.setItem(RKEY, String(r));
+              } catch {
+                /* بدون تخزين */
+              }
             }}
             aria-label="السرعة"
           >

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { FileButton } from "@/components/pdf";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { KeepExams } from "@/components/parts";
 import { canOpen } from "@/components/course";
 import { Filters } from "@/components/course-client";
 import { BadgeChip, Bd, CourseTabs, Empty, Ic, TypeIcon } from "@/components/ui";
@@ -77,7 +78,7 @@ export default async function Exams({ params, searchParams }: P) {
         sub={
           hasBank
             ? "أسئلة الاختبارات السابقة لكل تشابتر، تحلها هنا ويطلع لك التصحيح والتوضيح على طول."
-            : "كل اختبار سابق في بطاقة واحدة: ورقة الأسئلة، ونموذج الإجابة، وفيديوهات الحل."
+            : "اضغط الاختبار وتطلع لك ورقة الأسئلة، ونموذج الإجابة، وفيديوهات الحل."
         }
       >
         <div className="bkto">
@@ -122,92 +123,106 @@ export default async function Exams({ params, searchParams }: P) {
                   {results(list.length)}
                 </p>
               )}
-              <div className="grid g2">
-                {list.map(({ i, e }) => {
-                  const open = canOpen(i, v);
-                  return (
-                    <article
-                      className="card"
-                      key={i.id}
-                      style={{ display: "grid", gap: 10, alignContent: "start" }}
-                    >
-                      <div className="row">
+              {list.length > 0 && (
+                <div className="card pexl" id="secs-ex">
+                  {list.map(({ i, e }) => {
+                    const open = canOpen(i, v),
+                      has = !!e.minutes || !!e.q || !!e.a || i.videoCount > 0,
+                      sub = [
+                        e.term || i.title,
+                        e.kind === "Quiz" && e.doctor,
+                        e.chapters.length > 0 && `Chapter ${e.chapters.join(", ")}`,
+                      ].filter((x): x is string => !!x);
+                    const line = (
+                      <>
                         <TypeIcon t="exam" />
-                        <div style={{ flex: 1 }}>
+                        <span className="sp">
                           <b>
                             <Bd>{e.kind}</Bd>
                           </b>
-                          <div className="xs mut">{e.term || <Bd>{i.title}</Bd>}</div>
-                        </div>
+                          <small>
+                            {sub.map((x, k) => (
+                              <span key={k}>
+                                {k > 0 && "، "}
+                                <Bd>{x}</Bd>
+                              </span>
+                            ))}
+                          </small>
+                        </span>
                         <BadgeChip b={i.badge} />
                         {e.minutes && <span className="chip pri">تجريبي</span>}
-                        {i.isFree && !i.soon && <span className="chip ok">مجاني</span>}
+                        {i.isFree && !i.soon && !v.own && <span className="chip ok">مجاني</span>}
                         {i.soon ? (
                           <span className="chip warn">قريبًا{i.publishOn && ` · ${fdateS(i.publishOn)}`}</span>
                         ) : (
-                          !open && (
-                            <span className="chip">
-                              <Ic n="lock" /> مقفل
-                            </span>
-                          )
+                          !open && <Ic n="lock" c="lockico" />
                         )}
-                      </div>
-                      <div className="row">
-                        {e.kind === "Quiz" && e.doctor && (
-                          <span className="chip">
-                            <Bd>{e.doctor}</Bd>
+                      </>
+                    );
+                    if (i.soon || !has)
+                      return (
+                        <div className="pex off" key={i.id}>
+                          <div className="pexh">{line}</div>
+                        </div>
+                      );
+                    return (
+                      <details className="pex" key={i.id} id={`x-${i.id}`}>
+                        <summary className="pexh">
+                          {line}
+                          <span className="chev">
+                            <Ic n="chev" />
                           </span>
-                        )}
-                        {e.chapters.map((n) => (
-                          <span className="chip" key={n}>
-                            <Bd>{`Chapter ${n}`}</Bd>
-                          </span>
-                        ))}
-                      </div>
-                      {!i.soon && e.minutes ? (
-                        <Link className={`btn ${open ? "pri" : ""}`} href={`/lesson/${i.id}`}>
-                          {open ? `ابدأ الاختبار · ${e.minutes} دقيقة` : "للمشتركين"}
-                        </Link>
-                      ) : (
-                        !i.soon && (
-                          <div className="grid" style={{ gap: 8 }}>
-                            {e.q && (
-                              <FileButton
-                                itemId={i.id}
-                                mediaId={e.q}
-                                label="ورقة الأسئلة"
-                                sub="PDF"
-                                open={open}
-                              />
-                            )}
-                            {e.a && (
-                              <FileButton
-                                itemId={i.id}
-                                mediaId={e.a}
-                                label="نموذج الإجابة"
-                                sub="PDF"
-                                open={open}
-                              />
-                            )}
-                            {i.videoCount > 0 && (
-                              <Link className="file" href={`/lesson/${i.id}`} style={{ color: "var(--ink)" }}>
-                                <TypeIcon t="video" />
-                                <span style={{ flex: 1 }}>
-                                  فيديوهات الحل
-                                  <span className="xs mut" style={{ display: "block" }}>
-                                    {i.videoCount} · {duration(i.durationSec)}
+                        </summary>
+                        <div className="pexb">
+                          {e.minutes ? (
+                            <Link className={`btn ${open ? "pri" : ""}`} href={`/lesson/${i.id}`}>
+                              {open ? `ابدأ الاختبار · ${e.minutes} دقيقة` : "للمشتركين"}
+                            </Link>
+                          ) : (
+                            <>
+                              {e.q && (
+                                <FileButton
+                                  itemId={i.id}
+                                  mediaId={e.q}
+                                  label="ورقة الأسئلة"
+                                  sub="PDF"
+                                  open={open}
+                                />
+                              )}
+                              {e.a && (
+                                <FileButton
+                                  itemId={i.id}
+                                  mediaId={e.a}
+                                  label="نموذج الإجابة"
+                                  sub="PDF"
+                                  open={open}
+                                />
+                              )}
+                              {i.videoCount > 0 && (
+                                <Link
+                                  className="file"
+                                  href={`/lesson/${i.id}`}
+                                  style={{ color: "var(--ink)" }}
+                                >
+                                  <TypeIcon t="video" />
+                                  <span style={{ flex: 1 }}>
+                                    فيديوهات الحل
+                                    <span className="xs mut" style={{ display: "block" }}>
+                                      {i.videoCount} · {duration(i.durationSec)}
+                                    </span>
                                   </span>
-                                </span>
-                                <Ic n={open ? "next" : "lock"} c={open ? "" : "lockico"} />
-                              </Link>
-                            )}
-                          </div>
-                        )
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
+                                  <Ic n={open ? "next" : "lock"} c={open ? "" : "lockico"} />
+                                </Link>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </details>
+                    );
+                  })}
+                  <KeepExams />
+                </div>
+              )}
               {!list.length && (all.length > 0 || !hasBank) && (
                 <Empty>
                   {all.length ? "ما فيه اختبارات تطابق الفلاتر." : "ما نزلت اختبارات لهذه المادة للحين."}

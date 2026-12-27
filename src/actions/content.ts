@@ -1,9 +1,10 @@
-import { and, asc, eq, inArray, isNull, max, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, max, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   courses,
   db,
   examVideos,
+  dividers,
   folders,
   itemFiles,
   items,
@@ -57,13 +58,19 @@ const one = <T>(r: T[], m?: string): T => {
 };
 const theItem = async (i: string, tx: Tx | typeof db = db) =>
   one(await tx.select().from(items).where(eq(items.id, i)));
-const nextPos = async (tx: Tx | typeof db, sectionId: string) =>
-  ((
-    await tx
+const nextPos = async (tx: Tx | typeof db, sectionId: string) => {
+  const [i, d] = await Promise.all([
+    tx
       .select({ m: max(items.position) })
       .from(items)
-      .where(eq(items.sectionId, sectionId))
-  )[0].m ?? -1) + 1;
+      .where(eq(items.sectionId, sectionId)),
+    tx
+      .select({ m: max(dividers.position) })
+      .from(dividers)
+      .where(eq(dividers.sectionId, sectionId)),
+  ]);
+  return Math.max(i[0].m ?? -1, d[0].m ?? -1) + 1;
+};
 
 /* ---------- الأقسام ---------- */
 export const chapterAdd = action(
@@ -284,6 +291,66 @@ export const folderOrder = action(
   },
 );
 
+/* ---------- العناوين الفاصلة ---------- */
+const dname = z.string().trim().min(1, "اكتب العنوان").max(120);
+/** عنوان يفصل بين الدروس، في القسم مباشرة أو داخل مجلد. ينضاف في الآخر ويتحرك مثل الدروس */
+export const dividerAdd = action(
+  content,
+  z.object({
+    sectionId: id,
+    folderId: id.nullable().default(null),
+    title: dname,
+    /** يطلع قبل هذا الدرس. فاضي = في الآخر */
+    before: id.nullable().default(null),
+  }),
+  async ({ sectionId, folderId, title, before }, user) =>
+    db.transaction(async (tx) => {
+      one(
+        await tx
+          .select({ id: sections.id })
+          .from(sections)
+          .where(and(eq(sections.id, sectionId), ne(sections.kind, "head"))),
+        "القسم غير موجود",
+      );
+      if (folderId)
+        one(
+          await tx
+            .select({ id: folders.id })
+            .from(folders)
+            .where(and(eq(folders.id, folderId), eq(folders.sectionId, sectionId))),
+          "المجلد غير موجود",
+        );
+      const [to] = before
+        ? await tx
+            .select({ p: items.position })
+            .from(items)
+            .where(and(eq(items.id, before), eq(items.sectionId, sectionId)))
+        : [];
+      if (to)
+        for (const t of [items, dividers])
+          await tx
+            .update(t)
+            .set({ position: sql`${t.position} + 1` })
+            .where(and(eq(t.sectionId, sectionId), gte(t.position, to.p)));
+      const [d] = await tx
+        .insert(dividers)
+        .values({ sectionId, folderId, title, position: to ? to.p : await nextPos(tx, sectionId) })
+        .returning();
+      await audit(user, "أضاف عنوانًا فاصلًا", title, tx);
+      return { id: d.id };
+    }),
+);
+export const dividerSave = action(content, z.object({ id, title: dname }), async ({ id, title }, user) => {
+  one(await db.update(dividers).set({ title }).where(eq(dividers.id, id)).returning(), "العنوان انحذف");
+  await audit(user, "عدّل عنوانًا فاصلًا", title);
+  return { ok: true };
+});
+export const dividerDelete = action(content, z.object({ id }), async ({ id }, user) => {
+  const d = one(await db.delete(dividers).where(eq(dividers.id, id)).returning(), "العنوان انحذف");
+  await audit(user, "حذف عنوانًا فاصلًا", d.title);
+  return { ok: true };
+});
+
 /* ---------- العناصر ---------- */
 export const itemAdd = action(
   content,
@@ -434,7 +501,14 @@ export const itemMove = action(
   content,
   z.object({ id, sectionId: id, folderId: id.nullable(), order: z.array(id).max(1000) }),
   async ({ id, sectionId, folderId, order }, user) => {
-    const i = await theItem(id);
+    const [d] = await db.select().from(dividers).where(eq(dividers.id, id)),
+      i = d
+        ? {
+            ...d,
+            type: null,
+            courseId: one(await db.select().from(sections).where(eq(sections.id, d.sectionId))).courseId,
+          }
+        : await theItem(id);
     const s = one(await db.select().from(sections).where(eq(sections.id, sectionId)));
     if (s.courseId !== i.courseId) throw bad("النقل داخل نفس المادة فقط");
     if (s.kind === "head") throw bad("هذا عنوان. اختر القسم اللي تحته");
@@ -448,12 +522,21 @@ export const itemMove = action(
         "المجلد غير موجود",
       );
     await db.transaction(async (tx) => {
-      await tx.update(items).set({ sectionId, folderId }).where(eq(items.id, id));
-      for (const [position, x] of order.entries())
+      const t = d ? dividers : items;
+      await tx.update(t).set({ sectionId, folderId }).where(eq(t.id, id));
+      // الدروس والعناوين الفاصلة لها ترتيب واحد
+      const divs = new Set(
+        (await tx.select({ id: dividers.id }).from(dividers).where(eq(dividers.sectionId, sectionId))).map(
+          (x) => x.id,
+        ),
+      );
+      for (const [position, x] of order.entries()) {
+        const t = divs.has(x) ? dividers : items;
         await tx
-          .update(items)
+          .update(t)
           .set({ position })
-          .where(and(eq(items.id, x), eq(items.sectionId, sectionId)));
+          .where(and(eq(t.id, x), eq(t.sectionId, sectionId)));
+      }
     });
     if (i.sectionId !== sectionId || i.folderId !== folderId) await audit(user, "نقل عنصرًا", i.title);
     return { ok: true };
@@ -769,6 +852,10 @@ export const cloneCourse = action(
                 .returning()
             )[0].id,
           );
+        for (const { id: _d, ...d } of await tx.select().from(dividers).where(eq(dividers.sectionId, s.id)))
+          await tx
+            .insert(dividers)
+            .values({ ...d, sectionId: ns.id, folderId: d.folderId ? fm.get(d.folderId) : null });
         for (const { id: old, createdAt: _c, notifiedAt: _n, ...i } of await tx
           .select()
           .from(items)

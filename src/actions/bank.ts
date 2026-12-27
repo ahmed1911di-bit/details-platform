@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { bankExams, bankRuns, bankStats, db } from "@/db";
+import { bankExams, bankRuns, bankSaves, bankStats, db, questions } from "@/db";
 import { bad, forbidden, missing } from "@/lib/api";
 import {
   bankList,
@@ -16,13 +16,14 @@ import {
   pick,
   questionsOf,
   rescore,
+  savedOf,
   startRun,
   statsOf,
 } from "@/lib/bank";
 import { emptyA, full, grade, reveal, toBQ } from "@/lib/bank-q";
 import type { User } from "@/lib/auth";
 import { courseById } from "@/lib/content";
-import { QKINDS } from "@/lib/labels";
+import { DIFF_KEYS, QKINDS } from "@/lib/labels";
 import { limit } from "@/lib/ratelimit";
 import { answer } from "./answer";
 import { action } from "./define";
@@ -35,14 +36,15 @@ const theCourse = async (i: string) => {
 };
 const LOCKED = "هذا الجزء للمشتركين في المادة";
 
-/** يبدأ تدريب من البنك: تشابتر، أو خليط يختاره، أو سيناريوهات، أو أخطاؤه */
+/** يبدأ تدريب من البنك: تشابتر، أو خليط يختاره، أو سيناريوهات، أو أخطاؤه، أو اللي حفظها */
 export const bankStart = action(
   "user",
   z.object({
     courseId: id,
-    mode: z.enum(["ch", "mix", "scn", "bad"]),
+    mode: z.enum(["ch", "mix", "scn", "bad", "saved"]),
     chs: z.array(z.number().int().min(0).max(99)).max(40).default([]),
     kinds: z.array(z.enum(QKINDS)).max(QKINDS.length).default([]),
+    diffs: z.array(z.enum(DIFF_KEYS)).max(3).default([]),
     from: z.enum(["all", "top", "final"]).default("all"),
     n: z.number().int().min(1).max(400).default(15),
     minutes: z.number().int().min(1).max(300).nullable().default(null),
@@ -50,24 +52,29 @@ export const bankStart = action(
   async (v, user) => {
     const c = await theCourse(v.courseId),
       g = await gate(user, c),
-      [all, seen] = await Promise.all([bankList(c.id), statsOf(user.id, c.id)]);
+      [all, seen, kept] = await Promise.all([bankList(c.id), statsOf(user.id, c.id), savedOf(user.id)]),
+      mine = v.mode === "bad" || v.mode === "saved";
     const pool = all.filter(
       (q) =>
         opens(g, q.chapter) &&
-        (v.mode === "bad"
-          ? seen.get(q.id)?.ok === false && (!v.chs.length || v.chs.includes(q.chapter ?? 0))
+        (mine
+          ? (v.mode === "bad" ? seen.get(q.id)?.ok === false : kept.has(q.id)) &&
+            (!v.chs.length || v.chs.includes(q.chapter ?? 0))
           : q.chapter !== null &&
             (v.mode === "scn" || v.chs.includes(q.chapter)) &&
             (v.mode === "scn" ? q.kind === "scn" : v.kinds.includes(q.kind)) &&
+            (!v.diffs.length || v.diffs.includes(q.diff)) &&
             (v.from === "all" || (v.from === "top" ? q.level === "top" : q.fin))),
     );
     if (!pool.length)
       throw v.mode === "bad"
         ? bad("ما عندك أخطاء هنا")
-        : g.own
-          ? bad("ما فيه أسئلة بهذا الاختيار")
-          : forbidden(LOCKED);
-    const ids = v.mode === "bad" ? inOrder(new Set(pool.map((q) => q.id)), pool) : pick(pool, v.n, seen);
+        : v.mode === "saved"
+          ? bad("ما حفظت أسئلة للحين")
+          : g.own
+            ? bad("ما فيه أسئلة بهذا الاختيار")
+            : forbidden(LOCKED);
+    const ids = mine ? inOrder(new Set(pool.map((q) => q.id)), pool) : pick(pool, v.n, seen);
     return {
       id: await startRun({
         userId: user.id,
@@ -76,7 +83,9 @@ export const bankStart = action(
         title:
           v.mode === "ch"
             ? `Chapter ${v.chs[0]}`
-            : { mix: "اختبار من اختيارك", scn: "أسئلة السيناريو", bad: "أخطائي" }[v.mode],
+            : { mix: "اختبار من اختيارك", scn: "أسئلة السيناريو", bad: "أخطائي", saved: "أسئلة حفظتها" }[
+                v.mode
+              ],
         secs: [""],
         qs: ids.map((i) => [i, 1, 0]),
         limitSec: v.minutes ? v.minutes * 60 : null,
@@ -113,6 +122,14 @@ export const bankExamStart = action(
     };
   },
 );
+/** يحفظ السؤال عشان يرجع له وقت المراجعة، أو يشيله */
+export const bankKeep = action("user", z.object({ id, on: z.boolean() }), async ({ id, on }, user) => {
+  const [q] = await db.select().from(questions).where(eq(questions.id, id));
+  if (!q?.courseId || q.deletedAt) throw missing("السؤال غير موجود");
+  if (on) await db.insert(bankSaves).values({ userId: user.id, questionId: id }).onConflictDoNothing();
+  else await db.delete(bankSaves).where(and(eq(bankSaves.userId, user.id), eq(bankSaves.questionId, id)));
+  return { on };
+});
 /** إعادة اللي غلط فيه في محاولة سابقة */
 export const bankRetry = action("user", z.object({ id }), async ({ id }, user) => {
   const r = await myRun(user.id, id),

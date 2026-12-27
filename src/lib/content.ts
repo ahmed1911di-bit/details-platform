@@ -5,6 +5,7 @@ import {
   attempts,
   courses,
   db,
+  dividers,
   enrollments,
   examDates,
   examVideos,
@@ -51,6 +52,8 @@ export type Item = {
   note: string;
   minutes: number | null;
 };
+/** عنوان فاصل بين الدروس */
+export type Divider = { id: string; title: string; folderId: string | null; position: number };
 /** items: دروسه المباشرة. path: اسمه مع المجلد اللي فوقه */
 export type Folder = FolderRow & { path: string; items: Item[] };
 export type Section = {
@@ -60,6 +63,7 @@ export type Section = {
   title: string;
   loose: Item[];
   folders: Folder[];
+  dividers: Divider[];
   items: Item[];
 };
 export type Tree = { course: Course; sections: Section[]; items: Item[] };
@@ -81,7 +85,7 @@ export const courseById = async (id: string) => (await everyCourse()).find((c) =
 
 /** شجرة المادة كاملة بترتيبها. المصدر الوحيد لكل الأرقام في الموقع، فما تختلف بين صفحة وثانية. */
 export async function loadTree(course: Course, opts: { drafts?: boolean } = {}): Promise<Tree> {
-  const [secs, fols, its] = await Promise.all([
+  const [secs, fols, its, divs] = await Promise.all([
     db.select().from(sections).where(eq(sections.courseId, course.id)).orderBy(asc(sections.position)),
     db
       .select({ f: folders })
@@ -114,6 +118,18 @@ export async function loadTree(course: Course, opts: { drafts?: boolean } = {}):
       .from(items)
       .where(eq(items.courseId, course.id))
       .orderBy(asc(items.position), asc(items.createdAt)),
+    db
+      .select({
+        id: dividers.id,
+        title: dividers.title,
+        folderId: dividers.folderId,
+        position: dividers.position,
+        sectionId: dividers.sectionId,
+      })
+      .from(dividers)
+      .innerJoin(sections, eq(sections.id, dividers.sectionId))
+      .where(eq(sections.courseId, course.id))
+      .orderBy(asc(dividers.position)),
   ]);
   const day = today();
   const list: Item[] = its
@@ -142,12 +158,32 @@ export async function loadTree(course: Course, opts: { drafts?: boolean } = {}):
       title: s.title,
       loose,
       folders: fs,
+      dividers: divs.flatMap(({ sectionId, ...d }) =>
+        sectionId === s.id ? [{ ...d, folderId: d.folderId && ids.has(d.folderId) ? d.folderId : null }] : [],
+      ),
       items: [...loose, ...fs.flatMap((f) => f.items)],
     };
   });
   return { course, sections: out, items: out.flatMap((s) => s.items) };
 }
 export const publicTree = cache((c: Course) => loadTree(c));
+
+/** الدروس ومعها العناوين الفاصلة بترتيبها. العنوان اللي ما تحته شي ما يطلع للطالب */
+export function withDividers<T extends { position: number }>(
+  list: T[],
+  divs: Divider[],
+  folderId: string | null,
+  empty = false,
+): ({ d: Divider } | { i: T })[] {
+  const out: ({ d: Divider } | { i: T })[] = [],
+    mine = divs.filter((d) => d.folderId === folderId);
+  for (const i of list) {
+    while (mine.length && mine[0].position <= i.position) out.push({ d: mine.shift()! });
+    out.push({ i });
+  }
+  out.push(...mine.map((d) => ({ d })));
+  return empty ? out : out.filter((x, k) => "i" in x || (out[k + 1] && "i" in out[k + 1]));
+}
 
 export function stats(t: Tree) {
   const live = t.items.filter((i) => i.live);

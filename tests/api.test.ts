@@ -2790,6 +2790,26 @@ test("البنك: كل نوع سؤال ينضاف وينحل ويتصحح في �
   assert.equal(bad.length, 6, "كلها صارت في أخطائي");
   assert.equal((await start(st, { mode: "bad" })).status, 200);
 
+  // يحفظ سؤال ويتدرب عليه، ويشيله
+  assert.equal((await start(st, { mode: "saved" })).status, 400, "ما حفظ شي");
+  assert.equal((await st.call("bankKeep", { id: ids[0], on: true })).status, 200);
+  assert.equal((await st.call("bankKeep", { id: ids[0], on: true })).status, 200, "ضغطتين ما تضر");
+  const kept = await start(st, { mode: "saved" });
+  assert.deepEqual(
+    (await db.select().from(bankRuns).where(eq(bankRuns.id, kept.body.id)))[0].qs.map((q) => q[0]),
+    [ids[0]],
+  );
+  await st.call("bankKeep", { id: ids[0], on: false });
+  assert.equal((await start(st, { mode: "saved" })).status, 400);
+  // الصعوبة: تتعدل جماعيًا، ويتفلتر عليها
+  assert.equal(
+    (await admin.call("bankQBulk", { courseId: c2.id, ids: ids.slice(0, 2), diff: "hard" })).body.n,
+    2,
+  );
+  const hard = await start(st, { diffs: ["hard"] });
+  assert.equal((await db.select().from(bankRuns).where(eq(bankRuns.id, hard.body.id)))[0].qs.length, 2);
+  assert.equal((await start(st, { diffs: ["easy"] })).status, 400);
+
   // تعديل جماعي، ثم الفلتر والمخفي
   assert.equal(
     (await admin.call("bankQBulk", { courseId: c2.id, ids: ids.slice(0, 2), level: "top" })).body.n,
@@ -2975,4 +2995,50 @@ test("البنك: ملف Excel، والكود يتصحح على Java والمد�
   );
   assert.equal((await db.select().from(answers).where(eq(answers.attemptId, off.id)))[0].points, 7);
   await db.delete(items).where(eq(items.id, qz));
+});
+
+test("العناوين الفاصلة: مكانها بين الدروس، والتحريك، والتراجع، والصلاحية", async () => {
+  const { dividers } = await import("../src/db");
+  const [c1] = await db.select().from(courses).where(eq(courses.slug, "java-1")),
+    title = `فواصل-${Date.now()}`,
+    { id: sec } = (await admin.call("sectionAdd", { courseId: c1.id, kind: "tutorials", title, tab: title }))
+      .body as { id: string };
+  const s = (await db.select().from(sections).where(eq(sections.title, title))).find(
+    (x) => x.kind !== "head",
+  )!;
+  assert.ok(sec);
+  const it: string[] = [];
+  for (const t of ["أول", "ثاني", "ثالث"])
+    it.push(
+      (await admin.call("itemAdd", { sectionId: s.id, folderId: null, type: "text", title: `${t} ${title}` }))
+        .body.id as string,
+    );
+  const d = (await admin.call("dividerAdd", { sectionId: s.id, title: "ADT", before: it[1] })).body
+    .id as string;
+  const order = async () =>
+    [
+      ...(await db.select().from(dividers).where(eq(dividers.sectionId, s.id))).map((x) => [
+        x.id,
+        x.position - 0.5,
+      ]),
+      ...(await db.select().from(items).where(eq(items.sectionId, s.id))).map((x) => [x.id, x.position]),
+    ]
+      .sort((a, b) => +a[1] - +b[1])
+      .map((x) => x[0]);
+  assert.deepEqual(await order(), [it[0], d, it[1], it[2]]);
+  const to = [it[0], it[1], d, it[2]];
+  assert.equal(
+    (await admin.call("itemMove", { id: d, sectionId: s.id, folderId: null, order: to })).status,
+    200,
+  );
+  assert.deepEqual(await order(), to);
+  assert.equal((await admin.call("dividerSave", { id: d, title: "  " })).status, 400);
+  assert.equal((await admin.call("dividerDelete", { id: d })).status, 200);
+  const [last] = await db.execute<{ id: string }>(
+    sql`select id from undo_ops where undone_at is null order by created_at desc limit 1`,
+  );
+  assert.equal((await admin.call("undo", { id: last.id })).status, 200, "التراجع يرجّع العنوان");
+  assert.deepEqual(await order(), to);
+  assert.notEqual((await new Client().call("dividerAdd", { sectionId: s.id, title: "x" })).status, 200);
+  await db.delete(sections).where(inArray(sections.title, [title]));
 });

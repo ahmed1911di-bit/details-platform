@@ -9,8 +9,10 @@ import { PlanView, type PPhase } from "@/components/plan";
 import { Prose } from "@/components/prose";
 import { Bd, Ic } from "@/components/ui";
 import { db, planTicks } from "@/db";
-import { courseById, coursePlans, percent, planById, publicTree, viewer } from "@/lib/content";
-import { chapterIn, planOf, stepKey } from "@/lib/plan";
+import { courseById, coursePlans, examCards, percent, planById, publicTree, viewer } from "@/lib/content";
+import { bankList, examsOf } from "@/lib/bank";
+import { daysUntil } from "@/lib/fmt";
+import { autoKey, chapterIn, planOf, stepKey } from "@/lib/plan";
 
 type P = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: P): Promise<Metadata> {
@@ -25,7 +27,7 @@ export default async function PlanPage({ params }: P) {
     v = await viewer(c.id);
   if (c.hidden && !v.own) notFound();
   const { intro, steps } = planOf(x.p);
-  const [t, all, ticks] = await Promise.all([
+  const [t, all, ticks, bank, exams] = await Promise.all([
     publicTree(c),
     coursePlans(c.id),
     v.student
@@ -34,6 +36,8 @@ export default async function PlanPage({ params }: P) {
           .from(planTicks)
           .where(and(eq(planTicks.userId, v.user!.id), eq(planTicks.planId, x.p.id)))
       : [],
+    bankList(c.id),
+    examsOf(c.id),
   ]);
   const byId = new Map(t.items.map((i) => [i.id, i])),
     others = all.filter((p) => p.id !== x.p.id),
@@ -46,7 +50,14 @@ export default async function PlanPage({ params }: P) {
       return;
     }
     if (!phases.length) phases.push({ title: "", steps: [] });
+    const qs = n === null ? [] : bank.filter((q) => q.chapter === n),
+      top = qs.filter((q) => q.level === "top").length,
+      fin = qs.filter((q) => q.fin).length;
     phases.at(-1)!.steps.push({
+      pri: s.pri,
+      ch: n ?? undefined,
+      bank: qs.length ? { href: `/exams/${c.slug}/start?ch=${n}`, ch: n!, all: qs.length, top, fin } : null,
+      weight: top * 2 + fin,
       key: stepKey(s, i),
       title: s.title || "دروس الخطة",
       body: s.text ? <Prose>{s.text}</Prose> : null,
@@ -69,6 +80,56 @@ export default async function PlanPage({ params }: P) {
         })),
     });
   });
+  // خطة مكتوبة كنص: التشابترز الداخلة نعرفها من الاختبارات السابقة لنفس القسم، وتصير خطوات تتوزع حسب الوقت
+  const sec = t.sections.find((s) => s.id === x.p.sectionId);
+  if (sec && phases.flatMap((p) => p.steps).filter((s) => s.chapter).length < 2) {
+    const cards = (await examCards(c.id)).filter((e) => sec.items.some((i) => i.id === e.itemId)),
+      count = new Map<number, number>();
+    cards.forEach((e) => e.chapters.forEach((n) => count.set(n, (count.get(n) ?? 0) + 1)));
+    const known = cards.filter((e) => e.chapters.length).length,
+      chs = t.sections.filter(
+        (s) =>
+          s.kind === "chapter" &&
+          s.number !== null &&
+          s.items.length > 0 &&
+          // جاء في نص الاختبارات أو أكثر. وإذا ما تحدد لأي اختبار (الفاينل) فكلها داخلة
+          (known ? (count.get(s.number) ?? 0) * 2 >= known : true),
+      );
+    if (chs.length > 2) {
+      // خطوة كتبها أحمد عن تشابتر معين تبقى بنصها في مكان تشابترها
+      const own = new Map(phases.flatMap((p) => p.steps.flatMap((s) => (s.ch ? [[s.ch, s] as const] : []))));
+      phases.forEach((p) => {
+        p.steps = p.steps.filter((s) => !s.ch || !chs.some((c) => c.number === s.ch));
+      });
+      phases.push({
+        title: "التشابترز الداخلة",
+        steps: chs.map((s) => {
+          const n = s.number!,
+            was = own.get(n),
+            qs = bank.filter((q) => q.chapter === n),
+            top = qs.filter((q) => q.level === "top").length,
+            fin = qs.filter((q) => q.fin).length;
+          return {
+            key: was?.key ?? autoKey(n),
+            title: s.title,
+            body: was?.body ?? null,
+            pri: was?.pri,
+            ch: n,
+            bank: qs.length
+              ? { href: `/exams/${c.slug}/start?ch=${n}`, ch: n, all: qs.length, top, fin }
+              : null,
+            weight: top * 2 + fin,
+            chapter: {
+              href: `/courses/${c.slug}?open=${s.id}`,
+              title: s.title.split("|")[0].trim(),
+              p: percent(s.items, v.done),
+            },
+            items: was?.items ?? [],
+          };
+        }),
+      });
+    }
+  }
   const list = phases.filter((p) => p.steps.length),
     back = `/courses/${c.slug}`;
   return (
@@ -114,6 +175,28 @@ export default async function PlanPage({ params }: P) {
             phases={list}
             on={ticks.map((k) => k.step)}
             canTick={v.student}
+            left={x.exam ? daysUntil(x.exam.day) : null}
+            links={[
+              ...(bank.length
+                ? [
+                    {
+                      href: `/exams/${c.slug}?t=bad`,
+                      icon: "repeat" as const,
+                      t: "حل الأسئلة اللي غلطت فيها أو حفظتها",
+                    },
+                  ]
+                : []),
+              ...(exams.some((e) => e.kind === "mock")
+                ? [
+                    {
+                      href: `/exams/${c.slug}?t=mock`,
+                      icon: "timer" as const,
+                      t: "حل اختبار تجريبي بمؤقت",
+                    },
+                  ]
+                : []),
+              { href: `/exams/${c.slug}?t=past`, icon: "exam" as const, t: "شوف الاختبارات السابقة وحلولها" },
+            ]}
           />
         ) : intro ? (
           <div className="card">

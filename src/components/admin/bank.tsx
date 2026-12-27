@@ -3,7 +3,18 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { marks, questionsN } from "@/lib/fmt";
-import { kindOf, LEVEL_KEYS, LEVELS, QKIND, QKINDS, type Level, type QKind } from "@/lib/labels";
+import {
+  DIFF_KEYS,
+  DIFFS,
+  kindOf,
+  LEVEL_KEYS,
+  LEVELS,
+  QKIND,
+  QKINDS,
+  type Diff,
+  type Level,
+  type QKind,
+} from "@/lib/labels";
 import { Solved } from "../answer";
 import { call, Confirm, Modal, Switch, useAct } from "../client";
 import { navStart } from "../nav";
@@ -15,6 +26,7 @@ import type { AssetLite } from "./upload";
 export type Row = EQ & {
   id: string;
   level: Level;
+  diff: Diff;
   sources: string[];
   /** كم مرة انحل، ونسبة الصح */
   stat: { n: number; p: number } | null;
@@ -199,6 +211,7 @@ export function BankList({
                   </span>
                 )}
                 <span className={`chip ${LEVELS[q.level].cls}`}>{LEVELS[q.level].label}</span>
+                <span className={`chip ${DIFFS[q.diff].cls}`}>{DIFFS[q.diff].label}</span>
                 {q.inFinal && <span className="chip ok">فاينل</span>}
                 {q.x.grp && <span className="chip">جزء {q.x.gi}</span>}
                 {!q.live && <span className="chip bad">مخفي</span>}
@@ -248,6 +261,7 @@ export function BankList({
                           ...blankQ(q.type === "complete" ? "complete" : "code"),
                           chapter: q.chapter,
                           level: q.level,
+                          diff: q.diff,
                           sources: q.sources,
                           inFinal: q.inFinal,
                         },
@@ -291,6 +305,23 @@ export function BankList({
                   {LEVEL_KEYS.map((k) => (
                     <option key={k} value={k}>
                       {LEVELS[k].label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value=""
+                  aria-label="الصعوبة"
+                  disabled={busy}
+                  onChange={(e) =>
+                    void bulk({ diff: e.target.value }, `صارت «${DIFFS[e.target.value as Diff].label}»`)
+                  }
+                >
+                  <option value="" disabled>
+                    الصعوبة
+                  </option>
+                  {DIFF_KEYS.map((k) => (
+                    <option key={k} value={k}>
+                      {DIFFS[k].label}
                     </option>
                   ))}
                 </select>

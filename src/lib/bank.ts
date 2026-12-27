@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   bankExams,
   bankRuns,
+  bankSaves,
   bankStats,
   db,
   questions,
@@ -15,7 +16,7 @@ import type { User } from "./auth";
 import { full, grade, needsJava, pubQ, reveal, solved, toBQ, type BQ } from "./bank-q";
 import { owns, publicTree, type Course } from "./content";
 import { judge } from "./jgrade";
-import { kindOf, QKINDS, type Level, type QKind } from "./labels";
+import { kindOf, QKINDS, type Diff, type Level, type QKind } from "./labels";
 
 export type Run = typeof bankRuns.$inferSelect;
 export type BankExam = typeof bankExams.$inferSelect;
@@ -27,6 +28,7 @@ export type Lite = {
   kind: QKind;
   chapter: number | null;
   level: Level;
+  diff: Diff;
   fin: boolean;
   grp: string | null;
   gi: number;
@@ -39,6 +41,7 @@ export async function bankList(courseId: string): Promise<Lite[]> {
       look: questions.look,
       chapter: questions.chapter,
       level: questions.level,
+      diff: questions.diff,
       fin: questions.inFinal,
       grp: sql<string | null>`${questions.x}->>'grp'`,
       gi: sql<number>`coalesce((${questions.x}->>'gi')::int, 1)`,
@@ -89,6 +92,13 @@ export const statsOf = async (userId: string, courseId: string) =>
           ),
         )
     ).map((s) => [s.id, s]),
+  );
+
+export const savedOf = async (userId: string) =>
+  new Set(
+    (await db.select({ id: bankSaves.questionId }).from(bankSaves).where(eq(bankSaves.userId, userId))).map(
+      (x) => x.id,
+    ),
   );
 
 /** مكان الرجوع للشرح: قسم التشابتر مفتوح في صفحة المادة، وإذا ما نزل له قسم فالمادة نفسها */
@@ -247,7 +257,7 @@ async function before(qs: Full[]) {
 }
 export async function runView(r: Run) {
   const by = await questionsOf(r.qs.map((q) => q[0])),
-    part = await before([...by.values()]),
+    [part, saved] = await Promise.all([before([...by.values()]), savedOf(r.userId)]),
     whole = r.secs.length > 1;
   return r.qs.flatMap(([id, pts, sec], i) => {
     const q = by.get(id);
@@ -262,6 +272,10 @@ export async function runView(r: Run) {
         q: { ...pubQ(q), points: 1, auto: "self" as const },
         chapter: q.chapter,
         top: q.level === "top",
+        diff: q.diff,
+        saved: saved.has(id),
+        // في الاختبار الكامل ما فيه تلميح، مثل القاعة
+        hint: whole ? "" : q.hint,
         sources: q.sources,
         gi: p.gi,
         gn: p.gn,

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { clock } from "@/lib/fmt";
+import { cheer } from "./cheer";
 import { call, toast, useAct } from "./client";
 import { playerNow, seekTo } from "./player";
 import { navStart } from "./nav";
@@ -36,7 +37,8 @@ export function LessonActions({
       setD(true);
       void run(() => call("done", { itemId, done: true }), `خلصت الدرس، وتحدّث تقدّمك في ${course}`).then(
         (x) => {
-          if (!x) setD(false);
+          if (x) cheer(itemId);
+          else setD(false);
         },
       );
     };
@@ -59,6 +61,7 @@ export function LessonActions({
               ))
             )
               setD(!v);
+            else if (v) cheer(itemId);
           }}
         >
           <Ic n="check" /> {d ? "مكتمل — تراجع" : "تم"}

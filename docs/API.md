@@ -88,6 +88,9 @@ Shared shapes:
 | `folderSave` | perm: content | `{ id, name: fname, parentId: id.nullable }` |
 | `folderDelete` | perm: content | `{ id }` |
 | `folderOrder` | perm: content | `{ sectionId: id, ids: array(id).max(200) }` |
+| `dividerAdd` | perm: content | `{ sectionId: id, folderId: id.nullable.default(null), title: dname, before: id.nullable.default(null) }` |
+| `dividerSave` | perm: content | `{ id, title: dname }` |
+| `dividerDelete` | perm: content | `{ id }` |
 | `itemAdd` | perm: content | `{ sectionId: id, folderId: id.nullable.default(null), type: enum(["video", "pdf", "html", "text", "code", "quiz", "exam"]), title, status: status.default("draft"), mediaId: id.nullable.default(null) }` |
 | `itemSave` | perm: content | `{ id, title: title.optional, status: status.optional, publishOn: day.nullable.optional, isFree: boolean.optional, tags: array(string.trim.min(1).max(40)).max(15).optional, body: string.max(50_000).optional, code: string.max(100_000).optional, allowDownload: boolean.optional, mediaId: id.nullable.optional, solutionItemId: id.nullable.optional, badge: enum(BADGE_KEYS).nullable.optional, note: string.trim.max(500).optio …` |
 | `itemDelete` | perm: content | `{ id }` |
@@ -128,6 +131,7 @@ Shared shapes:
 - `status`: `enum(["draft", "published", "scheduled", "soon"])`
 - `day`: `iso.date`
 - `fname`: `string.trim.min(1).max(60)`
+- `dname`: `string.trim.min(1).max(120)`
 - `exName`: `string.trim.min(1).max(40)`
 - `how`: `{ interactive: boolean.default(false), timed: boolean.default(true), minutes: number.int.min(1).max(240).default(10), oneByOne: boolean.default(false) }`
 
@@ -191,6 +195,6 @@ Shared shapes:
 - `id`: `uuid`
 - `day`: `iso.date`
 - `hour`: `string.regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable.default(null)`
-- `step`: `object({ title: string.trim.max(200), text: string.trim.max(10_000), itemIds: array(id).max(60) })`
+- `step`: `object({ title: string.trim.max(200), text: string.trim.max(10_000), itemIds: array(id).max(60), pri: union([literal(1), literal(2), literal(3)]).optional })`
 - `perms`: `array(enum(ASSIGNABLE.map((a) => a.key) as [string,...string[]])).max(20)`
 - `http`: `union([ literal(""), url.refine((u) => /^https:\/\//.test(u)), ])`

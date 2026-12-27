@@ -6,9 +6,12 @@ import {
   BLANK,
   blanksOf,
   kindOf,
+  DIFF_KEYS,
+  DIFFS,
   LEVEL_KEYS,
   LEVELS,
   QKIND,
+  type Diff,
   type Level,
   type QKind,
   type QType,
@@ -42,6 +45,7 @@ export type EQ = {
   bankId?: string | null;
   chapter?: number | null;
   level?: Level;
+  diff?: Diff;
   sources?: string[];
   inFinal?: boolean;
   live?: boolean;
@@ -74,6 +78,7 @@ export const blankQ = (k: QKind): EQ => {
     x: type === "error" ? { errs: [] } : {},
     chapter: null,
     level: "mid",
+    diff: "mid",
     sources: [],
     inFinal: false,
     live: true,
@@ -313,6 +318,23 @@ function About({
             ))}
           </div>
         </div>
+        <div>
+          <span style={{ display: "block", marginBottom: 6, fontWeight: 500 }}>الصعوبة</span>
+          <div className="row" style={{ gap: 6 }}>
+            {DIFF_KEYS.map((k) => (
+              <button
+                type="button"
+                key={k}
+                className="btn pick"
+                data-dirty="1"
+                aria-pressed={v.diff === k}
+                onClick={() => set({ diff: k })}
+              >
+                {DIFFS[k].label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
       <div style={{ marginTop: 12 }}>
         <span style={{ display: "block", marginBottom: 6, fontWeight: 500 }}>
@@ -459,6 +481,7 @@ export function QuestionEditor({
       bankId: _b,
       chapter: _c,
       level: _l,
+      diff: _d,
       sources: _s,
       inFinal: _f,
       live: _v,
@@ -483,6 +506,7 @@ export function QuestionEditor({
     const about = {
       chapter: v.chapter ?? null,
       level: v.level,
+      diff: v.diff,
       sources: v.sources,
       inFinal: v.inFinal,
       live: v.live,
@@ -938,7 +962,7 @@ export function QuestionEditor({
           <>
             {!manual && (
               <label>
-                تلميح لما يغلط (للتدريب في الكويزات، بدون ما تعطيه الجواب)
+                تلميح يساعده بدون ما يعطيه الجواب (يطلع في البنك إذا طلبه، وفي تدريب الكويزات لما يغلط)
                 <textarea
                   value={v.hint}
                   onChange={(e) => set({ hint: e.target.value })}

@@ -46,6 +46,16 @@ export const LEVELS = {
 } as const;
 export type Level = keyof typeof LEVELS;
 export const LEVEL_KEYS = Object.keys(LEVELS) as [Level, ...Level[]];
+/** صعوبة السؤال على الطالب */
+export const DIFFS = {
+  easy: { label: "سهل", cls: "ok" },
+  mid: { label: "متوسط", cls: "" },
+  hard: { label: "صعب", cls: "bad" },
+} as const;
+export type Diff = keyof typeof DIFFS;
+export const DIFF_KEYS = Object.keys(DIFFS) as [Diff, ...Diff[]];
+/** أولوية الخطوة في خطط الوقت القصير */
+export const PRI = { 1: "أساسي", 2: "مهم", 3: "إذا فيه وقت" } as const;
 /** مكان الفراغ داخل كود سؤال «أكمل الكود» */
 export const BLANK = "____";
 export const blanksOf = (code: string) => code.split(BLANK).length - 1;

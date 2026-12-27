@@ -9,7 +9,7 @@ import { audit } from "./audit";
  * وحذف ملف من المكتبة (الملف نفسه انحذف)، والمساعدون، وتسجيل خروج الأجهزة.
  */
 const UNDOABLE = new Set(
-  `chapterAdd sectionAdd sectionRename sectionDelete sectionOrder folderAdd folderSave folderDelete folderOrder itemAdd itemSave itemDelete itemMove itemsMove publishMany
+  `chapterAdd sectionAdd sectionRename sectionDelete sectionOrder folderAdd folderSave folderDelete folderOrder dividerAdd dividerSave dividerDelete itemAdd itemSave itemDelete itemMove itemsMove publishMany
 stampsSave filesSave javaUpload javaSave codeGroupsSave javaOrder javaDelete examSave cloneCourse cloneActivate cloneDelete mediaRename bulkImport quizSettings quizAdd quizPlace questionSave questionDelete questionOrder
 annAdd annSave annDelete planSave planDelete examDateSave examDateDelete askSave askDelete codeGrade answerReject surveyAdd surveyEdit surveyDelete grant revoke suspend termAdd termSave extendAll extendOne
 couponAdd couponToggle couponSave mediaPlace marketerSave marketerDelete questionsImport bankQSave bankQBulk bankQDelete bankToQuiz quizToBank bankExamSave bankExamDelete bankToExam bankFree bankImport courseAdd courseShow courseDelete siteSave courseSave faqSave legalSave testimonialAdd testimonialDelete`.split(

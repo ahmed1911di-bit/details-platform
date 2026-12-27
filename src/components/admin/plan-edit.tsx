@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { PlanStep } from "@/db/schema";
 import { count } from "@/lib/fmt";
+import { PRI } from "@/lib/labels";
 import { call, Confirm, useAct } from "../client";
 import { swap } from "../motion";
 import { PreviewBtn } from "../preview";
@@ -162,6 +163,7 @@ export function PlanEditor({
                 </b>
                 <small>
                   {[
+                    s.pri && PRI[s.pri],
                     s.text && "فيها شرح",
                     s.itemIds.length > 0 &&
                       `${count(s.itemIds.length, "درس مرتبط", "درسان", "دروس مرتبطة", "درسًا مرتبطًا")}`,
@@ -220,6 +222,26 @@ export function PlanEditor({
                 />
                 <span className="xs mut">إذا كتبت رقم التشابتر يطلع له زر يفتحه ومعه نسبة إنجازه.</span>
               </label>
+              <div>
+                <span style={{ display: "block", marginBottom: 6, fontWeight: 500 }}>أولويتها</span>
+                <div className="row" style={{ gap: 6 }}>
+                  {([1, 2, 3] as const).map((n) => (
+                    <button
+                      type="button"
+                      key={n}
+                      className="btn pick"
+                      data-dirty="1"
+                      aria-pressed={s.pri === n}
+                      onClick={() => put(k, { pri: s.pri === n ? undefined : n })}
+                    >
+                      {PRI[n]}
+                    </button>
+                  ))}
+                </div>
+                <span className="xs mut">
+                  ليلة الاختبار يطلع للطالب الأساسي بس، و3 أيام الأساسي والمهم، وأسبوع كل شيء.
+                </span>
+              </div>
               <RichArea
                 label="شرح الخطوة"
                 value={s.text}

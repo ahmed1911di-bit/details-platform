@@ -18,7 +18,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { Badge, Level } from "../lib/labels";
+import type { Badge, Diff, Level } from "../lib/labels";
 import type { QExtra, Marks } from "../lib/bank-types";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
@@ -239,6 +239,21 @@ export const folders = pgTable("folders", {
   position: integer("position").notNull().default(0),
 });
 
+/** عنوان يفصل بين الدروس («السلايدات»، «ADT»). مكانه من نفس ترتيب الدروس: يطلع قبل أول درس رقمه مثله أو بعده */
+export const dividers = pgTable(
+  "dividers",
+  {
+    id: id(),
+    sectionId: uuid("section_id")
+      .notNull()
+      .references(() => sections.id, { onDelete: "cascade" }),
+    folderId: uuid("folder_id").references(() => folders.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    position: integer("position").notNull().default(0),
+  },
+  (t) => [index("dividers_section").on(t.sectionId, t.position)],
+);
+
 export const items = pgTable(
   "items",
   {
@@ -407,6 +422,8 @@ export const questions = pgTable(
     /* للبنك بس */
     chapter: integer("chapter"),
     level: text("level").$type<Level>().notNull().default("mid"),
+    /** صعوبته على الطالب، غير أهميته */
+    diff: text("diff").$type<Diff>().notNull().default("mid"),
     /** من وين السؤال: Final Exam 2021 */
     sources: jsonb("sources").$type<string[]>().notNull().default([]),
     inFinal: boolean("in_final").notNull().default(false),
@@ -500,6 +517,21 @@ export const bankStats = pgTable(
     lastAt: at("last_at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.questionId] }), index("bank_stats_question").on(t.questionId)],
+);
+
+/** أسئلة حفظها الطالب عشان يرجع لها */
+export const bankSaves = pgTable(
+  "bank_saves",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => questions.id, { onDelete: "cascade" }),
+    createdAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.questionId] })],
 );
 
 /** n: كم مرة غلط، d: كيف انتهى السؤال (حله، شاف الحل، قارن حله) */
@@ -905,7 +937,8 @@ export const lessonQuestions = pgTable(
   ],
 );
 
-export type PlanStep = { title: string; text: string; itemIds: string[] };
+/** pri: 1 أساسي حتى ليلة الاختبار، 2 مهم، 3 إذا فيه وقت. فاضي = ما تحدد */
+export type PlanStep = { title: string; text: string; itemIds: string[]; pri?: 1 | 2 | 3 };
 export const studyPlans = pgTable("study_plans", {
   id: id(),
   courseId: uuid("course_id")

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Course, Item, Section, Tree } from "@/lib/content";
-import { percent, readiness } from "@/lib/content";
+import { percent, readiness, withDividers } from "@/lib/content";
 import { count, daysUntil, duration, examWhen, fdateS, people, sar } from "@/lib/fmt";
 import { DRILL, shortTitle, splitTitle } from "@/lib/labels";
 import { priceNow } from "@/lib/price";
@@ -96,6 +96,16 @@ export function SectionBody({
   cur?: string;
   forceOpen?: boolean;
 }) {
+  const rows = (l: Item[], folderId: string | null) =>
+    withDividers(l, forceOpen ? [] : s.dividers, folderId).map((x) =>
+      "d" in x ? (
+        <div className="dvd" key={x.d.id} role="heading" aria-level={4}>
+          <Bd>{x.d.title}</Bd>
+        </div>
+      ) : (
+        <ItemRow key={x.i.id} i={x.i} v={v} cur={x.i.id === cur} />
+      ),
+    );
   const fold = (f: Section["folders"][number]): React.ReactNode => {
     const subs = s.folders.filter((x) => x.parentId === f.id),
       all = [...f.items, ...subs.flatMap((x) => x.items)],
@@ -121,9 +131,7 @@ export function SectionBody({
           </span>
         </summary>
         <div className="foldb">
-          {f.items.map((i) => (
-            <ItemRow key={i.id} i={i} v={v} cur={i.id === cur} />
-          ))}
+          {rows(f.items, f.id)}
           {subs.map(fold)}
           {!f.items.length && !subs.length && (
             <div className="xs mut" style={{ padding: "10px 34px" }}>
@@ -136,9 +144,7 @@ export function SectionBody({
   };
   return (
     <>
-      {s.loose.map((i) => (
-        <ItemRow key={i.id} i={i} v={v} cur={i.id === cur} />
-      ))}
+      {rows(s.loose, null)}
       {s.folders.filter((f) => !f.parentId).map(fold)}
       {!s.items.length && !s.folders.length && <div className="empty">ما نزل شي في هذا القسم للحين</div>}
     </>

@@ -23,7 +23,7 @@ export type SettingsMap = {
   legal: Legal;
   faq: Faq;
   folderTemplate: string[];
-  /** الدروس اللي ينفع تحميلها داخل الموقع */ offline: { items: string[] };
+  /** تحميل المقاطع ومشاهدتها بدون نت */ offline: { on: boolean };
 };
 
 export const DEFAULTS: SettingsMap = {
@@ -44,7 +44,7 @@ export const DEFAULTS: SettingsMap = {
   },
   legal: { terms: "", privacy: "", refund: "", approved: false },
   faq: [],
-  offline: { items: [] },
+  offline: { on: true },
   folderTemplate: ["شرح التشابتر", "اللابات", "التتوريال"],
 };
 
@@ -55,7 +55,7 @@ export async function readSettings(): Promise<SettingsMap> {
     site: { ...DEFAULTS.site, ...m.site },
     legal: { ...DEFAULTS.legal, ...m.legal },
     faq: m.faq ?? DEFAULTS.faq,
-    offline: m.offline ?? DEFAULTS.offline,
+    offline: { on: m.offline?.on ?? true },
     folderTemplate: m.folderTemplate ?? DEFAULTS.folderTemplate,
   };
 }

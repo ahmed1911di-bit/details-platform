@@ -252,3 +252,24 @@ export function LegalForm({ legal }: { legal: Legal }) {
     </form>
   );
 }
+
+/** تشغيل وإيقاف تحميل المقاطع للطلاب */
+export function OfflineSwitch({ on }: { on: boolean }) {
+  const { run } = useAct();
+  return (
+    <div className="card row">
+      <div style={{ flex: "1 1 240px" }}>
+        <b>تحميل المقاطع ومشاهدتها بدون نت</b>
+        <p className="sm mut" style={{ margin: 0 }}>
+          المقاطع تنحفظ داخل الموقع في جهاز الطالب، وما تطلع كملفات. لو وقّفته تنحذف من أجهزتهم أول ما يفتحون
+          الموقع بنت.
+        </p>
+      </div>
+      <Switch
+        on={on}
+        set={(x) => void run(() => call("offlineSet", { on: x }), x ? "اشتغل التحميل للطلاب" : "وقف التحميل")}
+        label="تحميل المقاطع"
+      />
+    </div>
+  );
+}

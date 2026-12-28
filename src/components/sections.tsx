@@ -3,13 +3,15 @@ import type { SecPlan, Section, Tree } from "@/lib/content";
 import { percent } from "@/lib/content";
 import { questionsN } from "@/lib/fmt";
 import { SectionBody, type View } from "./course";
+import type { Piece } from "@/lib/offline-key";
+import { SaveSection } from "./offline";
 import type { IconName } from "./icons";
 import { KeepOpen, Parts } from "./parts";
 import { Bar, Bd, Empty, Ic } from "./ui";
 
 /** أسئلة البنك لكل تشابتر: عددها، وهل هي مفتوحة له */
 export type BankAt = Record<number, { n: number; open: boolean }>;
-type Q = { t: Tree; v: View; plans: SecPlan[]; bank?: BankAt; slug: string };
+type Q = { t: Tree; v: View; plans: SecPlan[]; bank?: BankAt; slug: string; saves?: Map<string, Piece[]> };
 const Sec = ({
   s,
   v,
@@ -18,6 +20,7 @@ const Sec = ({
   open,
   bank,
   slug,
+  saves,
 }: { s: Section; all?: boolean; open?: boolean } & Omit<Q, "t">) => {
   const p = percent(s.items, v.done),
     free = s.items.filter((i) => i.isFree && i.live).length;
@@ -78,6 +81,9 @@ const Sec = ({
             <Ic n={v.own ? "next" : "lock"} />
           </Link>
         )}
+        {!all && (saves?.get(s.id)?.length ?? 0) > 1 && (
+          <SaveSection list={saves!.get(s.id)!} name={s.title} />
+        )}
         <SectionBody s={s} v={v} forceOpen={all} />
         {!all && ask && (
           <Link className="planl" href={`/exams/${slug}/start?ch=${s.number}`} prefetch={false}>
@@ -103,6 +109,7 @@ export function SectionList({
   plans,
   slug,
   bank,
+  saves,
   part = 0,
   open,
 }: Q & { q: string; part?: number; open?: string }) {
@@ -141,7 +148,7 @@ export function SectionList({
   home.push(...t.sections.filter((s) => s.kind === "end"));
   const parts = groups.filter((g) => g.secs.length),
     sec = (s: Section) => (
-      <Sec key={s.id} s={s} v={v} plans={plans} bank={bank} slug={slug} open={s.id === open} />
+      <Sec key={s.id} s={s} v={v} plans={plans} bank={bank} saves={saves} slug={slug} open={s.id === open} />
     );
   const icon = (g: Section[]): IconName =>
     g.some((s) => s.kind === "chapter") ? "layers" : g.some((s) => s.kind === "exams") ? "exam" : "folder";

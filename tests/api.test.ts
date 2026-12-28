@@ -3043,40 +3043,47 @@ test("العناوين الفاصلة: مكانها بين الدروس، وال
   await db.delete(sections).where(inArray(sections.title, [title]));
 });
 
-test("التحميل داخل الموقع: للدروس المسموحة بس، ولصاحب الاشتراك، وبتاريخ ينتهي", async () => {
-  const [was] = await db.select().from(settings).where(eq(settings.key, "offline"));
-  const put = (list: string[]) =>
-    db
-      .insert(settings)
-      .values({ key: "offline", value: { items: list } })
-      .onConflictDoUpdate({ target: settings.key, set: { value: { items: list } } });
+test("التحميل داخل الموقع: لصاحب الاشتراك، وبتاريخ ينتهي، وفيديو الحل تابع لاختباره، والإدارة توقفه", async () => {
   try {
-    await put([free.id, paid.id]);
     const c = new Client(),
       ph = rnd();
     await c.login(ph);
     const [u] = await db.select().from(users).where(eq(users.phone, ph));
-    assert.equal((await visitor.call("offlineGet", { itemId: free.id })).status, 401, "لازم حساب");
-    assert.equal((await c.call("offlineGet", { itemId: paid.id })).status, 403, "المدفوع لغير المشترك");
-    const f = await c.call("offlineGet", { itemId: free.id });
+    assert.equal((await visitor.call("offlineGet", { key: free.id })).status, 401, "لازم حساب");
+    assert.equal((await c.call("offlineGet", { key: paid.id })).status, 403, "المدفوع لغير المشترك");
+    assert.equal((await c.call("offlineGet", { key: "../x" })).status, 400);
+    const f = await c.call("offlineGet", { key: free.id });
     assert.equal(f.status, 200);
     assert.equal(f.body.uid, u.id);
     assert.equal(f.body.place.course, c2.name);
     assert.equal(f.body.place.number, 1, "يترتب تحت تشابتره في صفحة المحمّلة");
     assert.ok((await (await c.fetch(f.body.url)).text()).includes("#EXTM3U"));
+    const paidKey = `${free.id}_${paid.mediaId}`;
+    assert.equal(
+      (await c.call("offlineGet", { key: paidKey })).status,
+      404,
+      "ما يوصل لفيديو ثاني من درس مجاني",
+    );
+    assert.ok(!(await c.text("/courses/java-2")).includes("حمّل المقاطع"), "الزر للمشترك بس");
     const end = addDays(today(), 3);
     await db.insert(enrollments).values({ userId: u.id, courseId: c2.id, source: "grant", expiresOn: end });
-    const p = await c.call("offlineGet", { itemId: paid.id });
+    assert.ok((await c.text("/courses/java-2")).includes("حمّل المقاطع"));
+    const p = await c.call("offlineGet", { key: paid.id });
     assert.equal(p.body.until, new Date(`${end}T23:59:59+03:00`).getTime(), "ما يتعدى آخر يوم في اشتراكه");
-    const ids = [free.id, paid.id];
-    assert.deepEqual(Object.keys((await c.call("offlineCheck", { ids })).body.until).sort(), [...ids].sort());
+    const keys = [free.id, paid.id];
+    assert.ok((await c.call("offlineSizes", { keys })).body[paid.id] > 0);
+    assert.deepEqual(
+      Object.keys((await c.call("offlineCheck", { keys })).body.until).sort(),
+      [...keys].sort(),
+    );
     await db.update(enrollments).set({ revokedAt: new Date() }).where(eq(enrollments.userId, u.id));
-    assert.deepEqual(Object.keys((await c.call("offlineCheck", { ids })).body.until), [free.id]);
-    await put([]);
-    assert.equal((await c.call("offlineGet", { itemId: free.id })).status, 403, "درس ما هو مسموح");
-    assert.deepEqual((await c.call("offlineCheck", { ids })).body.until, {});
+    assert.deepEqual(Object.keys((await c.call("offlineCheck", { keys })).body.until), [free.id]);
+    assert.equal((await c.call("offlineSet", { on: false })).status, 403);
+    assert.equal((await admin.call("offlineSet", { on: false })).status, 200);
+    assert.equal((await c.call("offlineGet", { key: free.id })).status, 403, "الإدارة وقفته");
+    assert.deepEqual((await c.call("offlineCheck", { keys })).body.until, {});
     assert.ok((await (await fetch(`${URL_}/sw.js`)).text()).includes("/downloads"));
   } finally {
-    await put((was?.value as { items: string[] })?.items ?? []);
+    await admin.call("offlineSet", { on: true });
   }
 });

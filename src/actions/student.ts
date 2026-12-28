@@ -8,6 +8,7 @@ import {
   db,
   devices,
   enrollments,
+  examVideos,
   favorites,
   htmlStates,
   itemFiles,
@@ -54,7 +55,8 @@ import { planOf, isAuto, stepKey } from "@/lib/plan";
 import { env } from "@/lib/env";
 import { clock, today } from "@/lib/fmt";
 import { gradeAnswer, gradeBlanks, isBlank, isClose, manual, normOutput } from "@/lib/grade";
-import { fileUrl, playbackUrl } from "@/lib/media";
+import { fileUrl, playbackUrl, saveSize } from "@/lib/media";
+import { unkey, VKEY } from "@/lib/offline-key";
 import { couponFits, createCheckout, discountOf, findCoupon, reconcile, settle } from "@/lib/pay";
 import {
   addMistake,
@@ -135,35 +137,76 @@ async function placeOf(itemId: string, courseId: string) {
     order,
   };
 }
-export const offlineGet = action("user", z.object({ itemId: id }), async ({ itemId }, user) => {
-  await limit(`offline:${user.id}`, 60, 3600);
-  const i = await openItem(user, itemId);
-  if (i.type !== "video" || !(await readSettings()).offline.items.includes(itemId))
-    throw forbidden("هذا الدرس ما ينفع تحميله");
-  const [a] = i.mediaId ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, i.mediaId)) : [];
+const vkey = z.string().regex(VKEY, "معرّف غير صحيح");
+export const offlineGet = action("user", z.object({ key: vkey }), async ({ key }, user) => {
+  await limit(`offline:${user.id}`, 600, 3600);
+  const { itemId, mediaId } = unkey(key),
+    i = await openItem(user, itemId);
+  if (!(await readSettings()).offline.on) throw forbidden("التحميل موقّف حاليًا");
+  const [a] = await videosOf([{ key, itemId, mediaId: mediaId ?? (i.type === "video" ? i.mediaId : null) }]);
   if (!a) throw missing("ما انرفع الفيديو للحين");
   return {
     uid: user.id,
     now: Date.now(),
-    url: playbackUrl(a),
-    duration: a.durationSec,
-    title: i.title,
+    url: playbackUrl(a.asset),
+    duration: a.asset.durationSec,
+    title: a.title ? `${i.title} - ${a.title}` : i.title,
     place: await placeOf(itemId, i.courseId),
     until: await offlineUntil(user, i.courseId, i.isFree),
   };
 });
+/** ملفات المقاطع الجاهزة، بعد التأكد إن فيديو الحل تابع لاختباره */
+async function videosOf(list: { key: string; itemId: string; mediaId: string | null }[]) {
+  const media = list.flatMap((x) => (x.mediaId ? [x.mediaId] : []));
+  if (!media.length) return [];
+  const [as, ex] = await Promise.all([
+    db
+      .select()
+      .from(mediaAssets)
+      .where(
+        and(inArray(mediaAssets.id, media), eq(mediaAssets.kind, "video"), eq(mediaAssets.status, "ready")),
+      ),
+    db.select().from(examVideos).where(inArray(examVideos.mediaId, media)),
+  ]);
+  return list.flatMap((x) => {
+    const asset = as.find((a) => a.id === x.mediaId),
+      v = x.key.includes("_") && ex.find((e) => e.itemId === x.itemId && e.mediaId === x.mediaId);
+    return asset && (v || !x.key.includes("_")) ? [{ key: x.key, asset, title: v ? v.title : "" }] : [];
+  });
+}
+const keysIn = z.object({ keys: z.array(vkey).max(1000) });
+const itemsOf = async (keys: string[]) => {
+  const ids = [...new Set(keys.map((k) => unkey(k).itemId))];
+  return new Map(
+    (ids.length ? await db.select().from(items).where(inArray(items.id, ids)) : []).map((i) => [i.id, i]),
+  );
+};
+/** أحجام مقاطع الخانة قبل ما يحمّلها */
+export const offlineSizes = action("user", keysIn, async ({ keys }) => {
+  const its = await itemsOf(keys),
+    vs = await videosOf(
+      keys.map((key) => {
+        const { itemId, mediaId } = unkey(key);
+        return { key, itemId, mediaId: mediaId ?? its.get(itemId)?.mediaId ?? null };
+      }),
+    ),
+    out: Record<string, number> = {};
+  for (const v of vs) out[v.key] = await saveSize(v.asset);
+  return out;
+});
 /** يتأكد من المقاطع المحمّلة كل ما رجع النت: اللي ما عاد يحق له ما يرجع له تاريخ */
-export const offlineCheck = action("user", z.object({ ids: z.array(id).max(500) }), async ({ ids }, user) => {
+export const offlineCheck = action("user", keysIn, async ({ keys }, user) => {
   const until: Record<string, number> = {},
-    now: Record<string, { title: string; place: Awaited<ReturnType<typeof placeOf>> }> = {},
-    ok = new Set((await readSettings()).offline.items);
-  for (const x of ids) {
-    const i = ok.has(x) ? await getItem(x) : null;
+    place: Record<string, Awaited<ReturnType<typeof placeOf>>> = {},
+    its = await itemsOf(keys),
+    { on } = (await readSettings()).offline;
+  for (const k of on ? keys : []) {
+    const i = its.get(unkey(k).itemId);
     if (!i || (await accessTo(user, i)) !== "open") continue;
-    until[x] = await offlineUntil(user, i.courseId, i.isFree);
-    now[x] = { title: i.title, place: await placeOf(x, i.courseId) };
+    until[k] = await offlineUntil(user, i.courseId, i.isFree);
+    place[k] = await placeOf(i.id, i.courseId);
   }
-  return { uid: user.id, now: Date.now(), until, info: now };
+  return { uid: user.id, now: Date.now(), until, place };
 });
 
 export const introVideo = action("any", z.object({ mediaId: id }), async ({ mediaId }) => {

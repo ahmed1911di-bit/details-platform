@@ -6,6 +6,7 @@ import { DRILL, shortTitle, splitTitle } from "@/lib/labels";
 import { priceNow } from "@/lib/price";
 import { CourseArt, coverOf } from "./cover";
 import { Left } from "./left";
+import { SavedMark } from "./offline";
 import { Price } from "./price";
 import { NotifyMe } from "./waitlist";
 import { BadgeChip, Bar, Bd, Ic, TYPE_LABEL, TypeIcon } from "./ui";
@@ -37,6 +38,9 @@ export function ItemRow({ i, v, cur, full }: { i: Item; v: View; cur?: boolean; 
               <bdi>{m}</bdi>
             </span>
           ))}
+          {open && ((i.type === "video" && !!i.mediaId) || (i.type === "exam" && i.videoCount > 0)) && (
+            <SavedMark id={i.id} />
+          )}
         </span>
         {i.note && (
           <span className="inote">

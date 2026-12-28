@@ -1,11 +1,12 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { bytes, clock, count, duration, fdate } from "@/lib/fmt";
 import { shortTitle } from "@/lib/labels";
 import {
   canSave,
   drop,
+  inBatch,
   isApple,
   isInstalled,
   type Job,
@@ -13,62 +14,164 @@ import {
   lockOf,
   onChange,
   PAGE,
-  pause,
   recheck,
-  save,
+  saveAll,
   type Saved,
   saved,
   savedOne,
+  stopAll,
 } from "@/lib/offline";
-import { Confirm, Modal, toast } from "./client";
+import { type Piece, unkey } from "@/lib/offline-key";
+import { call, Confirm, Modal, toast } from "./client";
 import { Player } from "./player";
+import { Sheet } from "./sheet";
 import { Bd, Bar, Ic } from "./ui";
 
-/** حالة مقطع واحد: محفوظ، أو يتحمّل الحين */
-function useOne(id: string) {
-  const [v, setV] = useState<Saved | null>(null),
-    [job, setJob] = useState<Job | null>(null),
-    [seen, setSeen] = useState(false);
-  useEffect(() => {
-    const f = () => {
-      setJob(jobOf(id));
-      void savedOne(id)
-        .then(setV)
-        .catch(() => {})
-        .finally(() => setSeen(true));
-    };
-    f();
-    return onChange(f);
-  }, [id]);
-  return { v, job, seen };
+/* نسخة وحدة من حالة المحمّلات لكل الصفحة: تنقرا مرة وحدة مهما كثرت الأزرار */
+type Snap = { seen: boolean; list: Saved[]; ready: Set<string> };
+const NONE: Snap = { seen: false, list: [], ready: new Set() };
+let snap = NONE,
+  off: (() => void) | null = null,
+  reading = false,
+  again = false;
+const subs = new Set<() => void>();
+async function read() {
+  if (reading) return void (again = true);
+  reading = true;
+  const list = await saved().catch(() => []);
+  reading = false;
+  // الدرس محمّل، أو واحد من فيديوهات حله
+  snap = {
+    seen: true,
+    list,
+    ready: new Set(list.filter((v) => v.ready).flatMap((v) => [v.id, unkey(v.id).itemId])),
+  };
+  subs.forEach((f) => f());
+  if (again) {
+    again = false;
+    void read();
+  }
 }
-const Progress = ({ job, id }: { job: Job; id: string }) => (
+const sub = (f: () => void) => {
+  subs.add(f);
+  off ??= onChange(() => void read());
+  if (!snap.seen) void read();
+  return () => {
+    subs.delete(f);
+    if (subs.size) return;
+    off?.();
+    off = null;
+    snap = NONE;
+  };
+};
+const useSnap = () =>
+  useSyncExternalStore(
+    sub,
+    () => snap,
+    () => NONE,
+  );
+/** كلمة «محمّل» جنب الدرس في الفهرس */
+export function SavedMark({ id }: { id: string }) {
+  const on = useSyncExternalStore(
+    sub,
+    () => snap.ready.has(id),
+    () => false,
+  );
+  return on ? <span className="ofm"> · محمّل</span> : null;
+}
+
+const Going = ({
+  text,
+  size,
+  pct,
+  stop,
+  tip = true,
+}: {
+  text: string;
+  size: number;
+  pct: number;
+  stop: () => void;
+  tip?: boolean;
+}) => (
   <div className="ofp" role="status">
     <div className="row">
       <span className="sm" style={{ flex: 1 }}>
-        {job.state === "wait" ? "النت ضعيف، نحاول نكمّل…" : `يتحمّل ${job.pct}%`}
-        {job.size > 0 && <span className="mut"> ({bytes(job.size)})</span>}
+        {text}
+        {size > 0 && <span className="mut"> ({bytes(size)})</span>}
       </span>
-      <button className="btn s" onClick={() => pause(id)}>
+      <button className="btn s" onClick={stop}>
         إيقاف
       </button>
     </div>
-    <Bar p={job.pct} />
-    <p className="xs mut">خل الصفحة مفتوحة لين يخلص. تقدر تتنقل داخل الموقع عادي.</p>
+    <Bar p={pct} />
+    {tip && <p className="xs mut">خل الموقع مفتوح لين يخلص، وتنقّل فيه عادي.</p>}
   </div>
 );
+const Progress = ({ job, id }: { job: Job; id: string }) => (
+  <Going
+    text={
+      job.state === "queue"
+        ? "ينتظر دوره"
+        : job.state === "wait"
+          ? "النت ضعيف، نحاول نكمّل…"
+          : `يتحمّل ${job.pct}%`
+    }
+    size={job.size}
+    pct={job.pct}
+    stop={() => stopAll([id])}
+  />
+);
+/** قبل أول تحميل: الجهاز يدعم؟ والآيفون مضيف الموقع لشاشته؟ */
+function useGate() {
+  const [go, setGo] = useState<(() => void) | null>(null);
+  const ask = (run: () => void) => {
+    if (!canSave()) toast("حدّث نظام جوالك أو متصفحك عشان يشتغل التحميل.", true);
+    else if (isApple() && !isInstalled()) setGo(() => run);
+    else run();
+  };
+  const box = go && (
+    <Modal title="قبل ما تحمّل" onClose={() => setGo(null)}>
+      <p>ضيف الموقع لشاشة جوالك أول، وحمّل من الأيقونة. كذا المقاطع تبقى محفوظة وما يمسحها سفاري.</p>
+      <ol className="ofs">
+        <li>
+          اضغط زر المشاركة{" "}
+          <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 15V3M8 7l4-4 4 4M8 10H5v11h14V10h-3" />
+          </svg>{" "}
+          في سفاري. لو ما شفته، تلقاه داخل النقاط الثلاث.
+        </li>
+        <li>اختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen).</li>
+        <li>افتح ديتيلز من الأيقونة، وسجّل دخولك، وارجع لنفس المكان.</li>
+      </ol>
+      <div className="row">
+        <button className="btn pri" onClick={() => setGo(null)}>
+          تمام
+        </button>
+        <button
+          className="btn"
+          onClick={() => {
+            setGo(null);
+            go();
+          }}
+        >
+          حمّل هنا وبس
+        </button>
+      </div>
+      <p className="xs mut" style={{ marginTop: 10 }}>
+        لو حمّلت هنا، سفاري يمسح المقاطع إذا ما فتحت الموقع 7 أيام.
+      </p>
+    </Modal>
+  );
+  return { ask, box };
+}
 
 /** زر التحميل تحت الفيديو */
 export function SaveVideo({ id }: { id: string }) {
-  const { v, job, seen } = useOne(id),
-    [how, setHow] = useState(false),
-    [ok, setOk] = useState(true);
-  useEffect(() => setOk(canSave()), []);
-  if (!seen) return null;
-  const go = () => {
-    setHow(false);
-    void save(id);
-  };
+  const s = useSnap(),
+    { ask, box } = useGate();
+  if (!s.seen) return null;
+  const v = s.list.find((x) => x.id === id),
+    job = jobOf(id);
   if (job && job.state !== "stop") return <Progress job={job} id={id} />;
   if (v?.ready)
     return (
@@ -78,14 +181,7 @@ export function SaveVideo({ id }: { id: string }) {
     );
   return (
     <>
-      <button
-        className="btn"
-        onClick={() => {
-          if (!ok) return toast("حدّث نظام جوالك أو متصفحك عشان يشتغل التحميل.", true);
-          if (isApple() && !isInstalled()) return setHow(true);
-          go();
-        }}
-      >
+      <button className="btn" onClick={() => ask(() => void saveAll([id]))}>
         <Ic n="dl" /> {v ? "كمّل التحميل" : "تحميل للمشاهدة بدون نت"}
       </button>
       {job?.error && (
@@ -93,34 +189,166 @@ export function SaveVideo({ id }: { id: string }) {
           {job.error}
         </p>
       )}
-      {how && (
-        <Modal title="قبل ما تحمّل" onClose={() => setHow(false)}>
-          <p>ضيف الموقع لشاشة جوالك أول، وحمّل من الأيقونة. كذا المقاطع تبقى محفوظة وما يمسحها سفاري.</p>
-          <ol className="ofs">
-            <li>
-              اضغط زر المشاركة{" "}
-              <svg className="i" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 15V3M8 7l4-4 4 4M8 10H5v11h14V10h-3" />
-              </svg>{" "}
-              في سفاري. لو ما شفته، تلقاه داخل النقاط الثلاث.
-            </li>
-            <li>اختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen).</li>
-            <li>افتح ديتيلز من الأيقونة، وسجّل دخولك، وارجع لهذا الدرس.</li>
-          </ol>
-          <div className="row">
-            <button className="btn pri" onClick={() => setHow(false)}>
-              تمام
-            </button>
-            <button className="btn" onClick={go}>
-              حمّل هنا وبس
-            </button>
-          </div>
-          <p className="xs mut" style={{ marginTop: 10 }}>
-            لو حمّلت هنا، سفاري يمسح المقطع إذا ما فتحت الموقع 7 أيام.
-          </p>
-        </Modal>
+      {box}
+    </>
+  );
+}
+
+const pieces = (n: number) => count(n, "مقطع واحد", "مقطعين", "مقاطع", "مقطع");
+/** أول سطر داخل أي خانة في المادة: يحمّل مقاطعها كلها أو اللي يختاره منها */
+export function SaveSection({ list, name }: { list: Piece[]; name: string }) {
+  const s = useSnap(),
+    { ask, box } = useGate(),
+    [size, setSize] = useState<Record<string, number> | null>(null),
+    [sheet, setSheet] = useState(false),
+    at = useRef<HTMLDivElement>(null);
+  // الحجم ينحسب أول ما يفتح الخانة، مو مع فتح الصفحة
+  useEffect(() => {
+    const o = new IntersectionObserver((e) => {
+      if (!e.some((x) => x.isIntersecting)) return;
+      o.disconnect();
+      void call("offlineSizes", { keys: list.map((x) => x.k) }).then(setSize, () => {});
+    });
+    o.observe(at.current!);
+    return () => o.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const sum = (l: Piece[]) => (size ? l.reduce((a, x) => a + (size[x.k] ?? 0), 0) : 0),
+    left = list.filter((x) => !s.ready.has(x.k)),
+    jobs = list.flatMap((x) => jobOf(x.k) ?? []),
+    live = jobs.filter((j) => j.state !== "stop"),
+    err = jobs.find((j) => j.error)?.error,
+    mine = list.filter((x) => inBatch(x.k)),
+    got = mine.filter((x) => s.ready.has(x.k)).length,
+    now = live.find((j) => j.state !== "queue");
+  const body = live.length ? (
+    <div className="ofsec">
+      <Going
+        text={
+          !now
+            ? "تنتظر دورها"
+            : now.state === "wait"
+              ? "النت ضعيف، نحاول نكمّل…"
+              : `يتحمّل ${Math.min(got + 1, mine.length)} من ${mine.length}`
+        }
+        size={
+          s.list.filter((v) => v.ready && mine.some((x) => x.k === v.id)).reduce((a, v) => a + v.size, 0) +
+          (now?.size ?? 0)
+        }
+        pct={((got + (now?.pct ?? 0) / 100) / Math.max(1, mine.length)) * 100}
+        stop={() => stopAll(list.map((x) => x.k))}
+      />
+    </div>
+  ) : !left.length ? (
+    <Link className="ofrow ok" href={PAGE}>
+      <Ic n="check" />
+      <span className="oft">
+        <b>المقاطع محمّلة</b>
+        <span className="xs mut">{pieces(list.length)}، تشتغل بدون نت</span>
+      </span>
+      <span className="sm mut">شوفها</span>
+      <Ic n="next" />
+    </Link>
+  ) : (
+    <>
+      <button className="ofrow" onClick={() => ask(() => setSheet(true))}>
+        <Ic n="dl" />
+        <span className="oft">
+          <b>{left.length < list.length ? "حمّل باقي المقاطع" : "حمّل المقاطع"}</b>
+          <span className="xs mut">
+            {pieces(left.length)}
+            {sum(left) > 0 && ` · حوالي ${bytes(sum(left))}`}
+          </span>
+        </span>
+      </button>
+      {err && (
+        <p className="ofe sm ofsec" role="alert">
+          {err}
+        </p>
       )}
     </>
+  );
+  return (
+    <div ref={at}>
+      {body}
+      {box}
+      {sheet && <Choose name={name} list={left} sum={sum} onClose={() => setSheet(false)} />}
+    </div>
+  );
+}
+/** يختار وش يحمّل من الخانة: الشرح واللابات محددة، والتتوريال يحددها لو يبيها */
+function Choose({
+  name,
+  list,
+  sum,
+  onClose,
+}: {
+  name: string;
+  list: Piece[];
+  sum: (l: Piece[]) => number;
+  onClose: () => void;
+}) {
+  const dirs = groups(list, (x) => x.f),
+    extra = (f: string) => /توتوريال|تتوريال|tutorial/i.test(f),
+    [on, setOn] = useState(
+      () => new Set(dirs.map(([f]) => f).filter((f) => !extra(f) || dirs.every(([x]) => extra(x)))),
+    ),
+    [room, setRoom] = useState(Infinity);
+  useEffect(() => {
+    void navigator.storage
+      ?.estimate?.()
+      .then((e) => setRoom((e.quota ?? Infinity) - (e.usage ?? 0)))
+      .catch(() => {});
+  }, []);
+  const pick = list.filter((x) => on.has(x.f)),
+    need = sum(pick);
+  return (
+    <Sheet label="وش تبي تحمّل؟" tone="fit" onClose={onClose}>
+      <div className="ofch">
+        <p className="sm mut">
+          <Bd>{name}</Bd>
+          {dirs.length > 1 && <span style={{ display: "block" }}>شيل اللي ما تحتاجه عشان توفّر مساحة.</span>}
+        </p>
+        {dirs.map(([f, l]) => (
+          <label key={f}>
+            {dirs.length > 1 && (
+              <input
+                type="checkbox"
+                checked={on.has(f)}
+                onChange={() => {
+                  const x = new Set(on);
+                  if (!x.delete(f)) x.add(f);
+                  setOn(x);
+                }}
+              />
+            )}
+            <b>
+              <Bd>{f || (dirs.length > 1 ? "بدون مجلد" : "كل المقاطع")}</Bd>
+            </b>
+            <span className="sm mut">
+              {pieces(l.length)}
+              {sum(l) > 0 && ` · ${bytes(sum(l))}`}
+            </span>
+          </label>
+        ))}
+        {need > room && (
+          <p className="ofe sm" role="alert">
+            المساحة المتاحة للموقع في جهازك ما تكفي. اختر أقل، أو فضّ مساحة.
+          </p>
+        )}
+        <button
+          className="btn pri big"
+          disabled={!pick.length}
+          onClick={() => {
+            onClose();
+            void saveAll(pick.map((x) => x.k));
+          }}
+        >
+          <Ic n="dl" /> حمّل {pick.length ? pieces(pick.length) : ""}
+          {need > 0 && ` (${bytes(need)})`}
+        </button>
+      </div>
+    </Sheet>
   );
 }
 
@@ -129,8 +357,7 @@ const WHY = {
   clock: "تاريخ جوالك متغيّر. افتح الموقع والنت شغّال مرة وحدة.",
   part: "ما اكتمل تحميله.",
 };
-const pieces = (n: number) => count(n, "مقطع واحد", "مقطعين", "مقاطع", "مقطع"),
-  total = (l: Saved[]) => bytes(l.reduce((a, v) => a + v.size, 0)),
+const total = (l: Saved[]) => bytes(l.reduce((a, v) => a + v.size, 0)),
   byPlace = (a: Saved, b: Saved) => (a.place?.order ?? 1e6) - (b.place?.order ?? 1e6);
 /** يجمّع بنفس ترتيب القائمة */
 function groups<T>(list: T[], key: (x: T) => string) {
@@ -140,29 +367,17 @@ function groups<T>(list: T[], key: (x: T) => string) {
 }
 /** صفحة المقاطع المحمّلة: مادة، ثم تشابتر، ثم دروسه بترتيب المادة. كل شي فيها من الجهاز فتشتغل بدون نت */
 export function Downloads() {
-  const [list, setList] = useState<Saved[] | null>(null),
+  const { seen, list } = useSnap(),
     [cur, setCur] = useState<Saved | null>(null),
     [del, setDel] = useState<Saved[] | null>(null),
-    [course, setCourse] = useState(""),
-    [, bump] = useState(0);
+    [course, setCourse] = useState("");
   useEffect(() => {
-    const f = () => {
-      bump((n) => n + 1);
-      void saved()
-        .then(setList)
-        .catch(() => setList([]));
-    };
-    f();
-    const ask = () => void recheck(true).catch(() => {}),
-      off = onChange(f);
+    const ask = () => void recheck(true).catch(() => {});
     ask();
     window.addEventListener("online", ask);
-    return () => {
-      off();
-      window.removeEventListener("online", ask);
-    };
+    return () => window.removeEventListener("online", ask);
   }, []);
-  if (!list) return null;
+  if (!seen) return null;
   if (!list.length)
     return (
       <div className="card empty">
@@ -214,7 +429,7 @@ export function Downloads() {
             </span>
           </button>
           {why === "part" && !busy && (
-            <button className="btn s" onClick={() => void save(v.id)}>
+            <button className="btn s" onClick={() => void saveAll([v.id])}>
               كمّل
             </button>
           )}
@@ -337,7 +552,7 @@ export function Downloads() {
           onClose={() => setDel(null)}
           onYes={() => {
             if (del.some((v) => v.id === cur?.id)) setCur(null);
-            del.forEach((v) => pause(v.id));
+            stopAll(del.map((v) => v.id));
             void Promise.all(del.map((v) => drop(v.id))).then(() => toast("انحذف من جهازك"));
             setDel(null);
           }}
@@ -348,16 +563,7 @@ export function Downloads() {
 }
 /** سطر في لوحة الطالب، يظهر بس إذا عنده مقاطع محمّلة */
 export function SavedLink() {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    const f = () =>
-      void saved().then(
-        (l) => setN(l.length),
-        () => {},
-      );
-    f();
-    return onChange(f);
-  }, []);
+  const n = useSnap().list.length;
   if (!n) return null;
   return (
     <Link className="file" href={PAGE} style={{ color: "var(--ink)" }}>

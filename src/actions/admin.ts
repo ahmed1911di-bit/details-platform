@@ -799,6 +799,12 @@ export const siteSave = action(
     return ok;
   },
 );
+/** تحميل المقاطع ومشاهدتها بدون نت: تشغيل وإيقاف لكل المواد */
+export const offlineSet = action(cfg, z.object({ on: z.boolean() }), async ({ on }, user) => {
+  await saveSetting("offline", { on });
+  await audit(user, on ? "شغّل تحميل المقاطع" : "وقّف تحميل المقاطع");
+  return ok;
+});
 const courseBits = {
   name: line("اكتب اسم المادة", 80),
   nameAr: z.string().trim().max(120),

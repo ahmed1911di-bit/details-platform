@@ -7328,3 +7328,67 @@ summary.pexh {
   font-size: 14px;
   cursor: pointer;
 }
+.ofm {
+  color: var(--ok);
+}
+.ofrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 16px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.ofrow > svg.i:first-child {
+  flex: none;
+  color: var(--acct);
+}
+.ofrow.ok > svg.i:first-child,
+.ofrow.ok b {
+  color: var(--ok);
+}
+.ofsec {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+.sheet.fit .sbx {
+  height: auto;
+  max-height: 85dvh;
+}
+.ofch {
+  padding: 4px 20px 12px;
+}
+.ofch p {
+  margin: 0 0 6px;
+}
+.ofch label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.ofch label b {
+  flex: 1;
+  min-width: 0;
+}
+.ofch input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--pri);
+}
+.ofch .btn.big {
+  width: 100%;
+  margin-top: 16px;
+  justify-content: center;
+}

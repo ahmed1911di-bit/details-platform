@@ -56,6 +56,7 @@ import {
 } from "@/lib/content";
 import { bytes, duration } from "@/lib/fmt";
 import { DRILL, shortTitle } from "@/lib/labels";
+import { vkey } from "@/lib/offline-key";
 import { can } from "@/lib/perms";
 import { getSettings } from "@/lib/settings";
 
@@ -409,8 +410,11 @@ export default async function Lesson({ params, searchParams }: P) {
                   course={c.name}
                 />
               ) : null}
-              {user && i.type === "video" && x.asset?.status === "ready" && offline.items.includes(id) && (
+              {user && offline.on && i.type === "video" && x.asset?.status === "ready" && (
                 <SaveVideo key={`s${id}`} id={id} />
+              )}
+              {user && offline.on && i.type === "exam" && !mock && vid && vid.durationSec > 0 && (
+                <SaveVideo key={`s${vid.id}`} id={vkey(id, vid.mediaId)} />
               )}
             </div>
             {!v.own && !v.staff && i.isFree && (

@@ -21,7 +21,9 @@ import {
   readiness,
   sectionPlans,
   viewer,
+  savable,
 } from "@/lib/content";
+import { getSettings } from "@/lib/settings";
 import { fdate, freeN } from "@/lib/fmt";
 import { pendingGroups } from "@/lib/groups";
 
@@ -90,6 +92,7 @@ export default async function CoursePage({ params, searchParams }: P) {
   const tell = (cls: string) => (
     <NotifyMe courseId={c.id} course={c.name} contact={v.user?.phone ?? v.user?.email ?? ""} cls={cls} />
   );
+  const saves = v.own && v.user && (await getSettings()).offline.on ? await savable(t) : undefined;
   const hasIntro = intro[0]?.status === "ready";
   return (
     <>
@@ -235,6 +238,7 @@ export default async function CoursePage({ params, searchParams }: P) {
           plans={plans}
           slug={c.slug}
           bank={bank}
+          saves={saves}
           part={Number(sp.part) > 0 ? Math.floor(Number(sp.part)) - 1 : 0}
           open={open}
         />

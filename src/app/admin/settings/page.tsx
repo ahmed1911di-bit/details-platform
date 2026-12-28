@@ -2,7 +2,7 @@ import Link from "next/link";
 import { desc } from "drizzle-orm";
 import { Do, Pop, SayForm } from "@/components/admin/forms";
 import { Denied, guard, Title } from "@/components/admin/guard";
-import { FaqForm, LegalForm, SiteForm } from "@/components/admin/settings";
+import { FaqForm, LegalForm, OfflineSwitch, SiteForm } from "@/components/admin/settings";
 import { TabLinks } from "@/components/tabs";
 import { Empty, Ic } from "@/components/ui";
 import { db, testimonials } from "@/db";
@@ -32,6 +32,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
       </Title>
       <TabLinks list={TABS.map(([k, l]) => ({ href: `/admin/settings?t=${k}`, label: l, on: k === t }))} />
       {(t === "me" || t === "home") && <SiteForm key={t} part={t} site={st.site} assets={assets} />}
+      {t === "me" && <OfflineSwitch on={st.offline.on} />}
       {t === "says" && (
         <>
           <div className="row">

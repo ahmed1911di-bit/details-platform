@@ -26,6 +26,7 @@ import {
 import { currentUser, isStaff, type User } from "./auth";
 import { addDays, today } from "./fmt";
 import type { Badge } from "./labels";
+import { type Piece, vkey } from "./offline-key";
 import { can } from "./perms";
 
 export type Course = typeof courses.$inferSelect;
@@ -434,4 +435,44 @@ export async function viewer(courseId: string) {
       ? (await activeEnrollments(user!.id)).find((e) => e.courseId === courseId)!.expiresOn
       : null,
   };
+}
+
+/** المقاطع اللي تتحمّل في كل خانة: الدروس النازلة وفيديوهات حل الاختبارات. الاختبار التجريبي حله يطلع بعد ما يخلصه */
+export async function savable(t: Tree): Promise<Map<string, Piece[]>> {
+  const on = t.items.filter(
+    (i) => i.live && ((i.type === "video" && i.mediaId) || (i.type === "exam" && i.videoCount && !i.minutes)),
+  );
+  if (!on.length) return new Map();
+  const ids = on.map((i) => i.id),
+    [vs, ex] = await Promise.all([
+      db
+        .select({ id: items.id })
+        .from(items)
+        .innerJoin(mediaAssets, eq(mediaAssets.id, items.mediaId))
+        .where(and(inArray(items.id, ids), eq(items.type, "video"), eq(mediaAssets.status, "ready"))),
+      db
+        .select({ id: examVideos.itemId, m: examVideos.mediaId })
+        .from(examVideos)
+        .innerJoin(mediaAssets, eq(mediaAssets.id, examVideos.mediaId))
+        .where(and(inArray(examVideos.itemId, ids), eq(mediaAssets.status, "ready")))
+        .orderBy(asc(examVideos.position)),
+    ]);
+  const own = new Set(vs.map((x) => x.id)),
+    out = new Map<string, Piece[]>();
+  for (const s of t.sections) {
+    const l = s.items.flatMap((i) => {
+      const f = s.folders.find((x) => x.items.some((k) => k.id === i.id)),
+        top = (f?.parentId && s.folders.find((x) => x.id === f.parentId)) || f,
+        name = top?.name ?? "";
+      return own.has(i.id)
+        ? [{ k: vkey(i.id), f: name }]
+        : i.type === "exam"
+          ? ex
+              .filter((x) => x.id === i.id && on.some((o) => o.id === i.id))
+              .map((x) => ({ k: vkey(i.id, x.m), f: name }))
+          : [];
+    });
+    if (l.length) out.set(s.id, l);
+  }
+  return out;
 }

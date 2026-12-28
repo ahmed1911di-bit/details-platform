@@ -5,7 +5,7 @@
 import { spawn } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, open, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -313,6 +313,27 @@ export async function refreshAsset(a: Asset) {
       .update(mediaAssets)
       .set({ status: "failed", error: "تعذّرت معالجة الفيديو" })
       .where(eq(mediaAssets.id, a.id));
+}
+
+/** حجم المقطع اللي يتحمّل داخل الموقع (720 أو أقل)، تقريبي: من الملفات نفسها، أو من مدته عند Bunny */
+const SIZES = new Map<string, number>();
+export async function saveSize(a: Pick<Asset, "id" | "provider" | "durationSec">) {
+  if (a.provider === "bunny") return a.durationSec * 175_000;
+  const was = SIZES.get(a.id);
+  if (was) return was;
+  const hs = (await readdir(dir("hls", a.id)).catch(() => []))
+      .filter((x) => /^\d+$/.test(x))
+      .map(Number)
+      .sort((x, y) => x - y),
+    h = hs.filter((x) => x <= 720).at(-1) ?? hs[0];
+  if (!h) return 0;
+  const at = dir("hls", a.id, String(h)),
+    n = (await Promise.all((await readdir(at)).map((x) => stat(path.join(at, x))))).reduce(
+      (s, x) => s + x.size,
+      0,
+    );
+  SIZES.set(a.id, n);
+  return n;
 }
 
 /* ---------- التشغيل والتحميل ---------- */

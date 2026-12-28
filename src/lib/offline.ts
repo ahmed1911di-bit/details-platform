@@ -31,7 +31,13 @@ export type Saved = {
   pos: number;
   at: number;
 };
-export type Job = { id: string; pct: number; size: number; state: "run" | "wait" | "stop"; error?: string };
+export type Job = {
+  id: string;
+  pct: number;
+  size: number;
+  state: "queue" | "run" | "wait" | "stop";
+  error?: string;
+};
 export const PAGE = "/downloads",
   CACHE = "details-offline";
 const UID = "off_uid",
@@ -159,7 +165,7 @@ export async function recheck(force = false) {
   const mine = ls.get(CHECK) === null ? [] : await all().catch(() => []);
   if (!mine.length) return;
   try {
-    const r = await call("offlineCheck", { ids: mine.map((v) => v.id) });
+    const r = await call("offlineCheck", { keys: mine.map((v) => v.id) });
     ls.set(CHECK, String(Date.now()));
     ls.set(SEEN, String(r.now));
     ls.set(UID, r.uid);
@@ -168,7 +174,7 @@ export async function recheck(force = false) {
       if (v.uid !== r.uid || !until) await drop(v.id);
       else {
         const last = await get(v.id);
-        if (last) await put({ ...last, until, ...r.info[v.id] });
+        if (last) await put({ ...last, until, place: r.place[v.id] });
       }
     }
     tell();
@@ -243,11 +249,50 @@ const iv = (n: number) => {
   return b;
 };
 const stops = new Map<string, AbortController>();
-export function pause(id: string) {
-  stops.get(id)?.abort();
+/* الطابور: مقطع ورا مقطع، عشان اللي يخلص يصير جاهز على طول */
+const line: string[] = [];
+let busy = false;
+/** اللي طلبها في هذي المرة، عشان نقول له «6 من 20» */
+const batch = new Set<string>();
+export const inBatch = (id: string) => batch.has(id);
+export async function saveAll(ids: string[]) {
+  for (const id of ids) {
+    if (line.includes(id) || (jobs.has(id) && jobs.get(id)!.state !== "stop")) continue;
+    line.push(id);
+    batch.add(id);
+    jobs.set(id, { id, pct: 0, size: 0, state: "queue" });
+  }
+  tell();
+  if (busy) return;
+  busy = true;
+  try {
+    for (let id = line.shift(); id; id = line.shift()) {
+      const e = await save(id);
+      if (!e || e === "skip") continue;
+      // وقف بسبب النت أو المساحة: الباقي ما راح ينجح، فنوقف كله ويكمّل متى ما بغى
+      for (const x of line.splice(0)) jobs.delete(x);
+      break;
+    }
+  } finally {
+    busy = false;
+    batch.clear();
+    tell();
+  }
 }
-export async function save(id: string) {
-  if (jobs.has(id) && jobs.get(id)!.state !== "stop") return;
+export function stopAll(ids: string[]) {
+  for (const id of ids) {
+    const at = line.indexOf(id);
+    if (at >= 0) {
+      line.splice(at, 1);
+      jobs.delete(id);
+    }
+    batch.delete(id);
+    stops.get(id)?.abort();
+  }
+  tell();
+}
+/** فاضي = تم أو وقّفه بنفسه. skip = هذا المقطع بس ما ينفع. stop = مشكلة توقف الكل */
+async function save(id: string): Promise<"" | "skip" | "stop"> {
   const ac = new AbortController(),
     { signal } = ac;
   const set = (j: Partial<Job>) => {
@@ -270,7 +315,7 @@ export async function save(id: string) {
   void light();
   try {
     void navigator.storage?.persist?.().catch(() => false);
-    let info = await call("offlineGet", { itemId: id }),
+    let info = await call("offlineGet", { key: id }),
       p = await plan(info.url, signal);
     ls.set(UID, info.uid);
     ls.set(CHECK, String(Date.now()));
@@ -312,7 +357,7 @@ export async function save(id: string) {
     /** الرابط ينتهي بعد مدة: نجيب واحد جديد ونكمّل من نفس المكان */
     const renew = () =>
       (fresh ??= (async () => {
-        info = await call("offlineGet", { itemId: id });
+        info = await call("offlineGet", { key: id });
         p = await plan(info.url, signal);
         if (p.list !== v.list) throw new Error("changed");
       })().finally(() => (fresh = null)));
@@ -352,20 +397,26 @@ export async function save(id: string) {
     v = { ...v, ready: true, have: v.parts, at: Date.now() };
     await put(v);
     jobs.delete(id);
+    return "";
   } catch (e) {
     ac.abort();
     const stopped = (e as Error).name === "AbortError";
-    if (stopped) jobs.delete(id);
-    else
-      set({
-        state: "stop",
-        error:
-          (e as Error).name === "QuotaExceededError"
-            ? "ما فيه مساحة كافية في جهازك. فضّ مساحة وكمّل."
-            : e instanceof CallError
-              ? e.message
-              : "وقف التحميل. تأكد من النت وكمّل، واللي تحمّل محفوظ.",
-      });
+    if (stopped) {
+      jobs.delete(id);
+      return "";
+    }
+    set({
+      state: "stop",
+      error:
+        (e as Error).name === "QuotaExceededError"
+          ? "ما فيه مساحة كافية في جهازك. فضّ مساحة وكمّل."
+          : e instanceof CallError
+            ? e.message
+            : "وقف التحميل. تأكد من النت وكمّل، واللي تحمّل محفوظ.",
+    });
+    return e instanceof CallError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 429
+      ? "skip"
+      : "stop";
   } finally {
     document.removeEventListener("visibilitychange", light);
     void (lamp as { release(): Promise<void> } | null)?.release().catch(() => {});

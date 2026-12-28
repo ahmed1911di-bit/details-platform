@@ -93,6 +93,19 @@ export const Bar = ({ p, label = "نسبة الإنجاز" }: { p: number; label
 );
 export const Ring = ({ p, tone = "", children }: { p: number; tone?: string; children?: ReactNode }) => (
   <span className={`ring ${tone}`} style={{ ["--p" as string]: p }}>
+    <svg viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="28.5" />
+      {p > 0 && (
+        <circle
+          className="on"
+          cx="32"
+          cy="32"
+          r="28.5"
+          pathLength="100"
+          strokeDasharray={`${Math.min(100, p)} 100`}
+        />
+      )}
+    </svg>
     <b>{children ?? `${p}%`}</b>
   </span>
 );

@@ -1143,7 +1143,7 @@ body:has(.pvbar) .rbb {
   text-align: center;
   background:
     radial-gradient(closest-side, var(--card) 80%, transparent 81% 100%),
-    conic-gradient(var(--rc) calc(var(--p) * 1%), var(--card2) 0);
+    conic-gradient(var(--rc) calc(var(--p) * 1%), var(--card2) 0) no-repeat;
 }
 .bkring small {
   display: block;

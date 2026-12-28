@@ -5,11 +5,20 @@
 import type { HlsConfig, Loader, LoaderContext } from "hls.js";
 import { call, CallError } from "@/components/client";
 
+export type Place = {
+  courseId: string;
+  course: string;
+  section: string;
+  number: number | null;
+  folder: string;
+  order: number;
+};
 export type Saved = {
   id: string;
   uid: string;
   title: string;
-  course: string;
+  /** مكانه في المادة. فاضي في أول نسخة من التجربة لين يتصل بالنت */ place?: Place | null;
+  /** آخر مرة شغّله */ seen?: number;
   duration: number;
   /** آخر لحظة يشتغل فيها بدون نت */ until: number;
   /** كامل ولا باقي منه */ ready: boolean;
@@ -107,7 +116,7 @@ export async function savedOne(id: string) {
 }
 export const keepPos = async (id: string, pos: number) => {
   const v = await get(id);
-  if (v) await put({ ...v, pos });
+  if (v) await put({ ...v, pos, seen: Date.now() });
 };
 
 /* ---------- يبلّغ الصفحة بأي تغيير ---------- */
@@ -157,9 +166,9 @@ export async function recheck(force = false) {
     for (const v of mine) {
       const until = r.until[v.id];
       if (v.uid !== r.uid || !until) await drop(v.id);
-      else if (until !== v.until) {
+      else {
         const last = await get(v.id);
-        if (last) await put({ ...last, until });
+        if (last) await put({ ...last, until, ...r.info[v.id] });
       }
     }
     tell();
@@ -268,14 +277,15 @@ export async function save(id: string) {
     ls.set(SEEN, String(info.now));
     const old = await get(id);
     let v: Saved;
-    if (old && old.uid === info.uid && old.list === p.list) v = { ...old, until: info.until };
+    if (old && old.uid === info.uid && old.list === p.list)
+      v = { ...old, until: info.until, place: info.place };
     else {
       if (old) await drop(id);
       v = {
         id,
         uid: info.uid,
         title: info.title,
-        course: info.course,
+        place: info.place,
         duration: info.duration,
         until: info.until,
         ready: false,

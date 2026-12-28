@@ -3061,6 +3061,8 @@ test("التحميل داخل الموقع: للدروس المسموحة بس،
     const f = await c.call("offlineGet", { itemId: free.id });
     assert.equal(f.status, 200);
     assert.equal(f.body.uid, u.id);
+    assert.equal(f.body.place.course, c2.name);
+    assert.equal(f.body.place.number, 1, "يترتب تحت تشابتره في صفحة المحمّلة");
     assert.ok((await (await c.fetch(f.body.url)).text()).includes("#EXTM3U"));
     const end = addDays(today(), 3);
     await db.insert(enrollments).values({ userId: u.id, courseId: c2.id, source: "grant", expiresOn: end });

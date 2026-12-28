@@ -40,7 +40,16 @@ import { joinable, openGroup, pendingGroups } from "@/lib/groups";
 import { ApiError, bad, forbidden, missing } from "@/lib/api";
 import { HTML_STATE_MAX } from "@/lib/html";
 import { clientInfo, endSession, type User } from "@/lib/auth";
-import { accessTo, activeEnrollments, courseById, currentTerm, getItem, owns, planById } from "@/lib/content";
+import {
+  accessTo,
+  activeEnrollments,
+  courseById,
+  currentTerm,
+  getItem,
+  owns,
+  planById,
+  publicTree,
+} from "@/lib/content";
 import { planOf, isAuto, stepKey } from "@/lib/plan";
 import { env } from "@/lib/env";
 import { clock, today } from "@/lib/fmt";
@@ -109,15 +118,29 @@ async function offlineUntil(user: User, courseId: string, free: boolean) {
   const e = (await activeEnrollments(user.id)).find((x) => x.courseId === courseId);
   return e ? Math.min(cap, new Date(`${e.expiresOn}T23:59:59+03:00`).getTime()) : cap;
 }
+/** مكان الدرس في المادة، عشان صفحة المحمّلة تترتب مثل صفحة المادة */
+async function placeOf(itemId: string, courseId: string) {
+  const c = await courseById(courseId);
+  if (!c) return null;
+  const t = await publicTree(c),
+    order = t.items.findIndex((x) => x.id === itemId),
+    s = t.sections.find((x) => x.items.some((k) => k.id === itemId));
+  if (!s) return null;
+  return {
+    courseId,
+    course: c.name,
+    section: s.title,
+    number: s.kind === "chapter" ? s.number : null,
+    folder: s.folders.find((x) => x.items.some((k) => k.id === itemId))?.path ?? "",
+    order,
+  };
+}
 export const offlineGet = action("user", z.object({ itemId: id }), async ({ itemId }, user) => {
   await limit(`offline:${user.id}`, 60, 3600);
   const i = await openItem(user, itemId);
   if (i.type !== "video" || !(await readSettings()).offline.items.includes(itemId))
     throw forbidden("هذا الدرس ما ينفع تحميله");
-  const [[a], c] = await Promise.all([
-    i.mediaId ? db.select().from(mediaAssets).where(eq(mediaAssets.id, i.mediaId)) : [],
-    courseById(i.courseId),
-  ]);
+  const [a] = i.mediaId ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, i.mediaId)) : [];
   if (!a) throw missing("ما انرفع الفيديو للحين");
   return {
     uid: user.id,
@@ -125,19 +148,22 @@ export const offlineGet = action("user", z.object({ itemId: id }), async ({ item
     url: playbackUrl(a),
     duration: a.durationSec,
     title: i.title,
-    course: c?.name ?? "",
+    place: await placeOf(itemId, i.courseId),
     until: await offlineUntil(user, i.courseId, i.isFree),
   };
 });
 /** يتأكد من المقاطع المحمّلة كل ما رجع النت: اللي ما عاد يحق له ما يرجع له تاريخ */
 export const offlineCheck = action("user", z.object({ ids: z.array(id).max(500) }), async ({ ids }, user) => {
   const until: Record<string, number> = {},
+    now: Record<string, { title: string; place: Awaited<ReturnType<typeof placeOf>> }> = {},
     ok = new Set((await readSettings()).offline.items);
   for (const x of ids) {
     const i = ok.has(x) ? await getItem(x) : null;
-    if (i && (await accessTo(user, i)) === "open") until[x] = await offlineUntil(user, i.courseId, i.isFree);
+    if (!i || (await accessTo(user, i)) !== "open") continue;
+    until[x] = await offlineUntil(user, i.courseId, i.isFree);
+    now[x] = { title: i.title, place: await placeOf(x, i.courseId) };
   }
-  return { uid: user.id, now: Date.now(), until };
+  return { uid: user.id, now: Date.now(), until, info: now };
 });
 
 export const introVideo = action("any", z.object({ mediaId: id }), async ({ mediaId }) => {

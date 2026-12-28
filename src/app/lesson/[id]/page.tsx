@@ -25,6 +25,7 @@ import { coverOf } from "@/components/cover";
 import { QuizPanel } from "@/components/quiz-panel";
 import { BackLink } from "@/components/nav";
 import { HtmlView } from "@/components/html";
+import { SaveVideo } from "@/components/offline";
 import { FileButton, PdfView } from "@/components/pdf";
 import { Player, Stamps } from "@/components/player";
 import { Prose } from "@/components/prose";
@@ -102,7 +103,7 @@ export default async function Lesson({ params, searchParams }: P) {
         contact={user?.phone ?? user?.email ?? ""}
       />
     );
-  const [prog, fav, myNotes, survey, sent, videoOfCode, jar, faqs, { site }] = await Promise.all([
+  const [prog, fav, myNotes, survey, sent, videoOfCode, jar, faqs, { site, offline }] = await Promise.all([
     student
       ? db
           .select()
@@ -408,6 +409,9 @@ export default async function Lesson({ params, searchParams }: P) {
                   course={c.name}
                 />
               ) : null}
+              {user && i.type === "video" && x.asset?.status === "ready" && offline.items.includes(id) && (
+                <SaveVideo key={`s${id}`} id={id} />
+              )}
             </div>
             {!v.own && !v.staff && i.isFree && (
               <FreeEnd

@@ -7,6 +7,7 @@ import { ago } from "@/lib/fmt";
 import { call } from "./client";
 import type { IconName } from "./icons";
 import { ADMIN_GROUPS } from "@/lib/perms";
+import { lockAll, recheck } from "@/lib/offline";
 import { useTrap } from "./focus";
 import { useGlide } from "./glide";
 import { MenuGroup } from "./menu-group";
@@ -52,6 +53,7 @@ export function NotifRow({ n, onOpen }: { n: Notif; onOpen?: () => void }) {
 
 const out = async () => {
   await call("logout");
+  await lockAll().catch(() => {});
   window.location.replace("/");
 };
 type L = [href: string, icon: IconName, label: string];
@@ -331,7 +333,11 @@ export function Header({
     window.addEventListener("offline", f);
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production")
       navigator.serviceWorker.register("/sw.js").catch(() => {});
+    const re = () => void recheck().catch(() => {});
+    re();
+    window.addEventListener("online", re);
     return () => {
+      window.removeEventListener("online", re);
       window.removeEventListener("online", f);
       window.removeEventListener("offline", f);
     };
@@ -385,7 +391,9 @@ export function Header({
     <>
       {off && (
         <div className="offline" role="alert">
-          ما فيه اتصال بالإنترنت. بنرجع نحدّث الصفحة لما يرجع.
+          {path === "/downloads"
+            ? "ما فيه نت الحين، ومقاطعك المحمّلة تشتغل عادي."
+            : "ما فيه اتصال بالإنترنت. بنرجع نحدّث الصفحة لما يرجع."}
         </div>
       )}
       <header className="hd">

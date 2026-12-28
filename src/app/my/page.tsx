@@ -16,6 +16,7 @@ import {
   progress,
   questions,
 } from "@/db";
+import { SavedLink } from "@/components/offline";
 import { NotifyMe } from "@/components/waitlist";
 import { currentUser, isStaff } from "@/lib/auth";
 import {
@@ -142,6 +143,7 @@ export default async function My() {
           {waits.map((g) => (
             <GroupWait key={g.code} g={g} />
           ))}
+          <SavedLink />
           {last && (
             <Link
               className="card"

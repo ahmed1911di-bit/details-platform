@@ -4,7 +4,18 @@
  */
 import { readFile } from "node:fs/promises";
 import { and, asc, eq, gte, ilike, sql } from "drizzle-orm";
-import { bankExams, courses, db, dividers, folders, items, questions, sections, settings } from "../src/db";
+import {
+  bankExams,
+  courses,
+  db,
+  dividers,
+  folders,
+  items,
+  mediaAssets,
+  questions,
+  sections,
+  settings,
+} from "../src/db";
 
 type Data = {
   free: number[];
@@ -115,4 +126,28 @@ export async function seedDividers() {
     await tx.insert(settings).values({ key: DKEY, value: { at: new Date().toISOString() } });
   });
   console.log(`انضافت ${n} عناوين فاصلة نموذج`);
+}
+
+/** تجربة التحميل داخل الموقع: على درس واحد بس، أول شرح في Java 2 */
+export async function seedOffline() {
+  const [c] = await db.select().from(courses).where(eq(courses.slug, "java-2")),
+    [was] = await db.select().from(settings).where(eq(settings.key, "offline"));
+  if (!c || was) return;
+  const [i] = await db
+    .select({ id: items.id, title: items.title })
+    .from(items)
+    .innerJoin(mediaAssets, eq(mediaAssets.id, items.mediaId))
+    .where(
+      and(
+        eq(items.courseId, c.id),
+        eq(items.type, "video"),
+        eq(items.status, "published"),
+        eq(mediaAssets.status, "ready"),
+        ilike(items.title, "%Defining Classes%"),
+      ),
+    )
+    .limit(1);
+  if (!i) return console.log("تجربة التحميل: ما لقينا الدرس");
+  await db.insert(settings).values({ key: "offline", value: { items: [i.id] } });
+  console.log(`تجربة التحميل شغّالة على: ${i.title}`);
 }

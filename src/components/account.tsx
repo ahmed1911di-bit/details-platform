@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { call, Modal, Switch, toast, useAct } from "./client";
 import { OtpInput, PassInput } from "./login";
 import { passwordRules } from "@/lib/password-rules";
+import { lockAll } from "@/lib/offline";
 import { Ic } from "./ui";
 
 export function LogoutButton() {
@@ -11,6 +12,7 @@ export function LogoutButton() {
       className="btn danger"
       onClick={async () => {
         await call("logout");
+        await lockAll().catch(() => {});
         window.location.replace("/");
       }}
     >

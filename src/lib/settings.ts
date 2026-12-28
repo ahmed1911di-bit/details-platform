@@ -18,7 +18,13 @@ export type Site = {
 };
 export type Legal = { terms: string; privacy: string; refund: string; approved: boolean };
 export type Faq = { q: string; a: string }[];
-export type SettingsMap = { site: Site; legal: Legal; faq: Faq; folderTemplate: string[] };
+export type SettingsMap = {
+  site: Site;
+  legal: Legal;
+  faq: Faq;
+  folderTemplate: string[];
+  /** الدروس اللي ينفع تحميلها داخل الموقع */ offline: { items: string[] };
+};
 
 export const DEFAULTS: SettingsMap = {
   site: {
@@ -38,6 +44,7 @@ export const DEFAULTS: SettingsMap = {
   },
   legal: { terms: "", privacy: "", refund: "", approved: false },
   faq: [],
+  offline: { items: [] },
   folderTemplate: ["شرح التشابتر", "اللابات", "التتوريال"],
 };
 
@@ -48,6 +55,7 @@ export async function readSettings(): Promise<SettingsMap> {
     site: { ...DEFAULTS.site, ...m.site },
     legal: { ...DEFAULTS.legal, ...m.legal },
     faq: m.faq ?? DEFAULTS.faq,
+    offline: m.offline ?? DEFAULTS.offline,
     folderTemplate: m.folderTemplate ?? DEFAULTS.folderTemplate,
   };
 }

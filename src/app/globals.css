@@ -7129,3 +7129,55 @@ summary.pexh {
     animation: none;
   }
 }
+
+/* المقاطع المحمّلة */
+.ofp {
+  flex: 1 0 100%;
+  display: grid;
+  gap: 8px;
+}
+.ofp p,
+.ofe {
+  margin: 0;
+}
+.ofe {
+  flex: 1 0 100%;
+  color: var(--bad);
+}
+.lact > a.btn.ofl {
+  flex: 0 0 auto;
+}
+.ofs {
+  display: grid;
+  gap: 8px;
+  padding-inline-start: 20px;
+  margin: 0 0 16px;
+}
+.ofs svg {
+  width: 18px;
+  height: 18px;
+  vertical-align: -4px;
+}
+.ofc {
+  display: grid;
+  gap: 12px;
+}
+.ofc.on {
+  border-color: var(--pri);
+}
+.ofo {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.ofo:disabled {
+  cursor: default;
+}

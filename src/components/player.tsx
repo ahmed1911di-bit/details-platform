@@ -3,6 +3,7 @@ import type Hls from "hls.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clock } from "@/lib/fmt";
 import { call, type CallError, toast } from "./client";
+import { keepPos, localLoader, localUrl, lockOf, savedOne } from "@/lib/offline";
 import { VideoState } from "./video-state";
 import { Bd, Ic } from "./ui";
 
@@ -57,7 +58,7 @@ export function Player({
   track,
   duration = 0,
 }: {
-  source: { itemId: string; mediaId?: string } | { introId: string };
+  source: { itemId: string; mediaId?: string } | { introId: string } | { savedId: string };
   title: string;
   stamps?: Stamp[];
   start?: number;
@@ -83,7 +84,12 @@ export function Player({
     [q, setQ] = useState(-1),
     [full, setFull] = useState(false),
     [wait, setWait] = useState(false);
-  const key = "introId" in source ? source.introId : `${source.itemId}/${source.mediaId ?? ""}`;
+  const key =
+    "introId" in source
+      ? source.introId
+      : "savedId" in source
+        ? source.savedId
+        : `${source.itemId}/${source.mediaId ?? ""}`;
   const speed = useRef(1);
   useEffect(() => {
     speed.current = keptRate();
@@ -99,6 +105,10 @@ export function Player({
 
   const flush = useCallback(
     (last = false) => {
+      if ("savedId" in source && watched.current) {
+        watched.current = 0;
+        void keepPos(source.savedId, Math.floor(pos.current)).catch(() => {});
+      }
       if (track && watched.current) LAST.set(track, Math.floor(pos.current));
       if (!track || (!watched.current && !replayed.current.size && !last)) return;
       const body = {
@@ -111,7 +121,8 @@ export function Player({
       replayed.current.clear();
       void call("beat", body, last).catch(() => {});
     },
-    [track],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [track, key],
   );
 
   /** يحمّل الرابط الموقّع عند أول تشغيل فقط، ويجدده لو انتهى */
@@ -123,10 +134,14 @@ export function Player({
       setErr("");
       setCode(-1);
       try {
-        const r =
-          "introId" in source
+        const mine = "savedId" in source ? await savedOne(source.savedId) : null;
+        if ("savedId" in source && (!mine || lockOf(mine)))
+          throw new Error("المقطع مقفل. افتح الموقع والنت شغّال عشان يتجدد.");
+        const r = mine
+          ? { url: localUrl(mine.id), duration: mine.duration }
+          : "introId" in source
             ? await call("introVideo", { mediaId: source.introId })
-            : await call("video", source);
+            : await call("video", source as { itemId: string; mediaId?: string });
         const v = vid.current;
         if (!v) return;
         const { default: H } = await import("hls.js");
@@ -139,7 +154,12 @@ export function Player({
         };
         const at = Math.max(0, pos.current >= (r.duration || Infinity) - 3 ? 0 : pos.current);
         if (H.isSupported()) {
-          const h = new H({ startPosition: at, maxBufferLength: 40, capLevelToPlayerSize: true });
+          const h = new H({
+            startPosition: at,
+            maxBufferLength: 40,
+            capLevelToPlayerSize: true,
+            ...(mine && { loader: localLoader(mine) }),
+          });
           hls.current = h;
           h.on(H.Events.MANIFEST_PARSED, () => {
             setLevels(h.levels.map((l, i) => ({ h: l.height, i })).filter((l) => l.h));

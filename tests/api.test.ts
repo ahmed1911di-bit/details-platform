@@ -3042,3 +3042,39 @@ test("العناوين الفاصلة: مكانها بين الدروس، وال
   assert.notEqual((await new Client().call("dividerAdd", { sectionId: s.id, title: "x" })).status, 200);
   await db.delete(sections).where(inArray(sections.title, [title]));
 });
+
+test("التحميل داخل الموقع: للدروس المسموحة بس، ولصاحب الاشتراك، وبتاريخ ينتهي", async () => {
+  const [was] = await db.select().from(settings).where(eq(settings.key, "offline"));
+  const put = (list: string[]) =>
+    db
+      .insert(settings)
+      .values({ key: "offline", value: { items: list } })
+      .onConflictDoUpdate({ target: settings.key, set: { value: { items: list } } });
+  try {
+    await put([free.id, paid.id]);
+    const c = new Client(),
+      ph = rnd();
+    await c.login(ph);
+    const [u] = await db.select().from(users).where(eq(users.phone, ph));
+    assert.equal((await visitor.call("offlineGet", { itemId: free.id })).status, 401, "لازم حساب");
+    assert.equal((await c.call("offlineGet", { itemId: paid.id })).status, 403, "المدفوع لغير المشترك");
+    const f = await c.call("offlineGet", { itemId: free.id });
+    assert.equal(f.status, 200);
+    assert.equal(f.body.uid, u.id);
+    assert.ok((await (await c.fetch(f.body.url)).text()).includes("#EXTM3U"));
+    const end = addDays(today(), 3);
+    await db.insert(enrollments).values({ userId: u.id, courseId: c2.id, source: "grant", expiresOn: end });
+    const p = await c.call("offlineGet", { itemId: paid.id });
+    assert.equal(p.body.until, new Date(`${end}T23:59:59+03:00`).getTime(), "ما يتعدى آخر يوم في اشتراكه");
+    const ids = [free.id, paid.id];
+    assert.deepEqual(Object.keys((await c.call("offlineCheck", { ids })).body.until).sort(), [...ids].sort());
+    await db.update(enrollments).set({ revokedAt: new Date() }).where(eq(enrollments.userId, u.id));
+    assert.deepEqual(Object.keys((await c.call("offlineCheck", { ids })).body.until), [free.id]);
+    await put([]);
+    assert.equal((await c.call("offlineGet", { itemId: free.id })).status, 403, "درس ما هو مسموح");
+    assert.deepEqual((await c.call("offlineCheck", { ids })).body.until, {});
+    assert.ok((await (await fetch(`${URL_}/sw.js`)).text()).includes("/downloads"));
+  } finally {
+    await put((was?.value as { items: string[] })?.items ?? []);
+  }
+});

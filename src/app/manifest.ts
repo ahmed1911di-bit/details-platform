@@ -13,6 +13,6 @@ export default (): MetadataRoute.Manifest => ({
   icons: [
     { src: "/icons/app-192.png", sizes: "192x192", type: "image/png" },
     { src: "/icons/app-512.png", sizes: "512x512", type: "image/png" },
-    { src: "/icons/app-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    { src: "/icons/app-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
   ],
 });

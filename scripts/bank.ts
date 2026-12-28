@@ -3,8 +3,8 @@
  * بعدها كل التعديل من لوحة التحكم، وتشغيله مرة ثانية ما يغير شيء.
  */
 import { readFile } from "node:fs/promises";
-import { and, eq, sql } from "drizzle-orm";
-import { bankExams, courses, db, questions, settings } from "../src/db";
+import { and, asc, eq, gte, ilike, sql } from "drizzle-orm";
+import { bankExams, courses, db, dividers, folders, items, questions, sections, settings } from "../src/db";
 
 type Data = {
   free: number[];
@@ -69,4 +69,50 @@ export async function seedLevels() {
     await tx.insert(settings).values({ key: LKEY, value: { at: new Date().toISOString() } });
   });
   console.log(`تصنفت ${Object.keys(d).length} سؤال حسب الصعوبة وانضافت التلميحات`);
+}
+
+/** عناوين فاصلة نموذج في أول تشابتر من Java 2، عشان يشوف شكلها ويعدلها. مرة وحدة، وما تنضاف إذا عنده عناوين */
+const DKEY = "dividers-sample",
+  SAMPLE: [string, string][] = [
+    ["الأساسيات", ""],
+    ["Constructors", "Part 7 )%Constructors"],
+    ["الملخص", "ملخص التشابتر"],
+  ];
+export async function seedDividers() {
+  const [c] = await db.select().from(courses).where(eq(courses.slug, "java-2")),
+    [was] = await db.select().from(settings).where(eq(settings.key, DKEY));
+  if (!c || was) return;
+  const [sec] = await db
+    .select()
+    .from(sections)
+    .where(and(eq(sections.courseId, c.id), eq(sections.kind, "chapter"), eq(sections.number, 1)));
+  const [fo] = sec
+    ? await db.select().from(folders).where(eq(folders.sectionId, sec.id)).orderBy(asc(folders.position))
+    : [];
+  if (!fo) return;
+  let n = 0;
+  await db.transaction(async (tx) => {
+    const [have] = await tx.select().from(dividers).where(eq(dividers.sectionId, sec.id)).limit(1);
+    if (!have)
+      for (const [title, like] of SAMPLE) {
+        const [to] = await tx
+          .select()
+          .from(items)
+          .where(and(eq(items.folderId, fo.id), ilike(items.title, `%${like}%`)))
+          .orderBy(asc(items.position))
+          .limit(1);
+        if (!to) continue;
+        for (const t of [items, dividers])
+          await tx
+            .update(t)
+            .set({ position: sql`${t.position} + 1` })
+            .where(and(eq(t.sectionId, sec.id), gte(t.position, to.position)));
+        await tx
+          .insert(dividers)
+          .values({ sectionId: sec.id, folderId: fo.id, title, position: to.position });
+        n++;
+      }
+    await tx.insert(settings).values({ key: DKEY, value: { at: new Date().toISOString() } });
+  });
+  console.log(`انضافت ${n} عناوين فاصلة نموذج`);
 }

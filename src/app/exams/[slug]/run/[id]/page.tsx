@@ -31,7 +31,9 @@ export default async function Page({ params }: { params: Promise<{ slug: string;
             ? `${base}?t=bad`
             : k === "again"
               ? base
-              : `${base}/start?mode=${k}`;
+              : k === "mix"
+                ? `${base}?t=mix`
+                : `${base}/start?mode=${k}`;
   if (!items.length) redirect(base);
   // كل الأسئلة من تشابتر واحد: الرجوع لشرحه على طول
   const chs = new Set(items.map((x) => x.chapter)),

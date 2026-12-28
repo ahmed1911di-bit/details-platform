@@ -3,9 +3,11 @@ import {
   chapterNames,
   examSize,
   gate,
+  MINUTES,
   openRun,
   opens,
   pastRuns,
+  poolOf,
   savedOf,
   statsOf,
   type BankExam,
@@ -14,7 +16,7 @@ import {
 import type { User } from "@/lib/auth";
 import type { Course } from "@/lib/content";
 import { fdateS, questionsN } from "@/lib/fmt";
-import { BankGo } from "./bank";
+import { BankGo, BankSetup } from "./bank";
 import type { IconName } from "./icons";
 import { TabLinks } from "./tabs";
 import { Bd, Empty, Ic } from "./ui";
@@ -176,7 +178,7 @@ export async function BankHome({
             (k !== "mock" || exams.some((e) => e.kind === "mock")) &&
             ((k !== "ch" && k !== "mix") || chs.length > 0),
         ).map(([k, t, ic]) => ({
-          href: k === "ch" ? base : k === "mix" ? `${base}/start?mode=mix` : `${base}?t=${k}`,
+          href: k === "ch" ? base : `${base}?t=${k}`,
           label: (
             <>
               <Ic n={ic} />
@@ -256,6 +258,32 @@ export async function BankHome({
           )}
         </>
       )}
+      {tab === "mix" &&
+        (!u ? (
+          <Empty>
+            <p>سجّل دخولك عشان نصحح لك ونحفظ نتائجك.</p>
+            <Link className="btn pri" href={`/login?next=${encodeURIComponent(`${base}?t=mix`)}`}>
+              تسجيل / دخول
+            </Link>
+          </Empty>
+        ) : !mine.some((q) => q.chapter !== null) ? (
+          <Empty>
+            <p>هذا الجزء يفتح لك مع الاشتراك في المادة.</p>
+            <Link className="btn pri" href={`/courses/${c.slug}`}>
+              شوف المادة
+            </Link>
+          </Empty>
+        ) : (
+          <BankSetup
+            mode="mix"
+            pool={poolOf(bank, g)}
+            minutes={MINUTES}
+            chapters={chs.map((n) => ({ n, title: names.get(n) ?? "", locked: !opens(g, n) }))}
+            courseId={c.id}
+            slug={c.slug}
+            open={run && { title: run.title, answered }}
+          />
+        ))}
       {(tab === "past" || tab === "mock") && (
         <>
           {tab === "past" && exams.some((e) => e.kind === "past") && (

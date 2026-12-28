@@ -55,7 +55,7 @@ function Ask({ b, way }: { b: NonNullable<PStep["bank"]>; way: Way }) {
   );
 }
 const lessonsN = (n: number) => count(n, "درس واحد", "درسان", "دروس", "درسًا");
-/** الخطة: شريط فوق يقول وين وصلت ووش التالي، وخطوات مقفلة إلا اللي عليها الدور */
+/** الخطة: شريط فوق يقول وين وصلت ووش التالي، وخطوات مقفلة يفتحها بنفسه */
 export function PlanView({
   planId,
   intro,
@@ -87,7 +87,6 @@ export function PlanView({
     next = all.find((s) => !d.has(s.key)),
     full = n === all.length;
   const box = useRef<HTMLDivElement>(null),
-    start = useRef(canTick && n ? next?.key : all[0]?.key),
     bar = useRef<HTMLDivElement>(null),
     [stuck, setStuck] = useState(false);
   useEffect(() => {
@@ -99,20 +98,14 @@ export function PlanView({
     return () => o.disconnect();
   }, []);
   const KEY = `plan-way:${planId}`;
-  const choose = (w: Way) => {
-    const steps = phases.flatMap((p) => p.steps),
-      to = w === "all" ? steps : arrange(steps, w, left).groups.flatMap((g) => g.steps);
-    start.current = to.find((x) => !d.has(x.key))?.key;
-    setWay(w);
-  };
   useEffect(() => {
     try {
       const w = localStorage.getItem(KEY) as Way | null;
-      if (many && w && WAYS.some(([k]) => k === w)) choose(w);
+      if (many && w && WAYS.some(([k]) => k === w)) setWay(w);
     } catch {
       /* بدون تخزين */
     }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [KEY, many]);
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
@@ -126,19 +119,18 @@ export function PlanView({
   }, [way]);
   const el = (k: string) =>
     box.current?.querySelector<HTMLDetailsElement>(`details[data-k="${CSS.escape(k)}"]`);
-  const goTo = (k: string, scroll = true) => {
+  const goTo = (k: string) => {
     const e = el(k);
     if (!e) return;
     if (!e.open) slideTo(e, true);
-    if (scroll)
-      setTimeout(
-        () =>
-          e.scrollIntoView({
-            block: "start",
-            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-          }),
-        60,
-      );
+    setTimeout(
+      () =>
+        e.scrollIntoView({
+          block: "start",
+          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        }),
+      60,
+    );
   };
   const tick = async (k: string) => {
     const v = !d.has(k),
@@ -154,12 +146,10 @@ export function PlanView({
       return;
     }
     if (!v) return;
-    // خلصها: تنقفل، وتنفتح اللي بعدها
-    const e = el(k),
-      to = all.find((s) => !now.has(s.key));
+    // خلصها: تنقفل. واللي بعدها يفتحها بنفسه أو من زر «كمّل»
+    const e = el(k);
     if (e?.open) slideTo(e, false);
-    if (to) goTo(to.key, false);
-    else toast("خلصت الخطة كاملة!");
+    if (all.every((s) => now.has(s.key))) toast("خلصت الخطة كاملة!");
   };
   let i = 0;
   return (
@@ -175,7 +165,7 @@ export function PlanView({
                 aria-checked={way === k}
                 key={k}
                 onClick={() => {
-                  choose(k);
+                  setWay(k);
                   try {
                     localStorage.setItem(KEY, k);
                   } catch {
@@ -214,7 +204,7 @@ export function PlanView({
         </>
       )}
       {intro && (
-        <details className="card fold1 pintro" open={!n}>
+        <details className="card fold1 pintro" open>
           <summary>
             <Ic n="note" />
             <b>قبل ما تبدأ</b>
@@ -275,7 +265,7 @@ export function PlanView({
                         <span>{no}</span>
                       </span>
                     )}
-                    <details data-k={s.key} open={!many || start.current === s.key}>
+                    <details data-k={s.key} open={all.length === 1}>
                       <summary>
                         <span>
                           <b>

@@ -18,6 +18,29 @@ const keptRate = () => {
     return 1;
   }
 };
+/** كم ثانية يقدّم ويرجع، وتنحفظ مثل السرعة */
+const STEPS = [5, 10, 15, 30],
+  SKEY = "vstep";
+const keptStep = () => {
+  try {
+    const s = +(localStorage.getItem(SKEY) ?? 10);
+    return STEPS.includes(s) ? s : 10;
+  } catch {
+    return 10;
+  }
+};
+/** سهم دائري داخله عدد الثواني */
+const Turn = ({ n, fw }: { n: number; fw?: boolean }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      d="M12 5a7.5 7.5 0 1 1-7.1 5.1M12 1.8 8.6 5 12 8.2"
+      transform={fw ? "matrix(-1 0 0 1 24 0)" : undefined}
+    />
+    <text x="12" y="15.3">
+      {n}
+    </text>
+  </svg>
+);
 const BUCKET = 10;
 /** قناة بسيطة بين المشغّل وبقية الصفحة (الملاحظات والفواصل) */
 export const playerNow = () => (window as unknown as { __pt?: number }).__pt ?? 0;
@@ -55,6 +78,7 @@ export function Player({
     [code, setCode] = useState(-1),
     [idle, setIdle] = useState(false);
   const [rate, setRate] = useState(1),
+    [step, setStep] = useState(10),
     [levels, setLevels] = useState<{ h: number; i: number }[]>([]),
     [q, setQ] = useState(-1),
     [full, setFull] = useState(false),
@@ -64,6 +88,7 @@ export function Player({
   useEffect(() => {
     speed.current = keptRate();
     setRate(speed.current);
+    setStep(keptStep());
   }, []);
   const pos = useRef(start),
     watched = useRef(0),
@@ -265,8 +290,8 @@ export function Player({
     const m: Record<string, () => void> = {
       " ": toggle,
       k: toggle,
-      ArrowRight: () => seek(pos.current + 5),
-      ArrowLeft: () => seek(pos.current - 5),
+      ArrowRight: () => seek(pos.current + step),
+      ArrowLeft: () => seek(pos.current - step),
       l: () => seek(pos.current + 10),
       j: () => seek(pos.current - 10),
       f: () => void fullscreen(),
@@ -361,22 +386,14 @@ export function Player({
         </button>
       )}
       {state === "ready" &&
-        [-10, 10].map((d) => (
+        [-step, step].map((d) => (
           <button
-            key={d}
+            key={d < 0 ? "bk" : "fw"}
             className={`jump ${d < 0 ? "bk" : "fw"}`}
             onClick={() => jump(d)}
-            aria-label={d < 0 ? "رجوع 10 ثواني" : "تقديم 10 ثواني"}
+            aria-label={`${d < 0 ? "رجوع" : "تقديم"} ${step} ثانية`}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M12 5a7.5 7.5 0 1 1-7.1 5.1M12 1.8 8.6 5 12 8.2"
-                transform={d > 0 ? "matrix(-1 0 0 1 24 0)" : undefined}
-              />
-              <text x="12" y="15.3">
-                10
-              </text>
-            </svg>
+            <Turn n={step} fw={d > 0} />
           </button>
         ))}
       {state === "error" && <VideoState status={code} message={err} onRetry={toggle} />}
@@ -409,6 +426,28 @@ export function Player({
             {clock(t)} / {clock(len)}
           </span>
           <span className="sp" />
+          <span className="vstep" title="ثواني التقديم والرجوع">
+            <Turn n={step} fw />
+            <select
+              value={step}
+              onChange={(e) => {
+                const s = +e.target.value;
+                setStep(s);
+                try {
+                  localStorage.setItem(SKEY, String(s));
+                } catch {
+                  /* بدون تخزين */
+                }
+              }}
+              aria-label="ثواني التقديم والرجوع"
+            >
+              {STEPS.map((s) => (
+                <option key={s} value={s}>
+                  {s} {s > 10 ? "ثانية" : "ثواني"}
+                </option>
+              ))}
+            </select>
+          </span>
           <select
             value={rate}
             onChange={(e) => {

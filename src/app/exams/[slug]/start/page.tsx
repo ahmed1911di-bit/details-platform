@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { BankSetup, type Pool } from "@/components/bank";
+import { notFound, redirect } from "next/navigation";
+import { BankSetup } from "@/components/bank";
 import { BackLink } from "@/components/nav";
 import { PageTop } from "@/components/pagetop";
 import { Bd, Ic, Lock, NeedLogin } from "@/components/ui";
@@ -15,6 +15,7 @@ import {
   MINUTES,
   openRun,
   opens,
+  poolOf,
 } from "@/lib/bank";
 import { courseBySlug, viewer } from "@/lib/content";
 
@@ -37,8 +38,10 @@ export default async function Start({ params, searchParams }: P) {
   ]);
   const ch = q.ch && /^\d{1,2}$/.test(q.ch) ? +q.ch : undefined,
     e = q.exam ? exams.find((x) => x.id === q.exam) : undefined,
-    mode = e ? "exam" : ch !== undefined ? "ch" : q.mode === "scn" ? "scn" : "mix";
+    mode = e ? "exam" : ch !== undefined ? "ch" : "scn";
   if (q.exam && !e) notFound();
+  // «اصنع اختبارك» صار تبويب داخل البنك
+  if (mode === "scn" && q.mode !== "scn") redirect(`${base}?t=mix`);
   const chs = [...new Set(all.flatMap((x) => (x.chapter === null ? [] : [x.chapter])))].sort((a, b) => a - b);
   if (ch !== undefined && !chs.includes(ch)) notFound();
   const course = await lessonsAt(c, ch);
@@ -65,16 +68,6 @@ export default async function Start({ params, searchParams }: P) {
       </Lock>
     );
   if (!me) return <NeedLogin next={here} />;
-  const pool: Pool = [];
-  for (const x of all) {
-    if (x.chapter === null || !opens(g, x.chapter)) continue;
-    const k = { ch: x.chapter, kind: x.kind, diff: x.diff, top: x.level === "top", fin: x.fin },
-      old = pool.find(
-        (p) => p.ch === k.ch && p.kind === k.kind && p.diff === k.diff && p.top === k.top && p.fin === k.fin,
-      );
-    if (old) old.n++;
-    else pool.push({ ...k, n: 1 });
-  }
   const open = run && {
       title: run.title,
       answered: Object.keys(run.ans).length > 0 || Object.keys(run.marks).length > 0,
@@ -86,15 +79,7 @@ export default async function Start({ params, searchParams }: P) {
       <PageTop
         art={e ? "doc" : mode === "scn" ? "chat" : "check"}
         title={
-          e ? (
-            <Bd>{e.title}</Bd>
-          ) : ch !== undefined ? (
-            <bdi dir="ltr">Chapter {ch}</bdi>
-          ) : mode === "scn" ? (
-            "أسئلة السيناريو"
-          ) : (
-            "اصنع اختبارك"
-          )
+          e ? <Bd>{e.title}</Bd> : ch !== undefined ? <bdi dir="ltr">Chapter {ch}</bdi> : "أسئلة السيناريو"
         }
         sub={
           e ? (
@@ -105,10 +90,8 @@ export default async function Start({ params, searchParams }: P) {
             )
           ) : name ? (
             <Bd>{name}</Bd>
-          ) : mode === "scn" ? (
-            "مواقف قصيرة، وتختار وش اللي يصير."
           ) : (
-            "كل مرة تطلع لك أسئلة مختلفة، ونبدأ باللي ما مرّت عليك."
+            "مواقف قصيرة، وتختار وش اللي يصير."
           )
         }
       >
@@ -162,11 +145,11 @@ export default async function Start({ params, searchParams }: P) {
           ) : (
             <BankSetup
               key={ch ?? mode}
-              mode={mode as "ch" | "mix" | "scn"}
+              mode={mode as "ch" | "scn"}
               ch={ch}
               from={q.from === "top" || q.from === "final" ? q.from : undefined}
               n={q.n && /^[1-9]\d?$/.test(q.n) ? +q.n : undefined}
-              pool={pool}
+              pool={poolOf(all, g)}
               minutes={MINUTES}
               chapters={chs
                 .filter((n) => ch === undefined || n === ch)

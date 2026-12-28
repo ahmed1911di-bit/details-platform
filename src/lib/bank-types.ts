@@ -1,3 +1,4 @@
+import type { Diff, QKind } from "./labels";
 /** أشكال بيانات الأسئلة. أنواع فقط، فتنستخدم في الخادم والمتصفح */
 
 /** خطأ واحد في سؤال «صحّح الخطأ» */
@@ -99,3 +100,5 @@ export type Marks = {
   me?: Record<string, boolean>;
   rub?: number[];
 };
+/** كم سؤال من كل نوع، لكل تشابتر ومصدر */
+export type Pool = { ch: number; kind: QKind; diff: Diff; top: boolean; fin: boolean; n: number }[];

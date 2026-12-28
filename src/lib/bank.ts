@@ -10,7 +10,7 @@ import {
   type AnswerValue,
   type BankSec,
 } from "@/db";
-import type { Marks } from "./bank-types";
+import type { Marks, Pool } from "./bank-types";
 import { bad, missing } from "./api";
 import type { User } from "./auth";
 import { full, grade, needsJava, pubQ, reveal, solved, toBQ, type BQ } from "./bank-q";
@@ -120,6 +120,20 @@ export async function gate(user: User | null, c: Course): Promise<Gate> {
 /** المشترك يفتح كل شيء، وغيره التشابترات المجانية بس */
 export const opens = (g: Gate, ch: number | null) => g.own || (ch !== null && g.free.has(ch));
 
+/** عدد الأسئلة المفتوحة له، مجموعة حسب التشابتر والنوع والصعوبة والمصدر */
+export function poolOf(l: Lite[], g: Gate) {
+  const pool: Pool = [];
+  for (const x of l) {
+    if (x.chapter === null || !opens(g, x.chapter)) continue;
+    const k = { ch: x.chapter, kind: x.kind, diff: x.diff, top: x.level === "top", fin: x.fin },
+      old = pool.find(
+        (p) => p.ch === k.ch && p.kind === k.kind && p.diff === k.diff && p.top === k.top && p.fin === k.fin,
+      );
+    if (old) old.n++;
+    else pool.push({ ...k, n: 1 });
+  }
+  return pool;
+}
 /* ---------- اختيار الأسئلة ---------- */
 const shuffle = <T>(l: T[]) => {
   const a = [...l];

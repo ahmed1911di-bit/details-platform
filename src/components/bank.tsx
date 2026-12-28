@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AnswerValue } from "@/db/schema";
 import type { RunItem } from "@/lib/bank";
+import type { Pool } from "@/lib/bank-types";
 import { emptyA, full, type Reveal } from "@/lib/bank-q";
 import { clock, minutesN, questionsN } from "@/lib/fmt";
 import { DIFF_KEYS, DIFFS, QKIND, QKINDS, type Diff, type QKind } from "@/lib/labels";
@@ -19,8 +20,6 @@ const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
 /* ---------- قبل البداية ---------- */
-/** كم سؤال من كل نوع، لكل تشابتر ومصدر */
-export type Pool = { ch: number; kind: QKind; diff: Diff; top: boolean; fin: boolean; n: number }[];
 export type From = "all" | "top" | "final";
 export type SetupProps = {
   courseId: string;
@@ -39,7 +38,7 @@ export type SetupProps = {
     }
   | { mode: "exam"; examId: string; n: number; suggest: number }
 );
-/** يختار التشابترات والأنواع والعدد والمؤقت */
+/** جاهز من البداية: التشابترات والعدد قدامه، والباقي داخل «خيارات أكثر» */
 export function BankSetup(p: SetupProps) {
   const r = useRouter(),
     exam = p.mode === "exam",
@@ -49,7 +48,7 @@ export function BankSetup(p: SetupProps) {
     [off, setOff] = useState<QKind[]>([]),
     [from, setFrom] = useState<From>((!exam && p.from) || "all"),
     [diffs, setDiffs] = useState<Diff[]>([]),
-    [n, setN] = useState((!exam && p.n) || 15),
+    [n, setN] = useState((!exam && p.n) || 20),
     [all, setAll] = useState(p.mode === "ch" && !p.n),
     [timed, setTimed] = useState(false),
     [mins, setMins] = useState(0),
@@ -73,6 +72,57 @@ export function BankSetup(p: SetupProps) {
           )
         : 5,
     time = mins || guess;
+  const every = chs.length === open.length;
+  /** كلها مختارة وضغط واحد: يبي هذا بس. وإذا شال آخر واحد ترجع كلها */
+  const pick = (c: number) => {
+    const l = every ? [c] : chs.includes(c) ? chs.filter((x) => x !== c) : [...chs, c];
+    setChs(l.length ? l : open);
+  };
+  const picked =
+    [
+      from === "top" && "المهم جدًا",
+      from === "final" && "أسئلة الفاينل",
+      ...diffs.map((d) => DIFFS[d].label),
+      kinds.some((k) => off.includes(k)) && "أنواع محددة",
+      timed && minutesN(time),
+    ]
+      .filter(Boolean)
+      .join("، ") || (exam || p.mode === "scn" ? "المؤقت" : "الصعوبة، النوع، المؤقت");
+  const clockBox = (
+    <fieldset>
+      <legend>المؤقت</legend>
+      <div className="bksw">
+        <span className="sp">
+          <b>حل بمؤقت</b>
+          <small>{timed ? "إذا خلص الوقت تطلع لك النتيجة" : "بدون وقت، خذ راحتك"}</small>
+        </span>
+        <Switch on={timed} set={setTimed} label="حل بمؤقت" />
+      </div>
+      {timed && (
+        <div className="bknum" style={{ marginTop: 12 }}>
+          <button
+            type="button"
+            className="btn icon"
+            onClick={() => setMins(Math.max(5, time - 5))}
+            aria-label="وقت أقل"
+          >
+            −
+          </button>
+          <output aria-live="polite" className="w">
+            {minutesN(time)}
+          </output>
+          <button
+            type="button"
+            className="btn icon"
+            onClick={() => setMins(Math.min(300, time + 5))}
+            aria-label="وقت أكثر"
+          >
+            +
+          </button>
+        </div>
+      )}
+    </fieldset>
+  );
   const go = async () => {
     setBusy(true);
     try {
@@ -104,145 +154,42 @@ export function BankSetup(p: SetupProps) {
         else void go();
       }}
     >
-      {!exam && p.mode !== "scn" && (
-        <fieldset>
-          <legend>مصدر الأسئلة</legend>
-          <div className="bkseg" role="radiogroup" aria-label="مصدر الأسئلة">
-            {(
-              [
-                ["all", "كل الأسئلة"],
-                ["top", "المهم جدًا"],
-                ["final", "أسئلة الفاينل"],
-              ] as const
-            )
-              .filter(([k]) => k === "all" || sum(has(k)))
-              .map(([k, t]) => (
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={from === k}
-                  key={k}
-                  onClick={() => setFrom(k)}
-                >
-                  {t} <b>{sum(has(k))}</b>
-                </button>
-              ))}
-          </div>
-        </fieldset>
-      )}
-      {!exam && p.mode !== "scn" && (
-        <fieldset>
-          <legend>الصعوبة</legend>
-          <div className="bkseg" role="group" aria-label="الصعوبة">
-            <button type="button" aria-pressed={!diffs.length} onClick={() => setDiffs([])}>
-              الكل <b>{sum(bySrc)}</b>
-            </button>
-            {DIFF_KEYS.map((k) => {
-              const c = sum(bySrc.filter((x) => x.diff === k)),
-                on = diffs.includes(k);
-              return (
-                <button
-                  type="button"
-                  key={k}
-                  aria-pressed={on}
-                  disabled={!c && !on}
-                  onClick={() => {
-                    const l = on ? diffs.filter((x) => x !== k) : [...diffs, k];
-                    setDiffs(l.length === DIFF_KEYS.length ? [] : l);
-                  }}
-                >
-                  {DIFFS[k].label} <b>{c}</b>
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-      )}
       {!exam && p.mode !== "ch" && p.chapters.length > 1 && (
         <fieldset>
           <legend>التشابترز</legend>
-          <div className="bkpk two">
+          <div className="bkchs" role="group" aria-label="التشابترز">
+            <button type="button" aria-pressed={every} onClick={() => setChs(open)}>
+              الكل
+            </button>
             {p.chapters.map((c) => (
-              <label key={c.n}>
-                <input
-                  type="checkbox"
-                  checked={chs.includes(c.n)}
-                  disabled={c.locked}
-                  onChange={() => setChs(chs.includes(c.n) ? chs.filter((x) => x !== c.n) : [...chs, c.n])}
-                />
-                <span className="sp">
-                  <bdi dir="ltr">Chapter {c.n}</bdi>
-                  {c.title && (
-                    <small>
-                      <Bd>{c.title}</Bd>
-                    </small>
-                  )}
-                </span>
-                {c.locked && <Ic n="lock" />}
-              </label>
+              <button
+                type="button"
+                key={c.n}
+                disabled={c.locked}
+                aria-pressed={!every && chs.includes(c.n)}
+                aria-label={`Chapter ${c.n}${c.locked ? "، للمشتركين" : ""}`}
+                title={c.title}
+                onClick={() => pick(c.n)}
+              >
+                {c.locked ? <Ic n="lock" /> : c.n}
+              </button>
             ))}
-          </div>
-        </fieldset>
-      )}
-      {!exam && p.mode !== "scn" && kinds.length > 1 && (
-        <fieldset>
-          <legend>نوع الأسئلة</legend>
-          <div className="bkpk">
-            {kinds.map((k) => {
-              const c = sum(src.filter((x) => x.kind === k));
-              return (
-                <label key={k}>
-                  <input
-                    type="checkbox"
-                    checked={!off.includes(k) && c > 0}
-                    disabled={!c}
-                    onChange={() => setOff(off.includes(k) ? off.filter((x) => x !== k) : [...off, k])}
-                  />
-                  <span className="sp">{QKIND[k]}</span>
-                  <span className="chip">{c}</span>
-                </label>
-              );
-            })}
           </div>
         </fieldset>
       )}
       {!exam && (
         <fieldset>
           <legend>عدد الأسئلة</legend>
-          <div className="bknum">
-            <button
-              type="button"
-              className="btn icon"
-              disabled={take <= 1}
-              onClick={() => {
-                setAll(false);
-                setN(take - 1);
-              }}
-              aria-label="أقل"
-            >
-              −
-            </button>
-            <output aria-live="polite">{take}</output>
-            <button
-              type="button"
-              className="btn icon"
-              disabled={take >= max}
-              onClick={() => {
-                setAll(false);
-                setN(take + 1);
-              }}
-              aria-label="أكثر"
-            >
-              +
-            </button>
-            {[5, 10, 20, 30]
+          <div className="bkchs" role="radiogroup" aria-label="عدد الأسئلة">
+            {[...new Set([10, 20, 30, ...(p.n ? [p.n] : [])])]
+              .sort((a, b) => a - b)
               .filter((x) => x < max)
               .map((x) => (
                 <button
                   type="button"
+                  role="radio"
                   key={x}
-                  className="btn pick"
-                  aria-pressed={!all && take === x}
+                  aria-checked={!all && take === x}
                   onClick={() => {
                     setAll(false);
                     setN(x);
@@ -251,47 +198,111 @@ export function BankSetup(p: SetupProps) {
                   {x}
                 </button>
               ))}
-            <button type="button" className="btn pick" aria-pressed={all} onClick={() => setAll(true)}>
-              الكل
+            <button
+              type="button"
+              role="radio"
+              aria-checked={all || take === max}
+              onClick={() => setAll(true)}
+            >
+              الكل ({max})
             </button>
           </div>
         </fieldset>
       )}
-      <fieldset>
-        <legend>المؤقت</legend>
-        <div className="bksw">
-          <span className="sp">
-            <b>حل بمؤقت</b>
-            <small>{timed ? "إذا خلص الوقت تطلع لك النتيجة" : "بدون وقت، خذ راحتك"}</small>
-          </span>
-          <Switch on={timed} set={setTimed} label="حل بمؤقت" />
-        </div>
-        {timed && (
-          <div className="bknum" style={{ marginTop: 12 }}>
-            <button
-              type="button"
-              className="btn icon"
-              onClick={() => setMins(Math.max(5, time - 5))}
-              aria-label="وقت أقل"
-            >
-              −
-            </button>
-            <output aria-live="polite" className="w">
-              {minutesN(time)}
-            </output>
-            <button
-              type="button"
-              className="btn icon"
-              onClick={() => setMins(Math.min(300, time + 5))}
-              aria-label="وقت أكثر"
-            >
-              +
-            </button>
+      {exam ? (
+        clockBox
+      ) : (
+        <details className="bkmore">
+          <summary>
+            <b>خيارات أكثر</b>
+            <small className="sp">{picked}</small>
+            <span className="chev">
+              <Ic n="chev" />
+            </span>
+          </summary>
+          <div>
+            {!exam && p.mode !== "scn" && (
+              <fieldset>
+                <legend>مصدر الأسئلة</legend>
+                <div className="bkseg" role="radiogroup" aria-label="مصدر الأسئلة">
+                  {(
+                    [
+                      ["all", "كل الأسئلة"],
+                      ["top", "المهم جدًا"],
+                      ["final", "أسئلة الفاينل"],
+                    ] as const
+                  )
+                    .filter(([k]) => k === "all" || sum(has(k)))
+                    .map(([k, t]) => (
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={from === k}
+                        key={k}
+                        onClick={() => setFrom(k)}
+                      >
+                        {t} <b>{sum(has(k))}</b>
+                      </button>
+                    ))}
+                </div>
+              </fieldset>
+            )}
+            {!exam && p.mode !== "scn" && (
+              <fieldset>
+                <legend>الصعوبة</legend>
+                <div className="bkseg" role="group" aria-label="الصعوبة">
+                  <button type="button" aria-pressed={!diffs.length} onClick={() => setDiffs([])}>
+                    الكل <b>{sum(bySrc)}</b>
+                  </button>
+                  {DIFF_KEYS.map((k) => {
+                    const c = sum(bySrc.filter((x) => x.diff === k)),
+                      on = diffs.includes(k);
+                    return (
+                      <button
+                        type="button"
+                        key={k}
+                        aria-pressed={on}
+                        disabled={!c && !on}
+                        onClick={() => {
+                          const l = on ? diffs.filter((x) => x !== k) : [...diffs, k];
+                          setDiffs(l.length === DIFF_KEYS.length ? [] : l);
+                        }}
+                      >
+                        {DIFFS[k].label} <b>{c}</b>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
+            {!exam && p.mode !== "scn" && kinds.length > 1 && (
+              <fieldset>
+                <legend>نوع الأسئلة</legend>
+                <div className="bkpk">
+                  {kinds.map((k) => {
+                    const c = sum(src.filter((x) => x.kind === k));
+                    return (
+                      <label key={k}>
+                        <input
+                          type="checkbox"
+                          checked={!off.includes(k) && c > 0}
+                          disabled={!c}
+                          onChange={() => setOff(off.includes(k) ? off.filter((x) => x !== k) : [...off, k])}
+                        />
+                        <span className="sp">{QKIND[k]}</span>
+                        <span className="chip">{c}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
+            {clockBox}
           </div>
-        )}
-      </fieldset>
+        </details>
+      )}
       <div className="bkgo">
-        <b className="sp">{take ? questionsN(take) : "اختر تشابتر ونوع أسئلة"}</b>
+        <b className="sp">{take ? questionsN(take) : "ما فيه أسئلة بهذي الخيارات"}</b>
         <button className={`btn pri big ${busy ? "busy" : ""}`} disabled={!take}>
           ابدأ
         </button>
@@ -738,7 +749,7 @@ export function BankRun({
               className="btn soft"
               onClick={() => (blank ? setAsk("end") : void finish())}
             >
-              إنهاء
+              تسليم
             </button>
           </div>
           <nav className="rnav" aria-label="الأسئلة" ref={nav}>
@@ -827,7 +838,7 @@ export function BankRun({
             onClick={() => (last ? (blank ? setAsk("end") : void finish()) : go(k + 1))}
           >
             {last ? (
-              "النتيجة"
+              "تسليم"
             ) : (
               <>
                 التالي <Ic n="next" />
@@ -864,7 +875,7 @@ export function BankRun({
         </Modal>
       )}
       {ask === "end" && (
-        <Modal title="تنهي الاختبار؟" onClose={() => setAsk(null)}>
+        <Modal title="تسلّم الاختبار؟" onClose={() => setAsk(null)}>
           <p>باقي {questionsN(blank)} بدون جواب، وبتنحسب غلط.</p>
           <div className="row">
             <button
@@ -874,7 +885,7 @@ export function BankRun({
                 void finish();
               }}
             >
-              إنهاء
+              تسليم
             </button>
             <button className="btn" onClick={() => setAsk(null)}>
               كمّل الحل
@@ -1080,10 +1091,11 @@ function Review({
   exam: boolean;
   mark: (v: object) => void;
 }) {
-  const [o, setO] = useState(false);
+  const [o, setO] = useState(false),
+    load = () => setO(true); // المحتوى يجهز قبل ما يبدأ الفتح، عشان الحركة تعرف طوله من أول مرة
   return (
-    <details className="card bkrv" onToggle={(e) => e.currentTarget.open && setO(true)}>
-      <summary>
+    <details className="card bkrv" onToggle={(e) => e.currentTarget.open && load()}>
+      <summary onPointerDown={load} onKeyDown={load}>
         <i className={`dot ${toneOf(r)}`} />
         <b>{n}</b>
         <span className="q1" dir="auto">

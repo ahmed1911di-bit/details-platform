@@ -189,7 +189,7 @@ export function KeepExams() {
     });
     const f = (e: Event) => {
       const d = e.target as HTMLDetailsElement;
-      if (!d.id?.startsWith("x-")) return;
+      if (!/^xg?-/.test(d.id ?? "")) return;
       if (d.open) EXAMS.add(d.id);
       else EXAMS.delete(d.id);
     };

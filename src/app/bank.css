@@ -733,6 +733,78 @@
   font-weight: 700;
   box-shadow: 0 1px 6px rgba(10, 15, 40, 0.16);
 }
+/* أزرار صغيرة: التشابترات والعدد */
+.bkchs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bkchs button {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+.bkchs button:is([aria-pressed="true"], [aria-checked="true"]) {
+  border-color: var(--acct);
+  background: var(--acc2);
+  color: var(--acct);
+  font-weight: 700;
+}
+.bkchs button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+@media (max-width: 520px) {
+  .bkchs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .bkchs button {
+    padding: 4px;
+  }
+}
+.bkmore {
+  margin-bottom: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+.bkmore > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 8px 16px;
+  list-style: none;
+  cursor: pointer;
+}
+.bkmore > summary::-webkit-details-marker {
+  display: none;
+}
+.bkmore > summary small {
+  flex: 1;
+  color: var(--mut);
+  font-size: 14px;
+}
+.bkmore > summary .chev {
+  color: var(--mut);
+  transition: transform 0.25s;
+}
+.bkmore[open]:not(.closing) > summary .chev {
+  transform: rotate(180deg);
+}
+.bkmore > div {
+  padding: 8px 16px 0;
+}
 .bkpk {
   display: grid;
   gap: 8px;

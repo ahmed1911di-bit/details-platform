@@ -364,7 +364,9 @@ svg.i {
   flex: none;
 }
 .logo svg {
-  height: 31px;
+  /* لا يتقص طرف الحرف إذا قرّب آيفون العرض لأقرب بكسل */
+  overflow: visible;
+  height: 33px;
   width: auto;
   display: block;
 }
@@ -378,11 +380,11 @@ svg.i {
   fill: var(--ink);
 }
 .logo.sm svg {
-  height: 34px;
+  height: 36px;
 }
 @media (max-width: 600px) {
   .hd .logo svg {
-    height: 27px;
+    height: 29px;
   }
 }
 .logo.ic svg {
@@ -6215,7 +6217,7 @@ summary:active {
     padding: 0 9px;
   }
   .hd .logo svg {
-    height: 25px;
+    height: 27px;
   }
   .hd .btn {
     padding-inline: 11px;

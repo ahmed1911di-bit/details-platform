@@ -350,9 +350,9 @@ export function Player({
     >
       {state === "idle" && (
         <div className="scr">
-          <h4 dir="auto">
+          <b className="sct" dir="auto">
             <Bd>{title}</Bd>
-          </h4>
+          </b>
         </div>
       )}
       <video

@@ -9,9 +9,10 @@ import { PlanView, type PPhase } from "@/components/plan";
 import { Prose } from "@/components/prose";
 import { Bd, Ic } from "@/components/ui";
 import { db, planTicks } from "@/db";
-import { courseById, coursePlans, examCards, percent, planById, publicTree, viewer } from "@/lib/content";
+import { courseById, coursePlans, percent, planById, publicTree, viewer } from "@/lib/content";
 import { bankList, examsOf } from "@/lib/bank";
 import { daysUntil } from "@/lib/fmt";
+import { chaptersOf } from "@/lib/pace";
 import { autoKey, chapterIn, planOf, stepKey } from "@/lib/plan";
 
 type P = { params: Promise<{ id: string }> };
@@ -83,19 +84,8 @@ export default async function PlanPage({ params }: P) {
   // خطة مكتوبة كنص: التشابترز الداخلة نعرفها من الاختبارات السابقة لنفس القسم، وتصير خطوات تتوزع حسب الوقت
   const sec = t.sections.find((s) => s.id === x.p.sectionId);
   if (sec && phases.flatMap((p) => p.steps).filter((s) => s.chapter).length < 2) {
-    const cards = (await examCards(c.id)).filter((e) => sec.items.some((i) => i.id === e.itemId)),
-      count = new Map<number, number>();
-    cards.forEach((e) => e.chapters.forEach((n) => count.set(n, (count.get(n) ?? 0) + 1)));
-    const known = cards.filter((e) => e.chapters.length).length,
-      chs = t.sections.filter(
-        (s) =>
-          s.kind === "chapter" &&
-          s.number !== null &&
-          s.items.length > 0 &&
-          // جاء في نص الاختبارات أو أكثر. وإذا ما تحدد لأي اختبار (الفاينل) فكلها داخلة
-          (known ? (count.get(s.number) ?? 0) * 2 >= known : true),
-      );
-    if (chs.length > 2) {
+    const chs = await chaptersOf(sec.id, t);
+    if (chs.length) {
       // خطوة كتبها أحمد عن تشابتر معين تبقى بنصها في مكان تشابترها
       const own = new Map(phases.flatMap((p) => p.steps.flatMap((s) => (s.ch ? [[s.ch, s] as const] : []))));
       phases.forEach((p) => {

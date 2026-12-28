@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { highlight, lineCount } from "@/lib/java";
+import { inset, paint } from "./blanks";
 import { copyText } from "./client";
 import { enter, fadeOver, resize } from "./motion";
 import { Ic } from "./ui";
@@ -191,15 +192,18 @@ export function CodeBlock({ code }: { code: string }) {
     </div>
   );
 }
+/** كود السؤال: أسطره مرقمة، والسطر الطويل ينزل تحت بدايته */
 export function Numbered({ code }: { code: string }) {
   return (
-    <div className="cv mini" dir="ltr">
-      <div className="cvbody" tabIndex={0} role="region" aria-label="كود السؤال">
-        <Lines n={lineCount(code)} />
-        <pre className="src" tabIndex={0}>
-          <code dangerouslySetInnerHTML={{ __html: highlight(code) }} />
-        </pre>
-      </div>
+    <div className="cb" dir="ltr">
+      {code.split("\n").map((l, i) => (
+        <div className="cbl" key={i}>
+          <span className="cbn" aria-hidden="true">
+            {i + 1}
+          </span>
+          <span className="cbt" style={inset(l)} dangerouslySetInnerHTML={{ __html: paint(l) || " " }} />
+        </div>
+      ))}
     </div>
   );
 }

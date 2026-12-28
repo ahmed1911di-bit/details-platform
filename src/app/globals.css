@@ -100,7 +100,8 @@ h1 {
 h2 {
   font-size: clamp(22px, 3.2vw, 30px);
 }
-h3 {
+h3,
+.h3 {
   font-size: 18px;
 }
 p {
@@ -924,7 +925,8 @@ details.faq p {
   color: #c9bfff;
   background: radial-gradient(circle at 80% 10%, #241d4d, #0b1020 62%);
 }
-.player .scr h4 {
+.player .scr .sct {
+  display: block;
   font-family: var(--font), sans-serif;
   color: #fff;
   font-size: clamp(14px, 2.4vw, 22px);
@@ -7445,5 +7447,87 @@ summary.pexh {
   .cb .cbn {
     width: 38px;
     padding-right: 10px;
+  }
+}
+
+/* رسالة تحت الخانة الناقصة */
+.ferr {
+  display: block;
+  margin-top: 6px;
+  color: var(--bad);
+  font-size: 14px;
+  font-weight: 600;
+}
+input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+/* الإشعارات حسب الوقت */
+.ngrp h2 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+.ngrp .card {
+  padding: 0;
+  overflow: hidden;
+}
+.pace {
+  margin-top: 6px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+/* الاختبار شغّال: له أزراره، وشريط الدروس يتغطى عليها */
+body:has(.qbar) .lbar {
+  display: none;
+}
+/* خلص الدرس: التالي يبان إنه خطوته الجاية */
+@media (max-width: 960px) {
+  body:has([data-done]) .lbar a:last-child {
+    background: var(--acc2);
+    color: var(--acct);
+  }
+}
+body:has([data-done]) .lnear .nx {
+  border-color: var(--acct);
+  background: var(--acc2);
+}
+/* أدوات الطالب: ثلاثة جنب بعض في كل المقاسات */
+.grid.tools {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 860px) {
+  .tools .card {
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 8px;
+    text-align: center;
+  }
+  .tools .card > svg {
+    display: none;
+  }
+  .tools .card .sm {
+    font-size: 13px;
+    line-height: 1.5;
+  }
+}
+/* شاشة صغيرة مرة: الوقت ما يتغطى بالسرعة */
+@media (max-width: 350px) {
+  .ctl button {
+    min-width: 34px;
+    padding-inline: 4px;
+  }
+  .ctl .vstep {
+    width: 32px;
+  }
+  .ctl .tm {
+    font-size: 11px;
+  }
+}
+@media (max-width: 350px) {
+  .lbar {
+    grid-template-columns: 70px minmax(0, 1fr) 70px;
+  }
+  .lbar button b svg {
+    display: none;
   }
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ago, clock } from "@/lib/fmt";
 import { shortTitle } from "@/lib/labels";
+import { Rich } from "./qx";
 import { Bd, Ic } from "./ui";
 
 export type MyQ = {
@@ -27,18 +28,18 @@ const CHIP = {
 const Long = ({ children: t, cls = "" }: { children: string; cls?: string }) =>
   t.length <= 420 ? (
     <p className={cls}>
-      <Bd>{t}</Bd>
+      <Rich>{t}</Rich>
     </p>
   ) : (
     <details className="long">
       <summary>
         <span className={cls}>
-          <Bd>{`${t.slice(0, 260).trimEnd()}…`}</Bd>
+          <Rich>{`${t.slice(0, 260).trimEnd()}…`}</Rich>
         </span>
         <u>اقرأ الباقي</u>
       </summary>
       <p className={cls}>
-        <Bd>{t}</Bd>
+        <Rich>{t}</Rich>
       </p>
     </details>
   );

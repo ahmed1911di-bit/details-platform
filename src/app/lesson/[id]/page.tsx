@@ -334,7 +334,7 @@ export default async function Lesson({ params, searchParams }: P) {
       {mock && media}
       {x.vids.length > 0 && (
         <div>
-          <h3>فيديوهات الحل</h3>
+          <h2 className="h3">فيديوهات الحل</h2>
           <div className="stamps">
             {x.vids.map((k) => (
               <Link
@@ -462,15 +462,15 @@ export default async function Lesson({ params, searchParams }: P) {
               ))}
             {x.stamps.length > 0 && (
               <div>
-                <h3>الفواصل الزمنية</h3>
+                <h2 className="h3">الفواصل الزمنية</h2>
                 <Stamps list={x.stamps} files={x.code.flatMap((f) => f.exercises)} />
               </div>
             )}
             {i.type === "video" && x.code.length > 0 && (
               <div>
-                <h3>
+                <h2 className="h3">
                   <Ic n="code" /> ملفات الحل
-                </h3>
+                </h2>
                 <CodeView
                   files={x.code}
                   groups={sol?.codeGroups}
@@ -524,7 +524,7 @@ export default async function Lesson({ params, searchParams }: P) {
             )}
             {x.files.length > 0 && (
               <div>
-                <h3>الملفات المرفقة</h3>
+                <h2 className="h3">الملفات المرفقة</h2>
                 <div className="grid" style={{ gap: 8 }}>
                   {x.files.map((f) => (
                     <FileButton

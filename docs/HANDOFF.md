@@ -13,7 +13,9 @@ Stack: Next.js 16 (App Router), React 19, TypeScript, PostgreSQL with Drizzle, z
 | Courses, chapters, lessons, files, exams, quizzes, plans | Works | `src/actions/content.ts`, `src/lib/content.ts` |
 | Progress, notes, favourites, mistakes, student questions | Works | `src/actions/student.ts` |
 | Orders, coupons, group price, refunds, invoices | Works with a **test gateway** | `src/lib/pay.ts` |
-| In-site notifications | Works | `src/lib/messaging.ts` |
+| In-site notifications | Works. Notices about a lesson that was deleted or unpublished are not listed | `src/lib/messaging.ts`, `src/lib/notifs.ts` |
+| Question bank with real Java grading | Works. Needs the separate Java service (`JAVA_URL`) | `src/lib/bank-q.ts`, `src/lib/jgrade.ts` |
+| Offline video | Works in the browser, no app needed (section 10) | `src/lib/offline.ts`, `public/sw.js` |
 | SMS | **Not connected.** Codes go to the server log | `sendSms` in `src/lib/messaging.ts` |
 | Email | **Not connected.** Goes to the server log | `sendEmail` in `src/lib/messaging.ts` |
 | Real payment | **Not connected.** Moyasar code is written, tested only against simulated replies | `src/lib/pay.ts` |
@@ -104,7 +106,8 @@ Open `/states` on any non-production copy. It shows every state that depends on 
 
 - In the admin course tree, section headers contain buttons. They work by keyboard, but some screen readers may not announce them well.
 - Sign-up reveals that a number or email is already registered. Sign-in and password reset do not.
-- Not tested: Firefox, Edge, physical phones, a real screen reader user, real payment, real SMS, real email.
+- Tested in Chromium and in the WebKit engine that Safari uses, both on Linux. Not tested: Firefox, Edge, a systematic pass on physical phones, a real screen reader user, real payment, real SMS, real email.
+- Not load tested.
 
 ## 8. Run and test
 
@@ -117,10 +120,64 @@ npm run build && npm start   # then, in another terminal:
 npm run test:e2e
 ```
 
-## بنك الأسئلة
+## 9. Frontend map
 
-- سؤال البنك صف في `questions` فيه `course_id` و`item_id` فاضي. وإذا انضاف لكويز تنعمل له نسخة فيها `bank_id`، وتعديل الأصل يعدّل كل نسخه (`spread` في `src/lib/question.ts`).
-- التصحيح كله في الخادم: `bank-q.ts` يقارن بالنص، و`jgrade.ts` يجرب اللي يختلف على خدمة Java (`JAVA_URL`). إذا ما ردت الخدمة ما ينكسر شيء: الطالب يقارن بنفسه، وكود الكويز ينتظر المدرس.
-- الجواب والشرح ما يروحون للمتصفح إلا بعد «شوف الجواب» أو نهاية المحاولة (`runView` و`reveal`).
-- غير المشترك يفتح تشابترات `courses.bank_free` والاختبارات اللي عليها `is_free` بس، والفحص في `gate`.
-- صور الأسئلة في جدول `pics`، والمتصفح يصغرها قبل الرفع. الخادم يتأكد من نوعها الفعلي.
+| Folder | What is in it |
+|---|---|
+| `src/app` | One folder per page. Pages are server components: they read data, check access and pass plain props down |
+| `src/components` | Student and visitor interface. Files marked `"use client"` hold the interaction |
+| `src/components/admin` | Admin interface |
+| `src/actions` | Every write, one function per operation. Input checked with zod, permission checked in `define.ts` |
+| `src/lib` | Rules and data reading, no interface |
+| `src/integrations` | The two functions that wait for you (section 2.5) |
+| `src/mock` | Sample data for `/states` only |
+
+Styles are plain CSS: `src/app/globals.css` (tokens at the top, light and dark through `light-dark()`) and `src/app/bank.css` (questions, quizzes, mistakes). There is no CSS framework. Reuse these before writing new ones:
+
+| Need | Use |
+|---|---|
+| Arabic text that contains code or English | `Rich` in `qx.tsx`. It splits the text with `runs()` so `"a".compareTo("b")` keeps its order. For titles use `Bd` in `ui.tsx` |
+| Code with line numbers inside a question | `Numbered` in `code.tsx`. Long lines wrap |
+| Fill-in-the-blank code | `CodeBlanks` in `blanks.tsx` |
+| Java solution files with tabs | `CodeView` in `code.tsx` |
+| Anything that opens and closes | A native `<details>`. `folds.tsx` animates all of them |
+| A button that calls the server | `useAct().run()` in `client.tsx` |
+| Dialog, bottom sheet | `Modal` in `client.tsx`, `Sheet` in `sheet.tsx` |
+| Exam countdown and daily pace | `Countdown` in `course.tsx`, numbers from `paceOf()` in `src/lib/pace.ts` |
+
+Rules worth keeping:
+
+- Wrap question cards in `bk`. That class makes code follow the light or dark theme.
+- A form keeps its submit button enabled and shows the problem under the field (`.ferr`). See sign-up in `login.tsx`.
+- The mobile lesson bar (`.lbar`) hides itself while a quiz is running.
+- The daily pace only shows when the exam date is linked to a study plan. Without a plan the site cannot know what the exam covers.
+
+## 10. Offline video
+
+- The student saves a video from the lesson page, or several from the course page. `offlineSizes` gives sizes first, `offlineGet` checks access and returns the video URL and an `until` time: the end of the subscription, 30 days at most since the device was last online.
+- The video is encrypted on the device with a key the browser will not export, and stored in the site's own storage. It never becomes a file. It plays only inside the site.
+- Each time the device is online, `offlineCheck` renews `until`, or removes videos the student may no longer watch.
+- The admin can switch the feature off in settings (`offline.on`).
+- **It downloads the HLS parts from the video host.** When you move to Bunny, allow the site's origin (CORS) on the playlist and the parts, and keep the token valid long enough to finish a download.
+- This stops casual copying. It is not DRM, and a determined person can still record the screen.
+- iOS may clear site storage when the phone is full or the site is unused for a long time. The student then downloads again.
+
+## 11. Question bank
+
+- A bank question is a row in `questions` with `course_id` set and `item_id` empty. Adding it to a quiz makes a copy with `bank_id`. Editing the original updates every copy (`spread` in `src/lib/question.ts`).
+- Grading is on the server. `bank-q.ts` compares text, and `jgrade.ts` runs what differs on the Java service. If the service is down nothing breaks: the student compares by eye, and quiz code waits for the teacher.
+- The answer and explanation reach the browser only after "Show answer" or the end of the attempt (`runView`, `reveal`).
+- A student without a subscription opens only the chapters in `courses.bank_free` and exams marked `is_free`. The check is in `gate`.
+- Question pictures are in the `pics` table. The browser shrinks them before upload and the server checks their real type.
+
+## 12. Order of work for launch
+
+1. Production database with daily backup, and one restore you tried yourself.
+2. SMS provider, then test sign-up, new device and password reset with a real number.
+3. Payment sandbox, then the five cases in section 2.2.
+4. Video host, playback, then the offline download from that host on a real iPhone.
+5. Video link tied to the student (section 2.4).
+6. `joinWaitlist` and `sendContact`.
+7. Refuse checkout for a course with no lessons (section 2.2).
+8. Scheduled job for `/api/cron`, then load test.
+9. `APP_ENV=production` and the domain.

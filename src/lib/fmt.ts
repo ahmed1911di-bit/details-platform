@@ -87,6 +87,7 @@ export const questionsN = (n: number) =>
 export const minutesN = (n: number) => (n === 1 ? "دقيقة واحدة" : count(n, "", "دقيقتين", "دقائق", "دقيقة"));
 export const people = (n: number) => count(n, "شخص واحد", "شخصين", "أشخاص", "شخصًا");
 export const marks = (n: number) => count(n, "درجة واحدة", "درجتان", "درجات", "درجة");
+export const lessonsN = (n: number) => (n === 1 ? "درس واحد" : count(n, "درس", "درسين", "دروس", "درسًا"));
 export const freeN = (n: number) =>
   n === 1 ? "درس مجاني واحد" : count(n, "درس مجاني", "درسان مجانيان", "دروس مجانية", "درسًا مجانيًا");
 

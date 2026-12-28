@@ -31,6 +31,7 @@ import {
   publicTree,
   readiness,
 } from "@/lib/content";
+import { paceOf } from "@/lib/pace";
 import { pendingGroups } from "@/lib/groups";
 import { splitTitle } from "@/lib/labels";
 import { clock, days, daysUntil, fdate, questionsN, count } from "@/lib/fmt";
@@ -56,7 +57,11 @@ export default async function My() {
         e: enr.find((e) => e.courseId === c.id)!,
         t: await publicTree(c),
         exam: await nextExam(c.id),
-      })),
+      }))
+      .map(async (p) => {
+        const m = await p;
+        return { ...m, pace: m.exam && (await paceOf(m.exam.planId, m.exam.day, m.t, done)) };
+      }),
   );
   const others = all.filter(
       (c) => !mine.some((m) => m.c.id === c.id) && !waits.some((g) => g.courseId === c.id),
@@ -121,6 +126,37 @@ export default async function My() {
   const favItems = favs.map((f) => flat.get(f.id)).filter((x) => !!x),
     lastCourse = last ? await courseById(last.courseId) : null;
   const v = { own: true, student: true, staff: false, done };
+  const fresh = !mine.length && !waits.length;
+  const more = others.length > 0 && (
+    <div>
+      <h2>{mine.length ? "مواد ثانية" : "المواد"}</h2>
+      <div className="grid g2">
+        {others.map((c) => (
+          <div className="card row" key={c.id} style={{ borderStyle: "dashed" }}>
+            <div style={{ flex: 1 }}>
+              <b>
+                {fresh ? (
+                  <Link href={`/courses/${c.slug}`} style={{ color: "var(--ink)" }}>
+                    <Bd>{c.name}</Bd>
+                  </Link>
+                ) : (
+                  <Bd>{c.name}</Bd>
+                )}
+              </b>
+              <div className="sm mut">{c.nameAr}</div>
+            </div>
+            {soon.has(c.id) ? (
+              <NotifyMe courseId={c.id} course={c.name} contact={user.phone ?? user.email ?? ""} cls="btn" />
+            ) : (
+              <Link className="btn soft" href={`/checkout/${c.slug}`}>
+                اشترك
+              </Link>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
   return (
     <>
       <PageTop art="play" title={<>أهلًا {user.name ?? ""}</>} sub={term?.name} />
@@ -143,6 +179,12 @@ export default async function My() {
           {waits.map((g) => (
             <GroupWait key={g.code} g={g} />
           ))}
+          {fresh && (
+            <>
+              <Empty>ما اشتركت في أي مادة للحين. افتح المادة وشوف دروسها المجانية قبل ما تشترك.</Empty>
+              {more}
+            </>
+          )}
           <SavedLink />
           {last && (
             <Link
@@ -215,7 +257,7 @@ export default async function My() {
               </div>
             </div>
           )}
-          {mine.map((m) => m.exam && <Countdown key={m.c.id} e={m.exam} course={m.c.name} />)}
+          {mine.map((m) => m.exam && <Countdown key={m.c.id} e={m.exam} course={m.c.name} pace={m.pace} />)}
           <div className="grid g3 tools">
             {(
               [
@@ -263,7 +305,9 @@ export default async function My() {
           <div className="grid g2" style={{ alignItems: "start" }}>
             <div className="card">
               <div className="row">
-                <h3 style={{ margin: 0 }}>آخر الإعلانات</h3>
+                <h2 className="h3" style={{ margin: 0 }}>
+                  آخر الإعلانات
+                </h2>
                 <span className="sp" />
                 <Link className="btn" href="/announcements">
                   الكل
@@ -282,7 +326,7 @@ export default async function My() {
               {!ann.length && <p className="mut sm">ما فيه إعلانات للحين.</p>}
             </div>
             <div className="card">
-              <h3>المفضلة</h3>
+              <h2 className="h3">المفضلة</h2>
               {favItems.length ? (
                 <div style={{ marginInline: -16 }}>
                   {favItems.map((i) => (
@@ -294,38 +338,7 @@ export default async function My() {
               )}
             </div>
           </div>
-          {others.length > 0 && (
-            <div>
-              <h2>{mine.length ? "مواد ثانية" : "المواد"}</h2>
-              <div className="grid g2">
-                {others.map((c) => (
-                  <div className="card row" key={c.id} style={{ borderStyle: "dashed" }}>
-                    <div style={{ flex: 1 }}>
-                      <b>
-                        <Bd>{c.name}</Bd>
-                      </b>
-                      <div className="sm mut">{c.nameAr}</div>
-                    </div>
-                    {soon.has(c.id) ? (
-                      <NotifyMe
-                        courseId={c.id}
-                        course={c.name}
-                        contact={user.phone ?? user.email ?? ""}
-                        cls="btn"
-                      />
-                    ) : (
-                      <Link className="btn soft" href={`/checkout/${c.slug}`}>
-                        اشترك
-                      </Link>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-          {!mine.length && !waits.length && (
-            <Empty>ما اشتركت في أي مادة للحين. افتح المادة وشوف دروسها المجانية قبل ما تشترك.</Empty>
-          )}
+          {!fresh && more}
         </div>
       </section>
     </>

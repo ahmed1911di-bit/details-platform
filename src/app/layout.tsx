@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
@@ -11,12 +10,12 @@ import { NavProgress } from "@/components/nav";
 import { Header } from "@/components/shell";
 import { Reveal } from "@/components/reveal";
 import { Ic, Logo } from "@/components/ui";
-import { db, notifications } from "@/db";
 import { adminNav } from "@/lib/admin-nav";
 import { currentUser, previewMode } from "@/lib/auth";
 import { coverOf } from "@/components/cover";
 import { PreviewBar } from "@/components/preview";
 import { coursesFor } from "@/lib/content";
+import { notifsOf, unreadOf } from "@/lib/notifs";
 import { siteUrl } from "@/lib/env";
 import { getSettings } from "@/lib/settings";
 import "./globals.css";
@@ -117,20 +116,7 @@ export default async function Root({ children }: { children: ReactNode }) {
       previewMode(),
     ]);
   const theme = jar.get("theme")?.value;
-  const [list, [{ n }]] = user
-    ? await Promise.all([
-        db
-          .select()
-          .from(notifications)
-          .where(eq(notifications.userId, user.id))
-          .orderBy(desc(notifications.createdAt))
-          .limit(6),
-        db
-          .select({ n: sql<number>`count(*)::int` })
-          .from(notifications)
-          .where(and(eq(notifications.userId, user.id), isNull(notifications.readAt))),
-      ])
-    : [[], [{ n: 0 }]];
+  const [list, n] = user ? await Promise.all([notifsOf(user.id, 6), unreadOf(user.id)]) : [[], 0];
   return (
     <html
       lang="ar"

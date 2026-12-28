@@ -2460,8 +2460,26 @@ test("قروب المناقشة وقروب التنبيهات يطلعون لل�
       .where(eq(courses.id, c1.id));
   }
 });
+test("الإشعارات: إشعار درس انحذف أو رجع مسودة ما يطلع، والباقي يطلع", async () => {
+  const st = new Client(),
+    ph = rnd(),
+    m = crypto.randomUUID().slice(0, 8);
+  await st.login(ph);
+  const [u] = await db.select().from(users).where(eq(users.phone, ph));
+  await db.insert(notifications).values([
+    { userId: u.id, type: "content", text: `راح-${m}`, link: `/lesson/${crypto.randomUUID()}` },
+    { userId: u.id, type: "content", text: `باقي-${m}`, link: "/courses/java-2" },
+  ]);
+  const h = await st.text("/notifications");
+  assert.ok(h.includes(`باقي-${m}`));
+  assert.ok(!h.includes(`راح-${m}`));
+});
 test("ملفات الحل: كل اكسرسايز لحاله بمجموعته، أو كلها مع بعض", async () => {
-  const [sec] = await db.select().from(sections).where(eq(sections.courseId, c2.id)).limit(1),
+  const [sec] = await db
+      .select()
+      .from(sections)
+      .where(and(eq(sections.courseId, c2.id), eq(sections.kind, "chapter")))
+      .limit(1),
     it = (await admin.call("itemAdd", { sectionId: sec.id, type: "code", title: "حل-فحص" })).body
       .id as string;
   const f = (name: string, code: string) => ({ name, b64: Buffer.from(code).toString("base64") }),

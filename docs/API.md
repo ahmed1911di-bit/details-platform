@@ -36,6 +36,9 @@ Shared shapes:
 | Action | Who | Input |
 |---|---|---|
 | `video` | any | `{ itemId: id, mediaId: id.optional }` |
+| `offlineGet` | user | `{ key: vkey }` |
+| `offlineSizes` | user | `keysIn` |
+| `offlineCheck` | user | `keysIn` |
 | `introVideo` | any | `{ mediaId: id }` |
 | `file` | any | `{ itemId: id, mediaId: id, download: boolean.default(false) }` |
 | `beat` | student | `{ itemId: id, pos: sec, watched: number.int.min(0).max(120), replayed: array(sec).max(60).default([]) }` |
@@ -73,6 +76,8 @@ Shared shapes:
 
 - `id`: `uuid`
 - `sec`: `number.int.min(0).max(100_000)`
+- `vkey`: `string.regex(VKEY)`
+- `keysIn`: `object({ keys: array(vkey).max(1000) })`
 - `noteText`: `string.trim.min(1).max(1000)`
 
 ## Admin: content
@@ -181,6 +186,7 @@ Shared shapes:
 | `assistantPerms` | perm: assistants | `{ userId: id, perms }` |
 | `assistantRemove` | perm: assistants | `{ userId: id }` |
 | `siteSave` | cfg | `{ heroTitle: opt(80).default(""), heroText: opt(300).default(""), showPath: boolean.default(true), teacher: opt(80), bio: opt(5000), aboutShort: opt(500), introMediaId: id.nullable, introAt: enum(["top", "own"]).default("top"), whatsapp: union([literal(""), phone]), askWhatsapp: union([literal(""), phone]).default(""), email: union([literal(""), email]), telegram: http, x: http }` |
+| `offlineSet` | cfg | `{ on: boolean }` |
 | `courseAdd` | cfg | `{...courseBits, price: number.min(0).max(10_000), chapters: array(string.trim.min(1).max(150)).max(40).default([]) }` |
 | `courseShow` | cfg | `{ id, hidden: boolean }` |
 | `courseDelete` | cfg | `{ id }` |

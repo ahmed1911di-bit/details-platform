@@ -470,3 +470,27 @@ export async function applyPlanModel() {
     await tx.insert(settings).values({ key: K, value: 1 });
   });
 }
+
+/** جواب «أقدر أحمّل الفيديوهات؟» قبل ما يصير فيه تحميل بدون نت. إذا أحمد عدّله بنفسه نتركه */
+export async function applyFaqOffline() {
+  const K = "faqOffline";
+  if ((await db.select().from(settings).where(eq(settings.key, K)))[0]) return;
+  await db.transaction(async (tx) => {
+    const [f] = await tx.select().from(settings).where(eq(settings.key, "faq"));
+    if (f)
+      await tx
+        .update(settings)
+        .set({
+          value: (f.value as Faq).map((x) =>
+            x.a.trim() === "لا، المشاهدة داخل الموقع. ملفات PDF تقدر تحمّلها."
+              ? {
+                  ...x,
+                  a: "نعم. من صفحة الفيديو، أو «حمّل المقاطع» في صفحة المادة. تنحفظ داخل الموقع على جهازك وتشوفها بدون نت لين ينتهي اشتراكك. وملفات PDF تنزل عندك عادي.",
+                }
+              : x,
+          ),
+        })
+        .where(eq(settings.key, "faq"));
+    await tx.insert(settings).values({ key: K, value: 1 });
+  });
+}

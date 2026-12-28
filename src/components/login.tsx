@@ -49,11 +49,13 @@ export function PassInput({
   value,
   set,
   fresh,
+  bad,
 }: {
   label: string;
   value: string;
   set: (v: string) => void;
   fresh?: boolean;
+  bad?: string;
 }) {
   const [show, setShow] = useState(false);
   return (
@@ -73,6 +75,7 @@ export function PassInput({
           required
           minLength={fresh ? 8 : 1}
           maxLength={200}
+          aria-invalid={bad ? true : undefined}
         />
       </label>
       <button
@@ -83,6 +86,11 @@ export function PassInput({
       >
         {show ? "إخفاء" : "إظهار"}
       </button>
+      {bad && (
+        <span className="ferr" role="alert">
+          {bad}
+        </span>
+      )}
       {fresh && (
         <ul className="rules" aria-label="شروط كلمة المرور">
           {passwordRules(value).map((r) => (
@@ -97,6 +105,8 @@ export function PassInput({
     </div>
   );
 }
+type Field = "name" | "phone" | "email" | "pass";
+const MOBILE = /^(\+?966|00966|0)?5\d{8}$/;
 type Via = "phone" | "email";
 type CodeStep = { via: Via; to: string; other: Via | null; ticket: string };
 type Res = {
@@ -259,6 +269,43 @@ export function LoginForm({
     });
   const reset = () => go(async () => after((await call("forgotSave", { ticket, password: pass })) as Res));
   const good = passwordRules(pass).every((r) => r.ok);
+  /** حساب جديد: كل خانة ناقصة نقولها تحتها، والزر دائمًا ينضغط */
+  const [tried, setTried] = useState<Partial<Record<Field, true>>>({});
+  const wrong: Record<Field, string> = {
+    name: name.trim().length < 2 ? "اكتب اسمك" : "",
+    phone: !phone.trim()
+      ? "اكتب رقم جوالك"
+      : MOBILE.test(digits(phone).replace(/[\s-]/g, ""))
+        ? ""
+        : "الرقم ناقص أو غلط. لازم يبدأ بـ 05 وبعده 8 أرقام",
+    email: !email.trim()
+      ? "اكتب بريدك"
+      : /^\S+@\S+\.\S{2,}$/.test(email.trim())
+        ? ""
+        : "البريد ناقص. مثال: name@example.com",
+    pass: good ? "" : "كلمة المرور ناقصها شرط من الشروط تحت",
+  };
+  const told = (k: Field) => (tried[k] && wrong[k]) || "";
+  const mark = (k: Field) => ({
+    "aria-invalid": told(k) ? true : undefined,
+    "aria-describedby": told(k) ? `up-${k}` : undefined,
+    // طلع من الخانة وهي مكتوبة غلط: ننبهه، بعد لحظة عشان الزر ما يتحرك تحت إصبعه. والفاضية ننتظر لين يضغط الزر
+    onBlur: (e: React.FocusEvent<HTMLInputElement>) => {
+      if (e.target.value.trim()) setTimeout(() => setTried((x) => ({ ...x, [k]: true })), 300);
+    },
+  });
+  const Bad = (k: Field) =>
+    told(k) && (
+      <span className="ferr" id={`up-${k}`} role="alert">
+        {told(k)}
+      </span>
+    );
+  const tryUp = (form: HTMLFormElement) => {
+    const first = (["name", "phone", "email", "pass"] as const).find((k) => wrong[k]);
+    if (!first) return void upSend();
+    setTried({ name: true, phone: true, email: true, pass: true });
+    requestAnimationFrame(() => form.querySelector<HTMLElement>("[aria-invalid=true]")?.focus());
+  };
 
   const Err = err ? (
     <div className="alert bad sm" role="alert">
@@ -393,9 +440,10 @@ export function LoginForm({
           <h1 style={{ fontSize: 28 }}>إنشاء حساب</h1>
           <form
             className="form"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              void upSend();
+              tryUp(e.currentTarget);
             }}
           >
             <label>
@@ -407,7 +455,9 @@ export function LoginForm({
                 required
                 minLength={2}
                 maxLength={80}
+                {...mark("name")}
               />
+              {Bad("name")}
             </label>
             <label>
               رقم الجوال
@@ -419,7 +469,9 @@ export function LoginForm({
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 required
+                {...mark("phone")}
               />
+              {Bad("phone")}
             </label>
             <label>
               البريد الإلكتروني
@@ -432,11 +484,13 @@ export function LoginForm({
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 maxLength={200}
+                {...mark("email")}
               />
+              {Bad("email")}
             </label>
-            <PassInput label="كلمة المرور" value={pass} set={setPass} fresh />
+            <PassInput label="كلمة المرور" value={pass} set={setPass} fresh bad={told("pass")} />
             {Err}
-            {Btn("إنشاء الحساب", good)}
+            {Btn("إنشاء الحساب")}
           </form>
           <p className="sm mut" style={{ margin: "14px 0 0" }}>
             نرسل رمزًا واحدًا لتأكيد جوالك. بالمتابعة توافق على <Link href="/legal/terms">الشروط والأحكام</Link>{" "}

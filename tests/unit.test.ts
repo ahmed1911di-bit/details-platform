@@ -252,3 +252,19 @@ test("خطة الوقت: توزيع الأيام والأولويات", async ()
     null,
   ]);
 });
+
+test("الكود داخل الكلام العربي ينفصل كامل، وعلامات الجملة تبقى للعربي", async () => {
+  const { runs } = await import("../src/lib/runs");
+  const en = (s: string) => runs(s).filter((_, i) => i % 2);
+  for (const s of ["", "بدون كود", 'و "apple".compareTo("banana") سالبة.', "a < b", "مثل (int) فقط"])
+    assert.equal(runs(s).join(""), s);
+  assert.deepEqual(en('"apple".compareTo("banana") سالبة'), ['"apple".compareTo("banana")']);
+  assert.deepEqual(en("في التعريف <T extends Comparable<T>>، وش معنى extends هنا؟"), [
+    "<T extends Comparable<T>>",
+    "extends",
+  ]);
+  assert.deepEqual(en("الرمز (public static) قبل void."), ["(public static)", "void"]);
+  assert.deepEqual(en("النوع Integer (مثل 5) و String."), ["Integer", "String"]);
+  assert.deepEqual(en('يطبع "Hi" ثم b.get()'), ['"Hi"', "b.get()"]);
+  assert.deepEqual(en("السطر 5 فيه 3 أخطاء"), []);
+});

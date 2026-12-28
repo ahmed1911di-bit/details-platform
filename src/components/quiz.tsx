@@ -166,13 +166,16 @@ export function QInput({
     </div>
   );
 }
-export const Head = ({ q, n }: { q: PubQ; n?: number }) => (
+/** bare: العنوان والنوع ظاهرين فوقه من قبل */
+export const Head = ({ q, n, bare }: { q: PubQ; n?: number; bare?: boolean }) => (
   <>
-    <div className="row" style={{ marginBottom: 6 }}>
-      <span className="chip">{QKIND[q.kind]}</span>
-      {q.points > 1 && <span className="chip">{marks(q.points)}</span>}
-    </div>
-    {(q.prompt || n !== undefined) && <Prompt n={n}>{q.prompt}</Prompt>}
+    {!bare && (
+      <div className="row" style={{ marginBottom: 6 }}>
+        <span className="chip">{QKIND[q.kind]}</span>
+        {q.points > 1 && <span className="chip">{marks(q.points)}</span>}
+      </div>
+    )}
+    {!bare && (q.prompt || n !== undefined) && <Prompt n={n}>{q.prompt}</Prompt>}
     <Pics ids={q.img?.q} />
     {q.fig && <FigView f={q.fig} />}
     {q.exp && (
@@ -365,7 +368,7 @@ export function RunQuiz({
     toQuiz();
   };
   const card = (q: PubQ, i: number) => (
-    <div className="card q" key={q.id}>
+    <div className="card q bk" key={q.id}>
       <Head q={q} n={i + 1} />
       <QInput q={q} value={a[q.id]} set={(v) => set(q.id, v)} scope="r" />
     </div>
@@ -492,55 +495,86 @@ export const LessonLinks = ({ list }: { list: Lk[] }) =>
       ))}
     </div>
   );
+/** سؤال غلط فيه: مقفل على عنوانه، ويفتحه يحله مرة ثانية */
 export function MistakeCard({
   q,
   lesson,
   quiz,
   meta,
+  first,
 }: {
   q: PubQ;
   lesson: Lk[];
   quiz: { id: string; title: string };
   meta: string;
+  first?: boolean;
 }) {
   const [v, setV] = useState<AnswerValue | undefined>(),
     [bad, setBad] = useState<string | null>(null),
+    [need, setNeed] = useState(false),
     { busy, run } = useAct();
   return (
-    <div className="card q" style={{ margin: 0 }}>
-      <div className="row xs mut">
+    <details className="card q bk mkq" open={first}>
+      <summary>
         <span>
-          <Bd>{quiz.title}</Bd>
+          <span className="row xs mut">
+            <span className="chip">{QKIND[q.kind]}</span>
+            {meta}
+          </span>
+          <b className="mkt">
+            <Rich>{q.prompt}</Rich>
+          </b>
         </span>
-        <span className="sp" />
-        <span>{meta}</span>
-      </div>
-      <Head q={q} />
-      <QInput q={q} value={v} set={setV} scope="m" />
-      {bad !== null && (
-        <div className="alert bad" style={{ marginTop: 10, display: "block" }} role="alert">
-          <b>لسا غلط.</b> <Rich>{bad}</Rich>
+        <span className="chev">
+          <Ic n="chev" />
+        </span>
+      </summary>
+      <div>
+        <p className="xs mut" style={{ margin: 0 }}>
+          من <Bd>{quiz.title}</Bd>
+        </p>
+        <Head q={q} bare />
+        <QInput
+          q={q}
+          value={v}
+          set={(x) => {
+            setBad(null);
+            setNeed(false);
+            setV(x);
+          }}
+          scope="m"
+        />
+        {need && (
+          <div className="alert warn sm" style={{ marginTop: 10 }} role="alert">
+            جاوب السؤال أول، وبعدها اضغط «تحقق».
+          </div>
+        )}
+        {bad !== null && (
+          <div className="alert bad" style={{ marginTop: 10, display: "block" }} role="alert">
+            <b>لسا غلط.</b> <Rich>{bad}</Rich>
+          </div>
+        )}
+        <div className="row" style={{ marginTop: 12 }}>
+          <button
+            className={`btn pri ${busy ? "busy" : ""}`}
+            onClick={() => {
+              if (isBlank(q.type, v)) return setNeed(true);
+              void run(
+                async () => {
+                  const x = await call("mistakeCheck", { questionId: q.id, value: v ?? null });
+                  if (!x.correct)
+                    setBad(("explanation" in x && x.explanation) || "راجع الدرس وحاول مرة ثانية.");
+                  return x;
+                },
+                (x) => (x.correct ? "صح! انشال السؤال من أخطائي" : undefined),
+              );
+            }}
+          >
+            <Ic n="check" /> تحقق
+          </button>
         </div>
-      )}
-      <div className="row" style={{ marginTop: 12 }}>
-        <button
-          className={`btn pri ${busy ? "busy" : ""}`}
-          onClick={() =>
-            void run(
-              async () => {
-                const x = await call("mistakeCheck", { questionId: q.id, value: v ?? null });
-                if (!x.correct)
-                  setBad(("explanation" in x && x.explanation) || "راجع الدرس وحاول مرة ثانية.");
-                return x;
-              },
-              (x) => (x.correct ? "صح! انشال السؤال من أخطائي" : undefined),
-            )
-          }
-        >
-          <Ic n="check" /> تحقق
-        </button>
+        <LessonLinks list={lesson} />
       </div>
-      <LessonLinks list={lesson} />
-    </div>
+    </details>
   );
 }

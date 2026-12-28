@@ -1,6 +1,7 @@
 import { Price } from "@/components/price";
 import { CourseArt, coverOf } from "@/components/cover";
 import type { Metadata } from "next";
+import { paceOf } from "@/lib/pace";
 import Link from "next/link";
 import { and, desc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
@@ -215,7 +216,13 @@ export default async function CoursePage({ params, searchParams }: P) {
               </Link>
             </div>
           )}
-          {exam && <Countdown e={exam} course={c.name} />}
+          {exam && (
+            <Countdown
+              e={exam}
+              course={c.name}
+              pace={v.student ? await paceOf(exam.planId, exam.day, t, v.done) : null}
+            />
+          )}
           {pin && (
             <div className="cin">
               <Ic n="pin" />

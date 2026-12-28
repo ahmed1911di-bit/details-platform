@@ -82,7 +82,9 @@ export function AskBox({
         void send();
       }}
     >
-      <h3 style={{ margin: 0 }}>عندك سؤال على هذا الدرس؟</h3>
+      <h2 className="h3" style={{ margin: 0 }}>
+        عندك سؤال على هذا الدرس؟
+      </h2>
       <textarea
         value={text}
         onChange={(e) => type(e.target.value)}

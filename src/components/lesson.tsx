@@ -8,6 +8,7 @@ import { call, toast, useAct } from "./client";
 import { playerNow, seekTo } from "./player";
 import { navStart } from "./nav";
 import { Sheet } from "./sheet";
+import { Rich } from "./qx";
 import { Bd, Ic } from "./ui";
 
 export function LessonActions({
@@ -51,6 +52,7 @@ export function LessonActions({
         <button
           className={`btn ${d ? "soft" : "pri"} ${busy ? "busy" : ""}`}
           aria-pressed={d}
+          data-done={d || undefined}
           onClick={async () => {
             const v = !d;
             setD(v);
@@ -293,9 +295,9 @@ export function NotesBox({ itemId, initial }: { itemId: string; initial: Note[] 
   };
   return (
     <div className="card">
-      <h3>
+      <h2 className="h3">
         <Ic n="note" /> ملاحظاتي على الدرس
-      </h3>
+      </h2>
       <form className="row" style={{ flexWrap: "nowrap" }} onSubmit={add}>
         <input
           value={text}
@@ -350,7 +352,7 @@ export function NoteRow({ n, onGo, onGone }: { n: Note; onGo?: () => void; onGon
       </button>
       {edit === null ? (
         <span style={{ flex: 1, paddingTop: 8, overflowWrap: "anywhere" }}>
-          <Bd>{text}</Bd>
+          <Rich>{text}</Rich>
         </span>
       ) : (
         <form

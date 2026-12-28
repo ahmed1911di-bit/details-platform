@@ -1534,3 +1534,78 @@ body:has(.pvbar) .rbb {
   height: 22px;
   color: var(--warn);
 }
+
+/* المحاولات السابقة */
+.tries h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+.tries {
+  margin-top: 16px;
+}
+.tryrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+}
+.tryrow > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.tryrow small {
+  display: block;
+  color: var(--mut);
+}
+.tries summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+.tries summary::-webkit-details-marker,
+.mkq > summary::-webkit-details-marker {
+  display: none;
+}
+/* سؤال في «أخطائي»: عنوانه ظاهر، وينفتح للحل */
+.mkq {
+  margin: 0;
+}
+.mkq > summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.mkq > summary > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.mkt {
+  display: block;
+  margin-top: 8px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mkq:not([open]) .mkt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.mkq[open]:not(.closing) > summary .chev,
+.tries details[open]:not(.closing) > summary .chev {
+  transform: rotate(180deg);
+}
+.mkq > div {
+  padding-top: 10px;
+}

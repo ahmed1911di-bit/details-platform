@@ -35,7 +35,7 @@ export default async function Notes({ searchParams }: { searchParams: Promise<{ 
       <PageTop art="pen" title="ملاحظاتي" sub={<>اضغط الوقت ويفتح لك الدرس عند نفس الثانية.</>} />
       <section className="band">
         <div className="wrap stackg" style={{ maxWidth: 860 }}>
-          {(rows.length > 0 || q) && <CourseSearch q={q} />}
+          {(rows.length > 0 || q) && <CourseSearch q={q} hint="ابحث في ملاحظاتك" label="بحث في ملاحظاتي" />}
           {[...by].map(([k, l]) => (
             <div className="card" key={k}>
               <div className="row" style={{ marginBottom: 8 }}>

@@ -12,6 +12,7 @@ import {
   applyTweaks,
   applyWords,
   applyHeads,
+  applyFaqOffline,
   applyPlanModel,
   applyPrices,
 } from "./structure";
@@ -67,7 +68,10 @@ const FAQ = [
     a: "نعم. قسم «ابدأ هنا» مجاني بالكامل، وأي درس عليه علامة «مجاني» مفتوح للجميع.",
   },
   { q: "كم جهاز أقدر أستخدم؟", a: "جهازان كحد أقصى. الدخول من جهاز ثالث يطلّع أقدم جهاز، وننبهك قبلها." },
-  { q: "أقدر أحمّل الفيديوهات؟", a: "لا، المشاهدة داخل الموقع. ملفات PDF تقدر تحمّلها." },
+  {
+    q: "أقدر أحمّل الفيديوهات؟",
+    a: "نعم. من صفحة الفيديو، أو «حمّل المقاطع» في صفحة المادة. تنحفظ داخل الموقع على جهازك وتشوفها بدون نت لين ينتهي اشتراكك. وملفات PDF تنزل عندك عادي.",
+  },
   { q: "وش طرق الدفع؟", a: "مدى، وApple Pay، وفيزا وماستركارد." },
 ];
 const SURVEY = [
@@ -137,6 +141,7 @@ await applyWords();
 await applyHeads();
 await applyPrices();
 await applyPlanModel();
+await applyFaqOffline();
 // الفيديو النموذج كماليات: لو تعذّر ما يوقف تشغيل الموقع
 await applyIntros().catch((e) => console.error("تعذّر فيديو التعريف النموذج", e));
 

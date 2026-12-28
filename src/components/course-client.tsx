@@ -4,7 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { navStart } from "./nav";
 import { Ic } from "./ui";
 
-export function CourseSearch({ q }: { q: string }) {
+export function CourseSearch({
+  q,
+  hint = "ابحث في عناوين المادة… مثل Lab أو Generics",
+  label = "بحث داخل المادة",
+}: {
+  q: string;
+  hint?: string;
+  label?: string;
+}) {
   const r = useRouter(),
     path = usePathname(),
     [v, setV] = useState(q),
@@ -27,8 +35,8 @@ export function CourseSearch({ q }: { q: string }) {
         type="search"
         value={v}
         onChange={(e) => setV(e.target.value)}
-        placeholder="ابحث في عناوين المادة… مثل Lab أو Generics"
-        aria-label="بحث داخل المادة"
+        placeholder={hint}
+        aria-label={label}
       />
     </div>
   );

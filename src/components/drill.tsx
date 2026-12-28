@@ -301,7 +301,7 @@ export function Drill({ itemId, uid, qs, state, no, onDone }: Props & { no?: num
           </span>
         </div>
       )}
-      <div className="card q">
+      <div className="card q bk">
         <Slide k={at}>
           <div key={q.id}>
             <Head q={q} n={no} />

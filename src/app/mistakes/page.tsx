@@ -78,6 +78,7 @@ export default async function Mistakes() {
                   key={q.id + m.count}
                   quiz={{ id: q.itemId!, title: quiz }}
                   lesson={lessons(q)}
+                  first={q.id === open[0].q.id}
                   meta={`${count(m.count, "مرة", "مرتين", "مرات", "مرة")} · ${ago(m.lastAt)}`}
                   q={{ ...pubQ(q), points: 1 }}
                 />
@@ -104,7 +105,7 @@ export default async function Mistakes() {
                       <Ic n="chev" />
                     </span>
                   </summary>
-                  <div>
+                  <div className="bk">
                     <Solved q={q} />
                     <LessonLinks list={lessons(q)} />
                   </div>

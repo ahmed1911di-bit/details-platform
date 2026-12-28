@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { Course, Item, Section, Tree } from "@/lib/content";
 import { percent, readiness, withDividers } from "@/lib/content";
-import { count, daysUntil, duration, examWhen, fdateS, people, sar } from "@/lib/fmt";
+import { count, daysUntil, duration, examWhen, fdateS, people, sar, lessonsN } from "@/lib/fmt";
+import type { Pace } from "@/lib/pace";
 import { DRILL, shortTitle, splitTitle } from "@/lib/labels";
 import { priceNow } from "@/lib/price";
 import { CourseArt, coverOf } from "./cover";
@@ -306,9 +307,11 @@ export const GroupWait = ({ g }: { g: { code: string; paid: number; min: number;
 export function Countdown({
   e,
   course,
+  pace,
 }: {
   e: { name: string; day: string; time: string | null; planId: string | null };
   course: string;
+  pace?: Pace | null;
 }) {
   const n = daysUntil(e.day);
   return (
@@ -319,6 +322,19 @@ export function Countdown({
           <Bd>{e.name}</Bd> <Bd>{course}</Bd> <Left day={e.day} time={e.time} />
         </b>
         <div className="xs">{examWhen(e.day, e.time)}</div>
+        {pace && (
+          <div className="pace">
+            {!pace.left
+              ? pace.soon
+                ? "خلصت كل اللي نزل من دروسه."
+                : "خلصت كل دروسه. ممتاز!"
+              : n < 1
+                ? `باقي لك ${lessonsN(pace.left)} من خطته.`
+                : pace.left <= n
+                  ? `باقي لك ${lessonsN(pace.left)}. درس واحد باليوم يكفي.`
+                  : `باقي لك ${lessonsN(pace.left)}، يعني ${lessonsN(pace.perDay)} باليوم وتخلص قبله.`}
+          </div>
+        )}
       </div>
       <span className="sp" />
       {e.planId && (

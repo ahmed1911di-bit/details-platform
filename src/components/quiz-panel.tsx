@@ -57,46 +57,36 @@ export async function QuizPanel({ id, user, r }: { id: string; user: User | null
     );
   }
   const tries = user ? await quizAttempts(user.id, id) : [];
-  const history = user && (
-    <div className="card" style={{ marginTop: 16 }}>
-      <h2 style={{ fontSize: 18 }}>سجل المحاولات</h2>
-      {tries.length ? (
-        <table className="stack">
-          <thead>
-            <tr>
-              <th>المحاولة</th>
-              <th>التاريخ</th>
-              <th className="num">الدرجة</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {tries.map((a, k) => (
-              <tr key={a.id}>
-                <td data-l="المحاولة">{tries.length - k}</td>
-                <td data-l="التاريخ">
-                  {fdatetime(a.submittedAt!)}
-                  {a.auto && " · انتهى الوقت"}
-                </td>
-                <td className="num" data-l="الدرجة">
-                  <span className={`chip grade ${a.pending ? "" : gradeTone(a.score, a.total)}`}>
-                    {a.score} من {a.total}
-                  </span>
-                  {a.pending > 0 && <span className="xs mut"> · باقي تصحيح</span>}
-                </td>
-                <td>
-                  <Link className="btn" scroll={false} href={`/lesson/${id}?r=${a.id}`}>
-                    الإجابات
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="mut sm" style={{ margin: 0 }}>
-          ما عندك محاولات سابقة.
-        </p>
+  const tryRow = (a: (typeof tries)[number], k: number) => (
+    <Link className="tryrow" key={a.id} scroll={false} href={`/lesson/${id}?r=${a.id}`}>
+      <span className={`chip grade ${a.pending ? "" : gradeTone(a.score, a.total)}`}>
+        {a.score} من {a.total}
+      </span>
+      <span>
+        <b>المحاولة {tries.length - k}</b>
+        <small>
+          {fdatetime(a.submittedAt!)}
+          {a.auto && "، انتهى الوقت"}
+          {a.pending > 0 && "، باقي تصحيح"}
+        </small>
+      </span>
+      <Ic n="next" />
+    </Link>
+  );
+  const history = user && tries.length > 0 && (
+    <div className="card tries">
+      <h2>محاولاتك السابقة</h2>
+      {tries.slice(0, 3).map(tryRow)}
+      {tries.length > 3 && (
+        <details>
+          <summary>
+            المحاولات الأقدم ({tries.length - 3})
+            <span className="chev">
+              <Ic n="chev" />
+            </span>
+          </summary>
+          <div>{tries.slice(3).map((a, k) => tryRow(a, k + 3))}</div>
+        </details>
       )}
     </div>
   );
@@ -177,7 +167,7 @@ export async function QuizPanel({ id, user, r }: { id: string; user: User | null
               </article>
             );
           return (
-            <article className="card q" key={q.id}>
+            <article className="card q bk" key={q.id}>
               <div className="row" style={{ marginBottom: 6 }}>
                 <span className="chip">{QKIND[kindOf(q)]}</span>
                 <span className="sp" />

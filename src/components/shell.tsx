@@ -15,7 +15,7 @@ import { PreviewBtn } from "./preview";
 import { Bd, Ic, Logo } from "./ui";
 
 type Me = { role: "student" | "assistant" | "admin"; name: string; contact: string } | null;
-type Notif = { id: string; type: string; text: string; link: string; read: boolean; at: string };
+export type Notif = { id: string; type: string; text: string; link: string; read: boolean; at: string };
 const NICON: Record<string, [IconName, string]> = {
   content: ["video", "t-video"],
   ann: ["mega", "t-exam"],

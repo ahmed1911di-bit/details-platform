@@ -3,10 +3,25 @@ import { useState, type ReactNode } from "react";
 import type { AnswerValue } from "@/db/schema";
 import type { Fig, Imgs } from "@/lib/bank-types";
 import { highlight } from "@/lib/java";
+import { runs } from "@/lib/runs";
 import { inset, paint } from "./blanks";
 import { toast } from "./client";
-import { Bd, Ic } from "./ui";
+import { Ic } from "./ui";
 
+/** عربي وسطه كود أو إنجليزي: كل واحد باتجاهه */
+export const Mixed = ({ children }: { children: string }) => (
+  <>
+    {runs(children).map((p, i) =>
+      i % 2 ? (
+        <bdi key={i} dir="ltr">
+          {p}
+        </bdi>
+      ) : (
+        p
+      ),
+    )}
+  </>
+);
 /** نص فيه `كود` بين علامتين */
 export const Rich = ({ children }: { children: string }) => (
   <>
@@ -16,7 +31,7 @@ export const Rich = ({ children }: { children: string }) => (
           {p}
         </code>
       ) : (
-        <Bd key={i}>{p}</Bd>
+        <Mixed key={i}>{p}</Mixed>
       ),
     )}
   </>

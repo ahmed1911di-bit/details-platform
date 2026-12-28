@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   attempts,
@@ -121,20 +121,34 @@ async function offlineUntil(user: User, courseId: string, free: boolean) {
   return e ? Math.min(cap, new Date(`${e.expiresOn}T23:59:59+03:00`).getTime()) : cap;
 }
 /** مكان الدرس في المادة، عشان صفحة المحمّلة تترتب مثل صفحة المادة */
-async function placeOf(itemId: string, courseId: string) {
+async function placeOf(itemId: string, courseId: string, mediaId: string | null) {
   const c = await courseById(courseId);
   if (!c) return null;
   const t = await publicTree(c),
     order = t.items.findIndex((x) => x.id === itemId),
     s = t.sections.find((x) => x.items.some((k) => k.id === itemId));
   if (!s) return null;
+  // فيديوهات حل نفس الاختبار بترتيبها
+  const vids = mediaId
+    ? await db
+        .select({ m: examVideos.mediaId })
+        .from(examVideos)
+        .where(eq(examVideos.itemId, itemId))
+        .orderBy(asc(examVideos.position))
+    : [];
   return {
     courseId,
     course: c.name,
     section: s.title,
     number: s.kind === "chapter" ? s.number : null,
     folder: s.folders.find((x) => x.items.some((k) => k.id === itemId))?.path ?? "",
-    order,
+    order:
+      order +
+      Math.max(
+        0,
+        vids.findIndex((x) => x.m === mediaId),
+      ) /
+        1000,
   };
 }
 const vkey = z.string().regex(VKEY, "معرّف غير صحيح");
@@ -151,7 +165,7 @@ export const offlineGet = action("user", z.object({ key: vkey }), async ({ key }
     url: playbackUrl(a.asset),
     duration: a.asset.durationSec,
     title: a.title ? `${i.title} - ${a.title}` : i.title,
-    place: await placeOf(itemId, i.courseId),
+    place: await placeOf(itemId, i.courseId, mediaId),
     until: await offlineUntil(user, i.courseId, i.isFree),
   };
 });
@@ -204,7 +218,7 @@ export const offlineCheck = action("user", keysIn, async ({ keys }, user) => {
     const i = its.get(unkey(k).itemId);
     if (!i || (await accessTo(user, i)) !== "open") continue;
     until[k] = await offlineUntil(user, i.courseId, i.isFree);
-    place[k] = await placeOf(i.id, i.courseId);
+    place[k] = await placeOf(i.id, i.courseId, unkey(k).mediaId);
   }
   return { uid: user.id, now: Date.now(), until, place };
 });

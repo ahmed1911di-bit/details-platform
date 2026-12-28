@@ -136,6 +136,11 @@ textarea {
   outline: 3px solid color-mix(in srgb, var(--acc) 55%, transparent);
   outline-offset: 2px;
 }
+/* الإطار للي يتنقل بالكيبورد بس: اللمس والماوس ما يخلون إطار حول الزر بعد ما يطلع منه */
+html[data-ptr]
+  :is(a, button, summary, label, [tabindex], input[type="radio"], input[type="checkbox"]):focus-visible {
+  outline: none;
+}
 pre,
 .scroll {
   overflow-x: auto;
@@ -201,16 +206,20 @@ pre,
   white-space: nowrap;
   color: var(--ink);
 }
-.btn:hover {
-  border-color: var(--prit);
+@media (hover: hover) {
+  .btn:hover {
+    border-color: var(--prit);
+  }
 }
 .btn.pri {
   background: var(--pri);
   border-color: var(--prit);
   color: var(--on);
 }
-.btn.pri:hover {
-  filter: brightness(1.08);
+@media (hover: hover) {
+  .btn.pri:hover {
+    filter: brightness(1.08);
+  }
 }
 .btn.soft {
   background: var(--pri2);
@@ -478,8 +487,10 @@ svg.i {
   color: var(--ink);
   font-weight: 500;
 }
-.drawer .pn a:hover {
-  background: var(--card2);
+@media (hover: hover) {
+  .drawer .pn a:hover {
+    background: var(--card2);
+  }
 }
 @media (max-width: 860px) {
   .nav {
@@ -763,8 +774,10 @@ details.faq p {
 .it:last-child {
   border-bottom: 0;
 }
-.it:hover {
-  background: var(--card2);
+@media (hover: hover) {
+  .it:hover {
+    background: var(--card2);
+  }
 }
 .it .ti {
   flex: 1;
@@ -1408,8 +1421,10 @@ tr.warnrow td {
   color: var(--ink);
   font-size: 15px;
 }
-.side a:hover {
-  background: var(--card2);
+@media (hover: hover) {
+  .side a:hover {
+    background: var(--card2);
+  }
 }
 .side a.on {
   background: var(--pri);
@@ -2159,8 +2174,10 @@ pre,
   pointer-events: none;
   opacity: 0.7;
 }
-a.card:hover {
-  border-color: var(--prit);
+@media (hover: hover) {
+  a.card:hover {
+    border-color: var(--prit);
+  }
 }
 .err {
   color: var(--bad);
@@ -4298,8 +4315,10 @@ main > .hsec.abt {
     border-color 0.2s,
     transform 0.15s;
 }
-.lnear a:hover {
-  border-color: var(--prit);
+@media (hover: hover) {
+  .lnear a:hover {
+    border-color: var(--prit);
+  }
 }
 .lnear a:active {
   transform: scale(0.98);
@@ -4584,8 +4603,10 @@ main > .hsec.abt {
   background: var(--kc);
   color: #fff;
 }
-.lcol .lnear a:hover {
-  border-color: var(--kc);
+@media (hover: hover) {
+  .lcol .lnear a:hover {
+    border-color: var(--kc);
+  }
 }
 .lcol .lnear small,
 .lcol .lnear svg.i {
@@ -4964,6 +4985,19 @@ main p > a:not(.btn) {
     width: 18px;
     height: 18px;
   }
+  /* إلى خمسة أقسام تطلع كلها قدامه: الأيقونة فوق الاسم، بدون ما ينسحب الشريط */
+  .ptabs:not(:has(> :nth-child(6 of button))) {
+    grid-auto-columns: 1fr;
+    gap: 4px;
+  }
+  .ptabs:not(:has(> :nth-child(6 of button))) button {
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 2px;
+    font-size: 13px;
+    min-height: 58px;
+    min-width: 0;
+  }
 }
 .planl {
   display: flex;
@@ -5147,8 +5181,10 @@ code.ic {
 button.pck {
   cursor: pointer;
 }
-button.pck:hover {
-  border-color: var(--prit);
+@media (hover: hover) {
+  button.pck:hover {
+    border-color: var(--prit);
+  }
 }
 button.pck:active {
   transform: scale(0.9);
@@ -5485,8 +5521,10 @@ button.pck:active {
   font-size: 15px;
   cursor: pointer;
 }
-.sidep:hover {
-  background: var(--card2);
+@media (hover: hover) {
+  .sidep:hover {
+    background: var(--card2);
+  }
 }
 /* معاينة كطالب */
 .pvbar {
@@ -5692,8 +5730,10 @@ input::-webkit-date-and-time-value {
 .hits button:last-child {
   border: 0;
 }
-.hits button:hover {
-  background: var(--card2);
+@media (hover: hover) {
+  .hits button:hover {
+    background: var(--card2);
+  }
 }
 .hits svg.i {
   width: 16px;
@@ -5812,8 +5852,10 @@ input::-webkit-date-and-time-value {
   font-size: 14px;
   cursor: pointer;
 }
-.rat button:hover {
-  background: var(--card);
+@media (hover: hover) {
+  .rat button:hover {
+    background: var(--card);
+  }
 }
 .rat svg.i {
   width: 16px;
@@ -5918,8 +5960,10 @@ input::-webkit-date-and-time-value {
   text-align: center;
   transition: border-color 0.15s;
 }
-.qk a:hover {
-  border-color: var(--prit);
+@media (hover: hover) {
+  .qk a:hover {
+    border-color: var(--prit);
+  }
 }
 .qk svg.i {
   width: 26px;
@@ -6293,7 +6337,7 @@ main {
   background: none !important;
 }
 .mv-to {
-  transition: color 0.22s !important;
+  transition: color 0.12s 0.1s !important;
   box-shadow: none !important;
   border-color: transparent !important;
 }
@@ -6898,7 +6942,7 @@ button.sc-p:active {
 .ptabs {
   box-shadow:
     0 0 0 7px var(--bg),
-    0 -6px 0 7px var(--bg);
+    0 -4px 0 7px var(--bg);
 }
 /* عنوان فاصل بين الدروس */
 .dvd {

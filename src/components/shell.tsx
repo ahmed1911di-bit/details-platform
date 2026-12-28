@@ -380,7 +380,6 @@ export function Header({
     [`/courses/${first}`, "المواد", "/courses"],
     [`/exams/${first}`, "بنك الاختبارات", "/exams"],
     ["/announcements", "الإعلانات", "/announcements"],
-    ["/about", "من أنا", "/about"],
   ];
   const on = (m: string) => (m === "/" ? path === "/" : path.startsWith(m));
   return (

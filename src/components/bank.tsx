@@ -45,7 +45,8 @@ export function BankSetup(p: SetupProps) {
     pool = exam ? [] : p.pool,
     open = exam ? [] : p.chapters.filter((c) => !c.locked).map((c) => c.n);
   const [chs, setChs] = useState<number[]>(!exam && p.ch !== undefined ? [p.ch] : open),
-    [off, setOff] = useState<QKind[]>([]),
+    /** فاضي = كل الأنواع */
+    [only, setOnly] = useState<QKind[]>([]),
     [from, setFrom] = useState<From>((!exam && p.from) || "all"),
     [diffs, setDiffs] = useState<Diff[]>([]),
     [n, setN] = useState((!exam && p.n) || 20),
@@ -59,8 +60,8 @@ export function BankSetup(p: SetupProps) {
     sum = (l: Pool) => l.reduce((a, x) => a + x.n, 0),
     bySrc = has(from),
     src = diffs.length ? bySrc.filter((x) => diffs.includes(x.diff)) : bySrc,
-    kinds = QKINDS.filter((k) => sum(inCh.filter((x) => x.kind === k)) > 0),
-    use = src.filter((x) => !off.includes(x.kind)),
+    kinds = QKINDS.filter((k) => pool.some((x) => x.kind === k)),
+    use = only.length ? src.filter((x) => only.includes(x.kind)) : src,
     max = sum(use),
     take = exam ? p.n : all ? max : Math.min(n, max);
   const guess = exam
@@ -83,11 +84,10 @@ export function BankSetup(p: SetupProps) {
       from === "top" && "المهم جدًا",
       from === "final" && "أسئلة الفاينل",
       ...diffs.map((d) => DIFFS[d].label),
-      kinds.some((k) => off.includes(k)) && "أنواع محددة",
       timed && minutesN(time),
     ]
       .filter(Boolean)
-      .join("، ") || (exam || p.mode === "scn" ? "المؤقت" : "الصعوبة، النوع، المؤقت");
+      .join("، ") || (exam || p.mode === "scn" ? "المؤقت" : "المصدر، الصعوبة، المؤقت");
   const clockBox = (
     <fieldset>
       <legend>المؤقت</legend>
@@ -133,7 +133,7 @@ export function BankSetup(p: SetupProps) {
             courseId: p.courseId,
             mode: p.mode,
             chs,
-            kinds: kinds.filter((k) => !off.includes(k)),
+            kinds: only.length ? only : kinds,
             from,
             diffs,
             n: take,
@@ -177,31 +177,67 @@ export function BankSetup(p: SetupProps) {
           </div>
         </fieldset>
       )}
+      {!exam && p.mode !== "scn" && (
+        <fieldset>
+          <legend>نوع الأسئلة</legend>
+          <div className="bkchs wide" role="group" aria-label="نوع الأسئلة">
+            <button type="button" aria-pressed={!only.length} onClick={() => setOnly([])}>
+              الكل
+            </button>
+            {kinds.map((k) => {
+              const c = sum(src.filter((x) => x.kind === k)),
+                on = only.includes(k);
+              return (
+                <button
+                  type="button"
+                  key={k}
+                  disabled={!c && !on}
+                  aria-pressed={on}
+                  onClick={() => {
+                    const l = on ? only.filter((x) => x !== k) : [...only, k];
+                    setOnly(l.length === kinds.length ? [] : l);
+                  }}
+                >
+                  {QKIND[k]} <small>{c}</small>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
       {!exam && (
         <fieldset>
           <legend>عدد الأسئلة</legend>
-          <div className="bkchs" role="radiogroup" aria-label="عدد الأسئلة">
-            {[...new Set([10, 20, 30, ...(p.n ? [p.n] : [])])]
-              .sort((a, b) => a - b)
-              .filter((x) => x < max)
-              .map((x) => (
-                <button
-                  type="button"
-                  role="radio"
-                  key={x}
-                  aria-checked={!all && take === x}
-                  onClick={() => {
-                    setAll(false);
-                    setN(x);
-                  }}
-                >
-                  {x}
-                </button>
-              ))}
+          <div className="bknum">
             <button
               type="button"
-              role="radio"
-              aria-checked={all || take === max}
+              className="btn icon"
+              disabled={take <= Math.min(5, max)}
+              onClick={() => {
+                setAll(false);
+                setN(Math.max(5, (Math.ceil(take / 5) - 1) * 5));
+              }}
+              aria-label="أسئلة أقل"
+            >
+              −
+            </button>
+            <output aria-live="polite">{take}</output>
+            <button
+              type="button"
+              className="btn icon"
+              disabled={take >= max}
+              onClick={() => {
+                setAll(false);
+                setN((Math.floor(take / 5) + 1) * 5);
+              }}
+              aria-label="أسئلة أكثر"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              className="btn pick"
+              aria-pressed={max > 0 && take === max}
               onClick={() => setAll(true)}
             >
               الكل ({max})
@@ -270,28 +306,6 @@ export function BankSetup(p: SetupProps) {
                       >
                         {DIFFS[k].label} <b>{c}</b>
                       </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
-            )}
-            {!exam && p.mode !== "scn" && kinds.length > 1 && (
-              <fieldset>
-                <legend>نوع الأسئلة</legend>
-                <div className="bkpk">
-                  {kinds.map((k) => {
-                    const c = sum(src.filter((x) => x.kind === k));
-                    return (
-                      <label key={k}>
-                        <input
-                          type="checkbox"
-                          checked={!off.includes(k) && c > 0}
-                          disabled={!c}
-                          onChange={() => setOff(off.includes(k) ? off.filter((x) => x !== k) : [...off, k])}
-                        />
-                        <span className="sp">{QKIND[k]}</span>
-                        <span className="chip">{c}</span>
-                      </label>
                     );
                   })}
                 </div>

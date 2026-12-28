@@ -315,6 +315,14 @@ export function Motion() {
       enter(page, 0, 0, sk ? 0.35 : 0);
       bars.forEach((b) => b.isConnected && check(b));
     });
+    const ptr = () => {
+        document.documentElement.dataset.ptr = "";
+      },
+      keyb = (e: KeyboardEvent) => {
+        if (e.key === "Tab" || e.key.startsWith("Arrow")) delete document.documentElement.dataset.ptr;
+      };
+    document.addEventListener("pointerdown", ptr, true);
+    document.addEventListener("keydown", keyb, true);
     document.addEventListener("click", note, true);
     document.addEventListener("drop", note, true);
     o.observe(document.body, {
@@ -325,6 +333,8 @@ export function Motion() {
     });
     return () => {
       o.disconnect();
+      document.removeEventListener("pointerdown", ptr, true);
+      document.removeEventListener("keydown", keyb, true);
       document.removeEventListener("click", note, true);
       document.removeEventListener("drop", note, true);
     };

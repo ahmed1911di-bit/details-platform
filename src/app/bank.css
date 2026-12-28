@@ -759,17 +759,30 @@
   color: var(--acct);
   font-weight: 700;
 }
+.bkchs small {
+  margin-inline-start: 3px;
+  color: var(--mut);
+  font-size: 13px;
+  font-weight: 500;
+}
 .bkchs button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 @media (max-width: 520px) {
-  .bkchs {
+  .bkchs:not(.wide) {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
   }
-  .bkchs button {
+  .bkchs:not(.wide) button {
     padding: 4px;
+  }
+  .bkchs.wide {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .bkchs.wide button {
+    padding: 4px 8px;
   }
 }
 .bkmore {

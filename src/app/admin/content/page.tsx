@@ -5,6 +5,7 @@ import { Do, Pop } from "@/components/admin/forms";
 import { Denied, guard, Title } from "@/components/admin/guard";
 import { ContentTree } from "@/components/admin/tree";
 import { CourseArt, coverOf } from "@/components/cover";
+import { CheerShow } from "@/components/cheer";
 import { PreviewBtn } from "@/components/preview";
 import { Bd, Ic } from "@/components/ui";
 import { db } from "@/db";
@@ -116,7 +117,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       </>
     );
   }
-  const t = await loadTree(c, { drafts: true });
+  const t = await loadTree(c, { drafts: true }),
+    chaps = t.sections.filter((s) => s.kind === "chapter"),
+    short = (s: string) => s.split("|")[0].trim();
   return (
     <>
       <nav className="crumbs">
@@ -128,6 +131,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
       </nav>
       <Title t={c.name} sub={`${elements(t.items.length)} في المادة. افتح القسم عشان تشوف دروسه.`}>
         <PreviewBtn to={`/courses/${c.slug}`}>معاينة كطالب</PreviewBtn>
+        {chaps.length > 0 && (
+          <CheerShow
+            title={short(chaps[0].title)}
+            more={false}
+            chapters={{ done: 1, all: chaps.length }}
+            bank={`/exams/${c.slug}`}
+            next={chaps[1] && { href: `/courses/${c.slug}`, title: short(chaps[1].title) }}
+          />
+        )}
         {edit(c)}
       </Title>
       {c.hidden && !c.clonedFrom && (

@@ -31,31 +31,41 @@ function burst(box: HTMLElement) {
 export const cheer = (itemId: string) =>
   window.dispatchEvent(new CustomEvent("lesson-done", { detail: itemId }));
 const KEY = "cheered";
-/** تهنئة عند آخر درس في التشابتر: مرة وحدة لكل تشابتر */
-export function Cheer({
-  itemId,
-  sectionId,
-  title,
-  last,
-  more,
-  chapters,
-  bank,
-  next,
-}: {
-  itemId: string;
-  sectionId: string;
+type Data = {
   title: string;
-  /** ما باقي في التشابتر غير هذا الدرس */
-  last: boolean;
   /** باقي في التشابتر دروس ما نزلت */
   more: boolean;
   /** كم تشابتر خلص مع هذا، وكم في المادة */
   chapters: { done: number; all: number };
   bank?: string;
   next?: { href: string; title: string };
+};
+/** زر في لوحة التحكم يعرض التهنئة مثل ما يشوفها الطالب */
+export function CheerShow(p: Data) {
+  const [on, setOn] = useState(false);
+  return (
+    <>
+      <button type="button" className="btn" onClick={() => setOn(true)}>
+        <Ic n="star" /> شوف تهنئة التشابتر
+      </button>
+      {on && <CheerBox {...p} onClose={() => setOn(false)} />}
+    </>
+  );
+}
+/** تهنئة عند آخر درس في التشابتر: مرة وحدة لكل تشابتر */
+export function Cheer({
+  itemId,
+  sectionId,
+  last,
+  ...p
+}: Data & {
+  itemId: string;
+  sectionId: string;
+  /** ما باقي في التشابتر غير هذا الدرس */
+  last: boolean;
 }) {
-  const [on, setOn] = useState(false),
-    box = useRef<HTMLDivElement>(null);
+  const { more } = p,
+    [on, setOn] = useState(false);
   useEffect(() => {
     if (!last) return;
     const f = (e: Event) => {
@@ -73,13 +83,16 @@ export function Cheer({
     window.addEventListener("lesson-done", f);
     return () => window.removeEventListener("lesson-done", f);
   }, [last, itemId, sectionId, more]);
+  return on && <CheerBox {...p} onClose={() => setOn(false)} />;
+}
+function CheerBox({ title, more, chapters, bank, next, onClose }: Data & { onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (on && box.current) burst(box.current);
-  }, [on]);
-  if (!on) return null;
+    if (box.current) burst(box.current);
+  }, []);
   const { done, all } = chapters;
   return (
-    <Modal title="كفو عليك!" onClose={() => setOn(false)}>
+    <Modal title="كفو عليك!" onClose={onClose}>
       <div className="cheer">
         <div className="chb" ref={box} aria-hidden="true">
           <span>
@@ -122,7 +135,7 @@ export function Cheer({
               ابدأ <Bd>{next.title}</Bd>
             </Link>
           )}
-          <button type="button" className="btn" onClick={() => setOn(false)}>
+          <button type="button" className="btn" onClick={onClose}>
             إغلاق
           </button>
         </div>

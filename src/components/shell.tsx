@@ -275,7 +275,6 @@ function Menu({
         </div>
         <div className={`mnf ${adm ? "no" : ""}`} inert={adm}>
           {[
-            ["/about", "من أنا"],
             ["/contact", "تواصل"],
             ["/legal/terms", "الشروط"],
             ["/legal/privacy", "الخصوصية"],

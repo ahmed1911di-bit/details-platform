@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import type { AnswerValue } from "@/db/schema";
 import type { Fig, Imgs } from "@/lib/bank-types";
 import { highlight } from "@/lib/java";
+import { inset, paint } from "./blanks";
 import { toast } from "./client";
 import { Bd, Ic } from "./ui";
 
@@ -137,7 +138,11 @@ const AUTO = {
 } as const;
 /** سطر كود ملون. النص يمر على esc داخل highlight */
 export const Hl = ({ children }: { children: string }) => (
-  <span className="cbt" dangerouslySetInnerHTML={{ __html: highlight(children) || " " }} />
+  <span
+    className="cbt"
+    style={inset(children)}
+    dangerouslySetInnerHTML={{ __html: paint(children) || " " }}
+  />
 );
 /** صحّح الخطأ: يضغط على السطر ويعدله تحت. n = كم خطأ في الكود */
 export function LinePick({

@@ -2,8 +2,18 @@
 import { useEffect } from "react";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const EASE = "cubic-bezier(.25,.75,.25,1)",
-  DOWN = "cubic-bezier(.35,.15,.2,1)";
+/** بداية هادية ونهاية هادية، بدون قفزة أول ما يضغط */
+const EASE = "cubic-bezier(.4,0,.2,1)";
+const tall = (e: Element) => e.getBoundingClientRect().height;
+/** الآيفون أحيانًا يعرض الكود مسحوب لآخره أول ما ينفتح قسمه: نحركه ونرجعه لأول السطر */
+function settle(d: HTMLElement) {
+  const l = [...d.querySelectorAll<HTMLElement>("[dir=ltr], pre")].filter(
+    (x) => x.scrollWidth > x.clientWidth + 1 && x.scrollLeft <= 0,
+  );
+  if (!l.length) return;
+  l.forEach((x) => (x.scrollLeft = 1));
+  requestAnimationFrame(() => l.forEach((x) => (x.scrollLeft = 0)));
+}
 const LIVE = new WeakMap<HTMLDetailsElement, Animation>();
 /** يفتح أو يقفل بارتفاع يتغير بنعومة: المحتوى ثابت مكانه والقسم ينزل لتحت، والقفل نفس الحركة بالعكس. نستخدم سكربت لأن متصفح الآيفون ما يدعم هالحركة من الستايل */
 export function slideTo(d: HTMLDetailsElement, open: boolean) {
@@ -17,23 +27,30 @@ export function slideTo(d: HTMLDetailsElement, open: boolean) {
     if (!open) inner();
     return;
   }
-  const from = d.offsetHeight;
+  let from = tall(d);
   LIVE.get(d)?.cancel();
   d.classList.toggle("closing", !open);
-  if (open) d.open = true;
+  if (open) {
+    d.open = true;
+    settle(d);
+  }
   const sum = d.querySelector<HTMLElement>(":scope>summary")!,
     box = getComputedStyle(d),
-    edge = d.offsetHeight - d.clientHeight + parseFloat(box.paddingTop) + parseFloat(box.paddingBottom);
-  // القسم الطويل: نحرك اللي يشوفه بس، وإلا ينفتح كله بلمحة
-  const to = open
-      ? Math.min(d.offsetHeight, Math.max(from, sum.offsetHeight + edge) + innerHeight)
-      : sum.offsetHeight + edge,
-    dist = Math.abs(to - from);
+    px = (...k: string[]) => k.reduce((n, x) => n + (parseFloat(box.getPropertyValue(x)) || 0), 0),
+    shut = tall(sum) + px("border-top-width", "border-bottom-width", "padding-top", "padding-bottom"),
+    // القسم الطويل: نحرك اللي يشوفه بس. اللي تحت الشاشة ما يبان، ولو حركناه كله صارت الحركة قفزة
+    seen = Math.max(shut, innerHeight - d.getBoundingClientRect().top + 60);
+  let to = shut;
+  if (open) to = Math.min(tall(d), Math.max(from, seen));
+  else from = Math.min(from, seen);
+  const dist = Math.abs(to - from);
   d.style.overflow = "hidden";
   d.style.boxSizing = "border-box";
   const a = d.animate([{ height: `${from}px` }, { height: `${to}px` }], {
-    duration: Math.min(open ? 460 : 380, 260 + dist * 0.35),
-    easing: open ? DOWN : EASE,
+    duration: Math.min(480, 280 + dist * 0.3),
+    easing: EASE,
+    // يبقى على آخر ارتفاع لين نقفله إحنا، عشان ما يومض مفتوح للحظة
+    fill: "forwards",
   });
   LIVE.set(d, a);
   a.onfinish = () => {
@@ -41,6 +58,7 @@ export function slideTo(d: HTMLDetailsElement, open: boolean) {
       d.open = false;
       inner();
     }
+    a.cancel();
     d.classList.remove("closing");
     d.style.overflow = "";
     d.style.boxSizing = "";

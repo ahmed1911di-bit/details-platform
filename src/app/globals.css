@@ -3003,17 +3003,23 @@ textarea:not(.mono):not(.qtext) {
   padding-right: 16px;
   tab-size: 4;
 }
-.cb input {
+.cb textarea {
   font: inherit;
-  line-height: 1.5;
-  height: 32px;
+  font-size: 16px;
+  line-height: 24px;
+  height: 34px;
   min-height: 0;
-  padding: 0 6px;
+  padding: 4px 6px;
+  margin: 3px 0;
+  resize: none;
+  overflow: hidden;
+  vertical-align: middle;
+  text-indent: 0;
   border-radius: 7px;
   border: 1.5px dashed #8b6cff;
   background: #fff;
   color: #0b1020;
-  text-align: center;
+  text-align: left;
   display: inline-block;
 }
 .cb b {
@@ -6465,10 +6471,10 @@ h2.rv {
   position: relative;
 }
 /* الأكواد خلفيتها سودا في الوضعين، وكل اللي داخلها يمشي على ألوان الوضع الداكن */
-.cv,
-.code,
-.cb,
-.qtext {
+.cv:not(.bk *),
+.code:not(.bk *),
+.cb:not(.bk *),
+.qtext:not(.bk *) {
   color-scheme: dark;
 }
 .cvtools svg.i,
@@ -7391,4 +7397,53 @@ summary.pexh {
   width: 100%;
   margin-top: 16px;
   justify-content: center;
+}
+/* السطر الطويل ينزل لسطر ثاني تحت بدايته، بدل ما يختفي على جنب */
+.cb {
+  overflow-x: hidden;
+}
+.cb .cbl,
+.bk .cb .cbl {
+  min-width: 0;
+  line-height: 1.75;
+  align-items: flex-start;
+  padding-block: 1px;
+}
+.cb .cbn {
+  width: 44px;
+}
+.cb .cbt {
+  flex: 1;
+  min-width: 0;
+  padding-right: 8px;
+  padding-left: calc((var(--in, 0) + 2) * 1ch);
+  text-indent: calc((var(--in, 0) + 2) * -1ch);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+.cb .cbt .cbt {
+  padding: 0;
+  text-indent: inherit;
+}
+.cb textarea {
+  max-width: 100%;
+}
+.cb .cbl:has(textarea) .cbn,
+.cb .cbl:has(.blk) .cbn {
+  padding-top: 7px;
+}
+.cb .blk {
+  text-indent: 0;
+  max-width: 100%;
+  margin-block: 2px;
+}
+@media (max-width: 760px) {
+  .cb {
+    font-size: 13px;
+  }
+  .cb .cbn {
+    width: 38px;
+    padding-right: 10px;
+  }
 }

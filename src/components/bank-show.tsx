@@ -4,6 +4,7 @@ import type { JErr } from "@/lib/bank-types";
 import { blanksIn, full, linesOf, picksOf, textOf, type Reveal } from "@/lib/bank-q";
 import { BLANK } from "@/lib/labels";
 import { FigView, Hl, OptBody, Pics, Prompt, Rich } from "./qx";
+import { inset } from "./blanks";
 import type { PubQ } from "./quiz";
 import { Ic } from "./ui";
 
@@ -297,7 +298,7 @@ export function Shown({
               <span className="cbn" aria-hidden="true">
                 {i + 1}
               </span>
-              <span className="cbt">
+              <span className="cbt" style={inset(l)}>
                 {l.split(BLANK).map((t, j) => {
                   if (!j) return <Hl key={j}>{t}</Hl>;
                   const n = ++k;

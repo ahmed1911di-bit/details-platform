@@ -184,21 +184,16 @@
   align-items: center;
   width: 100%;
 }
-.bk .cbl:has(input),
+.bk .cbl:has(textarea),
 .bk .cbl:has(.blk) {
   line-height: 2.7;
 }
 .bk .cb {
-  -webkit-overflow-scrolling: touch;
   font-variant-ligatures: none;
 }
-.bk .cb input {
-  font-size: 16px;
-  height: 36px;
-  color-scheme: inherit;
-  background: light-dark(#fff, #1b2340);
-  color: var(--cfg);
-  text-align: left;
+.bk .cb textarea {
+  background: var(--card);
+  color: var(--ink);
 }
 .blk {
   display: inline-block;

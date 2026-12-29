@@ -2,10 +2,10 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { count, questionsN } from "@/lib/fmt";
-import { arrange, WAYS, wayFor, type Way } from "@/lib/plan";
+import { arrange, WAY, WAYS, wayFor, type Way } from "@/lib/plan";
 import { call, toast } from "./client";
 import { slideTo } from "./folds";
-import { cascade, shown } from "./grow";
+import { calm, cascade, freshen, goDown, onReach, settle, spots } from "./grow";
 import { Bar, Bd, Ic, LessonName, TypeIcon, type ItemKind } from "./ui";
 
 export type PStep = {
@@ -64,6 +64,7 @@ export function PlanView({
   on,
   canTick,
   left,
+  saved,
   links,
 }: {
   planId: string;
@@ -73,11 +74,16 @@ export function PlanView({
   canTick: boolean;
   /** كم يوم باقي على الاختبار */
   left: number | null;
+  saved: Way | null;
   /** للمراجعة الأخيرة */
   links: { href: string; icon: "repeat" | "exam" | "timer"; t: string }[];
 }) {
   const [d, setD] = useState(new Set(on)),
-    [way, setWay] = useState<Way>(() => (phases.flatMap((p) => p.steps).length < 3 ? "all" : wayFor(left))),
+    [way, setWay] = useState<Way>(() =>
+      phases.flatMap((p) => p.steps).length < 3 ? "all" : (saved ?? wayFor(left)),
+    ),
+    // الزر يتلون لحظة الضغط، والخطوات القديمة تروح بهدوء قبل ما تجي الجديدة
+    [to, setTo] = useState(way),
     plan = useMemo(() => {
       const steps = phases.flatMap((p) => p.steps);
       return way === "all" ? { groups: phases, review: "", skip: [] as PStep[] } : arrange(steps, way, left);
@@ -98,46 +104,71 @@ export function PlanView({
     if (bar.current) o.observe(bar.current);
     return () => o.disconnect();
   }, []);
-  const KEY = `plan-way:${planId}`;
-  useEffect(() => {
-    try {
-      const w = localStorage.getItem(KEY) as Way | null;
-      if (many && w && WAYS.some(([k]) => k === w)) setWay(w);
-    } catch {
-      /* بدون تخزين */
-    }
-  }, [KEY, many]);
-  // فترة ثانية: خطواتها تطلع سطر بعد سطر، وما تغيّر (الشريط، «قبل ما تبدأ») يبقى مكانه
-  const seen = useRef<ReturnType<typeof shown>>(undefined);
-  const parts = () => [...box.current!.querySelectorAll(":scope>.pway>.ptip,:scope>:not(.pway)")];
-  const pick = (k: Way) => {
-    if (k === way) return;
-    seen.current = shown(parts());
-    setWay(k);
-    try {
-      localStorage.setItem(KEY, k);
-    } catch {
-      /* بدون تخزين */
-    }
-  };
+  // رجع للصفحة من زر الرجوع: المتصفح يجيبها على الفترة القديمة، فنصححها قبل ما تنرسم
   useLayoutEffect(() => {
-    if (seen.current) cascade(parts(), { was: seen.current });
-    seen.current = undefined;
+    const w = document.cookie.match(new RegExp(`(?:^|; )${WAY}=(\\w+)`))?.[1] as Way | undefined;
+    if (!many || !w || !WAYS.some(([k]) => k === w)) return;
+    setWay(w);
+    setTo(w);
+  }, [many]);
+  /* تبديل الفترة: القديم يروح، والباقي (الشريط، «قبل ما تبدأ»، آخر الصفحة) ينزلق لمكانه،
+     والخطوات الجديدة تطلع سطر بعد سطر، واللي تحت الشاشة يطلع لما توصله */
+  const was = useRef<ReturnType<typeof spots>>(undefined),
+    wait = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const all$ = (q: string) => [...(box.current?.querySelectorAll(q) ?? [])];
+  const parts = () => all$(":scope>.pway>.ptip,:scope>.pphase,:scope>.pskip");
+  const stay = () => {
+    const l = all$(":scope>.pprog,:scope>.pintro");
+    for (let n = box.current?.nextElementSibling; n; n = n.nextElementSibling) l.push(n);
+    return [...l, ...document.querySelectorAll("footer")];
+  };
+  const pick = (k: Way) => {
+    if (k === to) return;
+    setTo(k);
+    document.cookie = `${WAY}=${k}; path=/plan/${planId}; max-age=10368000; samesite=lax`;
+    clearTimeout(wait.current);
+    // رجع بسرعة للفترة الظاهرة: خطواتها ترجع تبين مثل ما كانت
+    if (k === way) return parts().forEach((e) => e.getAnimations().forEach((a) => a.cancel()));
+    const swap = () => {
+      was.current = spots(stay());
+      setWay(k);
+    };
+    if (calm()) return swap();
+    for (const e of parts())
+      e.animate([{}, { opacity: 0 }], { duration: 130, easing: "ease-in", fill: "forwards" });
+    wait.current = setTimeout(swap, 130);
+  };
+  useEffect(() => () => clearTimeout(wait.current), []);
+  useLayoutEffect(() => {
+    const w = was.current;
+    was.current = undefined;
+    if (w) {
+      [...parts(), ...w.keys()].forEach((e) => e.getAnimations().forEach((a) => a.cancel()));
+      // الخطوات الجديدة تنزلق مع «قبل ما تبدأ» بنفس المسافة، فما يركب شي فوق شي
+      const top = all$(":scope>.pprog,:scope>.pintro").at(-1),
+        d = top ? w.get(top)! - spots([top]).get(top)! : 0;
+      cascade(parts(), { gap: 70, more: Math.abs(d) });
+      for (const [e, y] of spots(all$(":scope>.pphase"))) w.set(e, y + d);
+      settle(w);
+    }
+    return onReach(all$(".pphase>.row,.pstep,.prev1,.pskip"));
   }, [way]);
+  // «خلصت 2 من 7» و«التالي» وعدّاد كل قسم: لما يتغير نصها يطلع الجديد بهدوء
+  const texts = useRef(new Map<Element, string | null>());
+  useLayoutEffect(() => {
+    const l = new Map(all$(".pprog b,.ptx,.pphase>.row>.chip").map((e) => [e, e.textContent]));
+    freshen([...l].filter(([e, t]) => texts.current.has(e) && texts.current.get(e) !== t).map(([e]) => e));
+    texts.current = l;
+  });
   const el = (k: string) =>
     box.current?.querySelector<HTMLDetailsElement>(`details[data-k="${CSS.escape(k)}"]`);
   const goTo = (k: string) => {
     const e = el(k);
     if (!e) return;
     if (!e.open) slideTo(e, true);
-    setTimeout(
-      () =>
-        e.scrollIntoView({
-          block: "start",
-          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-        }),
-      60,
-    );
+    // أول خطوة في قسمها: يوقف عند عنوان القسم عشان يبين كامل
+    const s = e.closest(".pstep")!;
+    goDown(s.previousElementSibling ? e : s.closest(".pphase")!);
   };
   const tick = async (k: string) => {
     const v = !d.has(k),
@@ -166,7 +197,7 @@ export function PlanView({
           <b>كم باقي معك؟</b>
           <div className="bkseg" role="radiogroup" aria-label="كم باقي معك؟">
             {WAYS.map(([k, t]) => (
-              <button type="button" role="radio" aria-checked={way === k} key={k} onClick={() => pick(k)}>
+              <button type="button" role="radio" aria-checked={to === k} key={k} onClick={() => pick(k)}>
                 {t}
               </button>
             ))}

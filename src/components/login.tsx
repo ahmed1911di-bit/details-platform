@@ -698,7 +698,7 @@ export function LoginForm({
             onSubmit={(e) => {
               e.preventDefault();
               void go(async () => {
-                await call("profile", { name, major: "" });
+                await call("profile", { name });
                 toast("أهلًا بك");
                 leave();
               });

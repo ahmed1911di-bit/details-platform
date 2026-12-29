@@ -515,6 +515,35 @@ export async function applyPrivacyInbox() {
   });
 }
 
+/** التخصص وتذكير الصلاحية انشالوا من الموقع، فينشالون من سياسة الخصوصية. إذا النص معتمد ما نلمسه */
+export async function applyPrivacyTrim() {
+  const K = "privacyTrim";
+  if ((await db.select().from(settings).where(eq(settings.key, K)))[0]) return;
+  await db.transaction(async (tx) => {
+    const [l] = await tx.select().from(settings).where(eq(settings.key, "legal")),
+      v = l?.value as Legal | undefined;
+    if (v && !v.approved)
+      await tx
+        .update(settings)
+        .set({
+          value: {
+            ...v,
+            privacy: v.privacy
+              .replace(
+                "1. بيانات الحساب: الاسم والجوال والبريد، والتخصص إذا كتبته. الاسم والجوال والبريد إلزامية لإنشاء الحساب، والتخصص اختياري.",
+                "1. بيانات الحساب: الاسم والجوال والبريد، وكلها إلزامية لإنشاء الحساب.",
+              )
+              .replace(
+                "المحتوى الجديد وقرب انتهاء الصلاحية، وتقدر توقفها",
+                "المحتوى الجديد والإعلانات، وتقدر توقفها",
+              ),
+          },
+        })
+        .where(eq(settings.key, "legal"));
+    await tx.insert(settings).values({ key: K, value: 1 });
+  });
+}
+
 /** يربط الاختبارات الكاملة في البنك بحزمها (ورقتها وفيديوهاتها) أول مرة. وبعدها أحمد يربطها من لوحة التحكم */
 export async function applyExamLinks() {
   const K = "examLinks";

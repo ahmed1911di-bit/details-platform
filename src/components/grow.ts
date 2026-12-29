@@ -35,7 +35,7 @@ export const grow = (e: HTMLElement, from: number, to: number, ms: number, done:
 /** اللي يظهر لحاله كقطعة وحدة، ما ندخل داخله */
 const BLOCK = ".card,.sec",
   WHOLE =
-    "details,table,nav,p,h1,h2,h3,h4,a,button,label,li,pre,iframe,.row,.alert,.empty,.pstep,.it,.cb,.cv,.code,.player,.pdfv,.uline,.trow",
+    "details,table,nav,p,h1,h2,h3,h4,a,button,label,li,pre,iframe,.row,.alert,.empty,.pstep,.pprog,.bkseg,.it,.cb,.cv,.code,.player,.pdfv,.uline,.trow",
   NOT = "dialog,script,style,.sr,.leave,.pill,.glide,.abar,.pvbar";
 type Row = { e: HTMLElement; r: DOMRect };
 type Kept = Map<Element, string | null>;
@@ -51,17 +51,19 @@ type Opt = {
   inside?: boolean;
   /** العناصر نفسها هي السطور */
   flat?: boolean;
+  /** كم بكسل تحت الشاشة نحسبه معها، إذا المحتوى بينزلق لفوق وهو يطلع */
+  more?: number;
   skip?: (x: Row) => boolean;
 };
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-export const rows = (blocks: Iterable<Element>, { inside, flat }: Opt = {}) => {
+export const rows = (blocks: Iterable<Element>, { inside, flat, more = 0 }: Opt = {}) => {
   const l: Row[] = [];
   const add = (e: Element, deep: number) => {
     if (!(e instanceof HTMLElement) || e.matches(NOT)) return;
     const r = e.getBoundingClientRect();
-    if (!r.height || r.top > innerHeight || r.bottom < 0) return;
+    if (!r.height || r.top > innerHeight + more || r.bottom < 0) return;
     const pos = getComputedStyle(e).position;
-    if (pos === "fixed" || pos === "sticky") return;
+    if (pos === "fixed" || (pos === "sticky" && !e.matches(".pprog"))) return;
     const n = e.children.length,
       // أيقونة جنب نص (مثل خانة البحث): تطلع معه
       icon = [...e.children].some((c) => c.matches("svg.i"));
@@ -101,4 +103,92 @@ export function cascade(blocks: Iterable<Element>, o: Opt = {}) {
       { duration: o.ms ?? 480, delay: k * gap, easing: "cubic-bezier(.2,.7,.2,1)", fill: "backwards" },
     );
   });
+}
+
+/** أماكن العناصر اللي بتبقى بعد التبديل */
+export const spots = (l: Iterable<Element>) => new Map([...l].map((e) => [e, e.getBoundingClientRect().top]));
+/** تغيّر مكانها: تنزلق من مكانها القديم للجديد بدل ما تنط */
+export function settle(was: Map<Element, number>, ms = 420) {
+  if (calm()) return;
+  const now = spots(was.keys());
+  was.forEach((y, e) => {
+    const top = now.get(e)!,
+      h = innerHeight;
+    if (!e.isConnected || Math.abs(y - top) < 1 || (y > h && top > h) || top < -h) return;
+    e.animate([{ transform: `translateY(${Math.max(-h, Math.min(h, y - top))}px)` }, { transform: "none" }], {
+      duration: ms,
+      easing: "cubic-bezier(.4,0,.2,1)",
+    });
+  });
+}
+/** سطر أو سطرين تغيّر نصهم في مكانهم: الجديد يطلع بهدوء */
+export const freshen = (l: Iterable<Element>) => {
+  if (!calm())
+    for (const e of l)
+      e.animate(
+        [
+          { opacity: 0, transform: "translateY(6px)" },
+          { opacity: 1, transform: "none" },
+        ],
+        {
+          duration: 360,
+          easing: "cubic-bezier(.2,.7,.2,1)",
+        },
+      );
+};
+/** اللي تحت الشاشة يطلع أول ما توصله وأنت نازل. ما نخفيه قبلها، فلو ما اشتغلت الحركة يبقى ظاهر */
+export function onReach(l: Iterable<Element>) {
+  if (calm() || !("IntersectionObserver" in window)) return () => {};
+  const o = new IntersectionObserver((es) => {
+    let k = 0;
+    for (const { target: e, isIntersecting: on, boundingClientRect: r } of es) {
+      if (!on) continue;
+      o.unobserve(e);
+      if (r.top > innerHeight * 0.6 && !e.getAnimations().length)
+        e.animate(
+          [
+            { opacity: 0, transform: "translateY(18px)" },
+            { opacity: 1, transform: "none" },
+          ],
+          {
+            duration: 460,
+            delay: k++ * 60,
+            easing: "cubic-bezier(.2,.7,.2,1)",
+            fill: "backwards",
+          },
+        );
+    }
+  });
+  for (const e of l) if (e.getBoundingClientRect().top >= innerHeight) o.observe(e);
+  return () => o.disconnect();
+}
+/** ينزل للعنصر بهدوء. لو لمس الشاشة أو حرّك الصفحة بنفسه نوقف ونتركه */
+export function goDown(e: Element) {
+  const y0 = scrollY,
+    pad = parseFloat(getComputedStyle(e).scrollMarginTop) || 0,
+    to = () =>
+      Math.max(
+        0,
+        Math.min(
+          e.getBoundingClientRect().top + scrollY - pad,
+          document.documentElement.scrollHeight - innerHeight,
+        ),
+      ),
+    put = (y: number) => scrollTo({ top: y, behavior: "instant" });
+  if (calm()) return put(to());
+  const off = new AbortController(),
+    halt = tween(
+      Math.min(900, 480 + Math.abs(to() - y0) * 0.35),
+      (p) => put(y0 + (to() - y0) * p),
+      () => off.abort(),
+    );
+  for (const k of ["touchstart", "wheel", "keydown", "pointerdown"])
+    addEventListener(
+      k,
+      () => {
+        halt();
+        off.abort();
+      },
+      { passive: true, signal: off.signal },
+    );
 }

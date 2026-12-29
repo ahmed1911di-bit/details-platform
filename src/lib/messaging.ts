@@ -40,8 +40,8 @@ ${cta ? `<p><a href="${siteUrl()}${cta.path}" style="display:inline-block;backgr
 }
 
 /** answer: جواب سؤال. refund: استرداد. reply: باقي اللي يخص حسابه، وتوصل كلها مهما كانت إعداداته */
-type NType = "content" | "ann" | "expiry" | "reply" | "answer" | "refund";
-const prefCol = { content: users.notifyContent, ann: users.notifyAnn, expiry: users.notifyExpiry } as const;
+type NType = "content" | "ann" | "reply" | "answer" | "refund";
+const prefCol = { content: users.notifyContent, ann: users.notifyAnn } as const;
 
 /** إشعار داخل الموقع + إشعار متصفح لمن فعّله، مع احترام إعدادات الطالب */
 export async function notify(userIds: string[], type: NType, text: string, link: string) {

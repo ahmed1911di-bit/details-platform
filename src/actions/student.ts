@@ -831,24 +831,16 @@ export const profile = action(
   "user",
   z.object({
     name: z.string().trim().min(2, "اكتب اسمك").max(80),
-    major: z.string().trim().max(80).default(""),
   }),
-  async ({ name, major }, user) => {
-    await db.update(users).set({ name, major }).where(eq(users.id, user.id));
+  async ({ name }, user) => {
+    await db.update(users).set({ name }).where(eq(users.id, user.id));
     return { ok: true };
   },
 );
-export const prefs = action(
-  "user",
-  z.object({ content: z.boolean(), ann: z.boolean(), expiry: z.boolean() }),
-  async (p, user) => {
-    await db
-      .update(users)
-      .set({ notifyContent: p.content, notifyAnn: p.ann, notifyExpiry: p.expiry })
-      .where(eq(users.id, user.id));
-    return { ok: true };
-  },
-);
+export const prefs = action("user", z.object({ content: z.boolean(), ann: z.boolean() }), async (p, user) => {
+  await db.update(users).set({ notifyContent: p.content, notifyAnn: p.ann }).where(eq(users.id, user.id));
+  return { ok: true };
+});
 export const deviceRemove = action("user", z.object({ id }), async ({ id }, user) => {
   if (id === user.deviceId) throw bad("هذا جهازك الحالي. استخدم تسجيل الخروج.");
   const [d] = await db

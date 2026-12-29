@@ -64,8 +64,8 @@ Shared shapes:
 | `groupCreate` | student | `{ courseId: id }` |
 | `ask` | student | `{ itemId: id, sec: sec.nullable, body: string.trim.min(3).max(1500) }` |
 | `orderStatus` | student | `{ orderId: id }` |
-| `profile` | user | `{ name: string.trim.min(2).max(80), major: string.trim.max(80).default("") }` |
-| `prefs` | user | `{ content: boolean, ann: boolean, expiry: boolean }` |
+| `profile` | user | `{ name: string.trim.min(2).max(80) }` |
+| `prefs` | user | `{ content: boolean, ann: boolean }` |
 | `deviceRemove` | user | `{ id }` |
 | `deleteAccount` | student | `{ confirm: literal(, { error: }) }` |
 | `notifsRead` | user | `{ id: id.optional }` |

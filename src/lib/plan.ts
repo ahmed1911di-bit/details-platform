@@ -95,3 +95,6 @@ export function arrange<T extends { pri?: 1 | 2 | 3; weight: number }>(
     skip,
   };
 }
+
+/** آخر فترة اختارها في هذي الخطة: كوكي، عشان تنفتح الصفحة عليها من أول لحظة وما تتبدل قدامه */
+export const WAY = "plan-way";

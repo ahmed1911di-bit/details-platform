@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, eq } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { Countdown } from "@/components/course";
 import { coverOf } from "@/components/cover";
@@ -13,7 +14,7 @@ import { courseById, coursePlans, percent, planById, publicTree, viewer } from "
 import { bankList, examsOf } from "@/lib/bank";
 import { daysUntil } from "@/lib/fmt";
 import { chaptersOf } from "@/lib/pace";
-import { autoKey, chapterIn, planOf, stepKey } from "@/lib/plan";
+import { autoKey, chapterIn, planOf, stepKey, WAY, WAYS } from "@/lib/plan";
 
 type P = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: P): Promise<Metadata> {
@@ -120,6 +121,8 @@ export default async function PlanPage({ params }: P) {
       });
     }
   }
+  const way = (await cookies()).get(WAY)?.value,
+    saved = WAYS.find(([k]) => k === way)?.[0] ?? null;
   const list = phases.filter((p) => p.steps.length),
     back = `/courses/${c.slug}`;
   return (
@@ -166,6 +169,7 @@ export default async function PlanPage({ params }: P) {
             on={ticks.map((k) => k.step)}
             canTick={v.student}
             left={x.exam ? daysUntil(x.exam.day) : null}
+            saved={saved}
             links={[
               ...(bank.length
                 ? [

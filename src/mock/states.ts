@@ -57,14 +57,6 @@ export const MOCK_NOTIFS = [
   },
   { id: "3", type: "ann", text: "إعلان: موعد الميد", link: "/announcements", read: true, at: ago(300) },
   {
-    id: "4",
-    type: "expiry",
-    text: "باقي 7 أيام على انتهاء اشتراكك في Java 2",
-    link: "/my",
-    read: true,
-    at: ago(1500),
-  },
-  {
     id: "5",
     type: "refund",
     text: "تم استرداد 199 ريال عن Java 1، وانقفلت المادة",

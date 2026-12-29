@@ -22,7 +22,6 @@ export function LogoutButton() {
 }
 export function AccountForms({
   name,
-  major,
   phone,
   email,
   prefs,
@@ -32,15 +31,13 @@ export function AccountForms({
 }: {
   hasPass: boolean;
   name: string;
-  major: string;
   phone: string | null;
   email: string | null;
-  prefs: { content: boolean; ann: boolean; expiry: boolean };
+  prefs: { content: boolean; ann: boolean };
   student: boolean;
   children: ReactNode;
 }) {
   const [n, setN] = useState(name),
-    [m, setM] = useState(major),
     [p, setP] = useState(prefs),
     [link, setLink] = useState<"phone" | "email" | null>(null),
     { busy, run } = useAct();
@@ -57,10 +54,10 @@ export function AccountForms({
           className="form"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() => call("profile", { name: n, major: m }), "تم حفظ التغييرات");
+            void run(() => call("profile", { name: n }), "تم حفظ التغييرات");
           }}
         >
-          <div className="grid g2" style={{ gap: 12 }}>
+          <div>
             <label>
               الاسم
               <input
@@ -72,12 +69,6 @@ export function AccountForms({
                 autoComplete="name"
               />
             </label>
-            {student && (
-              <label>
-                التخصص
-                <input value={m} onChange={(e) => setM(e.target.value)} maxLength={80} />
-              </label>
-            )}
           </div>
           <div>
             <button className={`btn pri ${busy ? "busy" : ""}`}>حفظ التغييرات</button>
@@ -108,7 +99,6 @@ export function AccountForms({
             [
               ["content", "محتوى جديد", "لما ينزل درس أو لاب في موادك"],
               ["ann", "الإعلانات", "إعلانات المادة وخطط المذاكرة"],
-              ["expiry", "تذكير الصلاحية", "قبل انتهاء اشتراكك بأسبوع، داخل الموقع وبالبريد"],
             ] as const
           ).map(([k, l, d]) => (
             <div className="uline" key={k}>

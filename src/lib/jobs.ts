@@ -1,9 +1,9 @@
 /** المهام الدورية: تُستدعى من /api/cron أو من npm run cron */
-import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql, not } from "drizzle-orm";
-import { courses, db, enrollments, items, mediaAssets, users, waitlist, itemOff } from "@/db";
+import { and, eq, inArray, isNotNull, isNull, lt, lte, or, sql, not } from "drizzle-orm";
+import { courses, db, items, mediaAssets, waitlist, itemOff } from "@/db";
 import { freshTrees, publicTree, readiness } from "./content";
 import { env, siteUrl } from "./env";
-import { addDays, daysUntil, days, elements, fdate, today } from "./fmt";
+import { daysUntil, days, elements, fdate, today } from "./fmt";
 import { refreshAsset } from "./media";
 import { audience, notify, sendEmail, sendSms } from "./messaging";
 import { closeOverdue } from "./quiz";
@@ -104,31 +104,6 @@ export async function runJobs() {
     );
   }
 
-  // تذكير قبل انتهاء الصلاحية بأسبوع: داخل الموقع وبالبريد
-  const ending = await db
-    .select({ e: enrollments, c: courses, u: users })
-    .from(enrollments)
-    .innerJoin(courses, eq(courses.id, enrollments.courseId))
-    .innerJoin(users, eq(users.id, enrollments.userId))
-    .where(
-      and(
-        isNull(enrollments.revokedAt),
-        isNull(enrollments.remindedAt),
-        gte(enrollments.expiresOn, day),
-        lte(enrollments.expiresOn, addDays(day, 7)),
-      ),
-    );
-  for (const { e, c, u } of ending) {
-    const n = daysUntil(e.expiresOn);
-    const text = `${n === 0 ? "اليوم آخر يوم" : `باقي ${days(n)}`} على انتهاء صلاحية ${c.name} (${fdate(e.expiresOn)})`;
-    await db.update(enrollments).set({ remindedAt: new Date() }).where(eq(enrollments.id, e.id));
-    await notify([u.id], "expiry", text, "/my");
-    if (u.email && u.notifyExpiry && !u.deletedAt)
-      await sendEmail(u.email, `تذكير: صلاحية ${c.name}`, text, { label: "افتح لوحتي", path: "/my" }).catch(
-        console.error,
-      );
-  }
-
   const waiting = await db
     .select()
     .from(mediaAssets)
@@ -144,5 +119,5 @@ export async function runJobs() {
   await db.execute(sql`delete from notifications where created_at < now() - interval '180 days'`);
   await db.execute(sql`delete from waitlist where sent_at < now() - interval '30 days'`);
   await db.execute(sql`delete from contact_messages where done_at < now() - interval '1 year'`);
-  return { published: fresh.length, reminded: ending.length, closedAttempts: closed, waitlist: waiters };
+  return { published: fresh.length, closedAttempts: closed, waitlist: waiters };
 }

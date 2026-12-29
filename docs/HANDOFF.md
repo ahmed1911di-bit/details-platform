@@ -43,13 +43,13 @@ Stack: Next.js 16 (App Router), React 19, TypeScript, PostgreSQL with Drizzle, z
 
 ### 2.3 Notifications
 
-- Types: `content`, `ann`, `expiry` (these three follow the student's settings), `reply`, `answer`, `refund` (always delivered).
+- Types: `content`, `ann` (these two follow the student's settings; the expiry reminder and the student's major were removed at Ahmed's request, so the columns `users.major`, `users.notify_expiry` and `enrollments.reminded_at` are no longer used), `reply`, `answer`, `refund` (always delivered).
 - A row is `{ type, text, link, readAt, createdAt }`. To add one, call `notify(userIds, type, text, link)`.
 - `answer` fires once, when a teacher's answer first becomes visible to the student. `refund` fires in `applyRefund`.
 - Browser push needs the `VAPID_*` keys. There is no email for `answer` yet.
 - **Scheduled job: this is yours to switch on. It is not running yet.** Call `GET /api/cron` every 10 minutes with `Authorization: Bearer CRON_SECRET`.
   - On Railway the `details-cron` service is already prepared as a staged change (every 15 minutes). It only needs a deploy. On another host, use that host's own scheduler.
-  - Until it runs: scheduled lessons do not change to published in the database (students still see them on their date), and there are no new-lesson notices, expiry reminders, "tell me when it is out" messages, or clean-up of old rows.
+  - Until it runs: scheduled lessons do not change to published in the database (students still see them on their date), and there are no new-lesson notices, "tell me when it is out" messages, or clean-up of old rows.
   - Before the first run, decide about lessons that are already out: the first run sends one notice per course for all of them. To skip that, run `update items set notified_at = now() where status = 'published' and notified_at is null;` once.
 
 ### 2.4 Video access

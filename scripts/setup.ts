@@ -15,6 +15,7 @@ import {
   applyExamLinks,
   applyFaqOffline,
   applyPrivacyInbox,
+  applyPrivacyTrim,
   applyPlanModel,
   applyPrices,
 } from "./structure";
@@ -145,6 +146,7 @@ await applyPrices();
 await applyPlanModel();
 await applyFaqOffline();
 await applyPrivacyInbox();
+await applyPrivacyTrim();
 // الفيديو النموذج كماليات: لو تعذّر ما يوقف تشغيل الموقع
 await applyIntros().catch((e) => console.error("تعذّر فيديو التعريف النموذج", e));
 

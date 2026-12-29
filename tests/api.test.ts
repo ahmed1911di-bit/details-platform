@@ -246,7 +246,7 @@ test("إنشاء حساب: رمز واحد للجوال، ثلاث محاولا�
   await d.code("register", q);
   const ok = await d.call("register", { ...reg(q), code: "4321" });
   assert.deepEqual([ok.body.ok, ok.body.role, ok.body.needsName], [true, "student", false]);
-  assert.equal((await d.call("prefs", { content: true, ann: true, expiry: true })).status, 200);
+  assert.equal((await d.call("prefs", { content: true, ann: true })).status, 200);
   assert.ok((await new Client().call("registerSend", reg(q))).body.exists);
   assert.equal((await new Client().call("registerSend", reg(rnd(), { email: reg(q).email }))).status, 409);
   const [u] = await db.select().from(users).where(eq(users.phone, q)),
@@ -346,11 +346,7 @@ test("نسيت كلمة المرور: تطلّع الأجهزة الثانية،
     (await b.call("passwordSave", { current: "New-pass-2026", password: "Third-pass-1" })).status,
     200,
   );
-  assert.equal(
-    (await b.call("prefs", { content: true, ann: true, expiry: true })).status,
-    200,
-    "الجهاز الحالي يبقى",
-  );
+  assert.equal((await b.call("prefs", { content: true, ann: true })).status, 200, "الجهاز الحالي يبقى");
 });
 test("الجلسة تتجدد مع الاستخدام", async () => {
   const p = rnd(),
@@ -545,18 +541,14 @@ test("الجهاز الثالث: تنبيه ثم خروج الأقدم", async (
   );
   const r = await c.login(p);
   assert.ok(r.body.confirm.device.startsWith("iPhone") && !r.body.ok);
-  assert.equal(
-    (await c.call("prefs", { content: true, ann: true, expiry: true })).status,
-    401,
-    "ما يدخل قبل التأكيد",
-  );
+  assert.equal((await c.call("prefs", { content: true, ann: true })).status, 401, "ما يدخل قبل التأكيد");
   assert.equal((await c.call("confirmDevice", { ticket: r.body.confirm.ticket })).status, 200);
   assert.equal(
     (await new Client().call("confirmDevice", { ticket: r.body.confirm.ticket })).status,
     429,
     "التذكرة مرة وحدة",
   );
-  const pref = { content: true, ann: true, expiry: true };
+  const pref = { content: true, ann: true };
   assert.deepEqual(
     [
       (await a.call("prefs", pref)).status,

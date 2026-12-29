@@ -44,27 +44,16 @@ export default async function Account() {
                 <Bd>{u.name || "بدون اسم"}</Bd>
               </b>
               <div className="sm mut">
-                {u.role === "admin" ? (
-                  "مدير المنصة"
-                ) : u.role === "assistant" ? (
-                  "مساعد"
-                ) : u.major ? (
-                  <>
-                    طالب · <Bd>{u.major}</Bd>
-                  </>
-                ) : (
-                  "طالب"
-                )}{" "}
-                · عضو من {fdate(u.createdAt)}
+                {u.role === "admin" ? "مدير المنصة" : u.role === "assistant" ? "مساعد" : "طالب"} · عضو من{" "}
+                {fdate(u.createdAt)}
               </div>
             </div>
           </div>
           <AccountForms
             name={u.name ?? ""}
-            major={u.major ?? ""}
             phone={u.phone}
             email={u.email}
-            prefs={{ content: u.notifyContent, ann: u.notifyAnn, expiry: u.notifyExpiry }}
+            prefs={{ content: u.notifyContent, ann: u.notifyAnn }}
             student={student}
             hasPass={!!pw}
           >

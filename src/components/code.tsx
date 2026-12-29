@@ -139,10 +139,10 @@ export function CodeView({
               </button>
             )}
             <button onClick={() => setSize((s) => Math.min(24, s + 2))} aria-label="تكبير الخط">
-              A+
+              <bdi dir="ltr">A+</bdi>
             </button>
             <button onClick={() => setSize((s) => Math.max(10, s - 2))} aria-label="تصغير الخط">
-              A−
+              <bdi dir="ltr">A−</bdi>
             </button>
           </div>
         </div>

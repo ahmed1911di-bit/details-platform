@@ -80,22 +80,25 @@ const riyal = localFont({
   ],
 });
 
-const DESC =
-  "شروحات مواد Java لطلاب كلية الحاسب في جامعة الإمام: دروس ولابات وحلول اختبارات سابقة مرتبة في مكان واحد.";
+/** قصير، لأنه يطلع تحت الرابط في الواتساب وفي نتائج البحث */
+const DESC = "شروحات Java لطلاب جامعة الإمام";
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: { default: "ديتيلز — شروحات Java الجامعية", template: "%s — ديتيلز" },
+  title: { default: "ديتيلز", template: "%s — ديتيلز" },
   description: DESC,
   applicationName: "ديتيلز",
   openGraph: {
     siteName: "ديتيلز",
     locale: "ar_SA",
     type: "website",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "ديتيلز" }],
+    images: [{ url: "/icons/share.png", width: 1200, height: 630, alt: "ديتيلز" }],
   },
   twitter: { card: "summary_large_image" },
-  icons: { icon: "/icons/icon.svg" },
+  // أيقونة الآيفون لازم تنكتب هنا صراحة، وإلا Next يشيلها
+  icons: { icon: "/icons/icon.svg", apple: "/apple-touch-icon.png" },
   appleWebApp: { title: "ديتيلز", capable: true },
+  // Next يكتب الاسم الجديد بس، وسفاري يقرأ القديم
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 export const viewport: Viewport = {
   themeColor: [

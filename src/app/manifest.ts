@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 export default (): MetadataRoute.Manifest => ({
-  name: "ديتيلز — شروحات Java",
+  id: "/my",
+  name: "ديتيلز",
   short_name: "ديتيلز",
   description: "شروحات مواد Java الجامعية",
   start_url: "/my",

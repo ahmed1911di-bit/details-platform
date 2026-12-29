@@ -11,11 +11,19 @@ import { Bd, TypeIcon, type ItemKind } from "@/components/ui";
 import { db, mediaAssets, testimonials } from "@/db";
 import { currentUser } from "@/lib/auth";
 import { allCourses, coursesFor, publicTree, viewer } from "@/lib/content";
+import { siteUrl } from "@/lib/env";
 import { freeN } from "@/lib/fmt";
 import { HERO } from "@/lib/labels";
 import { getSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
+const SITE = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: "ديتيلز",
+  alternateName: "DETAILS",
+  url: siteUrl(),
+});
 const PATH: [ItemKind, string, string][] = [
   ["video", "شرح بالفيديو", "مقسّم على أجزاء، وكل جزء يشرح فكرة على كود."],
   ["code", "اللابات", "ورقة اللاب وفيديو حله. حاول بنفسك قبل ما تشوفه."],
@@ -65,6 +73,8 @@ export default async function Home() {
       : null;
   return (
     <>
+      {/* اسم الموقع اللي يعرضه قوقل فوق النتيجة */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: SITE }} />
       <section className="hero3">
         <Pixels />
         <div className="wrap">

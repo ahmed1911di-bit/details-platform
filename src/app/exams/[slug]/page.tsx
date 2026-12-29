@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
   return c
     ? {
         title: `بنك اختبارات ${c.name}`,
-        description: `اختبارات ${c.name} السابقة مع نماذج الإجابة وفيديوهات الحل، بفلاتر حسب النوع والفصل.`,
+        description: `اختبارات ${c.name} السابقة والتجريبية مع حلها`,
         alternates: { canonical: `/exams/${c.slug}` },
       }
     : {};

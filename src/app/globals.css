@@ -34,18 +34,19 @@ html {
   --tqi: light-dark(#a86400, #ffc45e);
   --te: light-dark(#f1e9ff, #2c2248);
   --tei: light-dark(#7344c9, #c3a3ff);
-  --cbg: #141414;
-  --cfg: #f5f5f7;
-  --ck: #8c86ff;
-  --ckc: #8c86ff;
-  --cs: #7ee2a8;
-  --cc: #8f96a3;
-  --cn: #e681e6;
-  --ct: #7cc4ff;
-  --cf: #f2cf8d;
-  --cln: #80808a;
-  --cbar: #1d1d1f;
-  --cbd: #343438;
+  /* الكود: أبيض بألوان Eclipse في الفاتح، وأسود في الداكن */
+  --cbg: light-dark(#ffffff, #141414);
+  --cfg: light-dark(#16181f, #f5f5f7);
+  --ck: light-dark(#7f0055, #8c86ff);
+  --ckc: light-dark(#7f0055, #8c86ff);
+  --cs: light-dark(#2a00ff, #7ee2a8);
+  --cc: light-dark(#2f7553, #8f96a3);
+  --cn: light-dark(#9a3b00, #e681e6);
+  --ct: light-dark(#0b5a86, #7cc4ff);
+  --cf: light-dark(#16181f, #f2cf8d);
+  --cln: light-dark(#687089, #80808a);
+  --cbar: light-dark(#f1f3f9, #1d1d1f);
+  --cbd: light-dark(#d5dbea, #343438);
   --tc: light-dark(#eaf2fb, #1b2a3a);
   --tci: light-dark(#1f6fb2, #75beff);
   --ts: light-dark(#fbeef7, #3a1f33);
@@ -2611,7 +2612,7 @@ dialog {
 /* تباين AA في الوضع الداكن: البنفسجي للنص أفتح من بنفسجي الأشكال */
 :root {
   --acct: light-dark(#6c4df0, #a996ff);
-  --cbt: #b4b4bd;
+  --cbt: light-dark(#5a6178, #b4b4bd);
 }
 a,
 .chip.pri,
@@ -6473,13 +6474,6 @@ h2.rv {
 }
 .cv {
   position: relative;
-}
-/* الأكواد خلفيتها سودا في الوضعين، وكل اللي داخلها يمشي على ألوان الوضع الداكن */
-.cv:not(.bk *),
-.code:not(.bk *),
-.cb:not(.bk *),
-.qtext:not(.bk *) {
-  color-scheme: dark;
 }
 .cvtools svg.i,
 .cvtabs svg.i {

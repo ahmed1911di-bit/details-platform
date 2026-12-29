@@ -36,8 +36,8 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
   const c = await courseBySlug((await params).slug);
   return c
     ? {
-        title: `${c.name} (${c.code}) ${c.nameAr}`,
-        description: c.description,
+        title: c.name,
+        description: `${c.nameAr} (${c.code})`,
         alternates: { canonical: `/courses/${c.slug}` },
         robots: c.hidden ? { index: false } : undefined,
       }

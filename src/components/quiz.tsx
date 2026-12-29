@@ -501,20 +501,18 @@ export function MistakeCard({
   lesson,
   quiz,
   meta,
-  first,
 }: {
   q: PubQ;
   lesson: Lk[];
   quiz: { id: string; title: string };
   meta: string;
-  first?: boolean;
 }) {
   const [v, setV] = useState<AnswerValue | undefined>(),
     [bad, setBad] = useState<string | null>(null),
     [need, setNeed] = useState(false),
     { busy, run } = useAct();
   return (
-    <details className="card q bk mkq" open={first}>
+    <details className="card q bk mkq">
       <summary>
         <span>
           <span className="row xs mut">

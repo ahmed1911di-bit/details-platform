@@ -100,7 +100,7 @@ async function Waiting() {
       </h2>
       {v.map(({ w }) => (
         <div className="uline" key={w.id}>
-          <bdi dir="ltr" style={{ flex: 1, overflowWrap: "anywhere" }}>
+          <bdi dir="ltr" style={{ flex: "1 1 200px", overflowWrap: "anywhere" }}>
             {w.contact}
           </bdi>
           <span className={`chip ${w.sentAt || w.toldAt ? "ok" : w.tries >= 3 ? "bad" : ""}`}>

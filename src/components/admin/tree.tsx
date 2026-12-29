@@ -658,7 +658,7 @@ export function ContentTree({
           </button>
         </div>
       )}
-      <p className="sm mut row" style={{ margin: 0, gap: 6 }}>
+      <p className="sm mut eyel">
         <Ic n="eye" /> العين تخفي أي تبويب أو قسم أو مجلد أو درس عن الطلاب مع كل اللي داخله، وترجّعه مثل ما
         كان.
       </p>

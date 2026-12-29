@@ -1,22 +1,11 @@
 import { PageTop } from "@/components/pagetop";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, desc, eq, inArray, isNull, or, sql, ne, not } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql, not } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { Countdown, GroupWait, ItemRow } from "@/components/course";
 import { Bd, Empty, Ic, NeedLogin, Ring } from "@/components/ui";
-import {
-  announcements,
-  db,
-  favorites,
-  items,
-  lessonQuestions,
-  mistakes,
-  notes,
-  progress,
-  questions,
-  itemOff,
-} from "@/db";
+import { announcements, db, favorites, items, lessonQuestions, notes, progress, itemOff } from "@/db";
 import { SavedLink } from "@/components/offline";
 import { NotifyMe } from "@/components/waitlist";
 import { currentUser, isStaff } from "@/lib/auth";
@@ -33,6 +22,7 @@ import {
   readiness,
 } from "@/lib/content";
 import { paceOf } from "@/lib/pace";
+import { mistakesOf } from "@/lib/mistakes";
 import { pendingGroups } from "@/lib/groups";
 import { splitTitle } from "@/lib/labels";
 import { clock, days, daysUntil, fdate, questionsN, count } from "@/lib/fmt";
@@ -68,7 +58,7 @@ export default async function My() {
       (c) => !mine.some((m) => m.c.id === c.id) && !waits.some((g) => g.courseId === c.id),
     ),
     ids = mine.map((m) => m.c.id);
-  const [[last], favs, ann, [mk], [nt], [qs]] = await Promise.all([
+  const [[last], favs, ann, mk, [nt], [qs]] = await Promise.all([
     db
       .select({
         id: items.id,
@@ -102,20 +92,8 @@ export default async function My() {
       )
       .orderBy(desc(announcements.createdAt))
       .limit(3),
-    db
-      .select({ n: sql<number>`count(*)::int` })
-      .from(mistakes)
-      .innerJoin(questions, eq(questions.id, mistakes.questionId))
-      .innerJoin(items, eq(items.id, questions.itemId))
-      .where(
-        and(
-          eq(mistakes.userId, user.id),
-          isNull(mistakes.resolvedAt),
-          isNull(questions.deletedAt),
-          ne(items.status, "draft"),
-          not(itemOff()),
-        ),
-      ),
+    // نفس عدّ صفحة «أخطائي»: من الاختبارات القصيرة ومن البنك سوا
+    mistakesOf(user).then((g) => g.reduce((n, x) => n + x.open.length, 0)),
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(notes)
@@ -277,7 +255,7 @@ export default async function My() {
                   "repeat",
                   "t-quiz",
                   "أخطائي",
-                  mk.n ? `${questionsN(mk.n)} للمراجعة` : "ما عندك أخطاء مفتوحة",
+                  mk ? `${questionsN(mk)} للمراجعة` : "ما عندك أخطاء مفتوحة",
                 ],
                 [
                   "/questions",

@@ -101,7 +101,13 @@ function Menu({
       fill: "both",
     } as const;
     root.current!.classList.add("out");
-    b.animate([{ opacity: 1 }, { opacity: 0 }], o);
+    root.current!.animate(
+      [
+        { backgroundColor: getComputedStyle(root.current!).backgroundColor },
+        { backgroundColor: "rgba(5,8,20,0)" },
+      ],
+      o,
+    );
     p.animate([{ transform: "none" }, { transform: "translateX(102%)" }], o).onfinish = fin;
     end.current = window.setTimeout(fin, 1200);
   };

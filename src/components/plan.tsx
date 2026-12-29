@@ -13,6 +13,8 @@ import { Bd, Ic, LessonName, TypeIcon } from "./ui";
 type PStep = Omit<Base, "text"> & { body: ReactNode };
 type PPhase = { title: string; steps: PStep[] };
 
+/** مدة امتلاء الحلقة، نفس اللي في globals.css */
+const FILL = 900;
 /** دائرة الخطوة: رقمها، وحولها حلقة تمتلي مع كل درس يخلصه، وإذا خلصت كلها تصير علامة */
 function Tick({
   on,
@@ -34,7 +36,7 @@ function Tick({
     <button
       type="button"
       className={`pck ${on ? "on" : ""} ${p > 0 ? "part" : ""}`}
-      style={{ "--p": `${Math.round(p * 100)}%` } as CSSProperties}
+      style={{ "--fill": `${Math.round(p * 100)}%` } as CSSProperties}
       role="checkbox"
       aria-checked={on ? true : p > 0 ? "mixed" : false}
       aria-label={`خلصت ${name}`}
@@ -85,6 +87,8 @@ export function PlanView({
     line = useRef(Promise.resolve()),
     // الخطوة اللي خلصها الحين: علامة «وصلت هنا» تنتظر لين يوصل الخط للي بعدها
     [hold, setHold] = useState(""),
+    // الحلقة تمتلي أول، وبعدها تصير الدائرة صح
+    [fill, setFill] = useState(""),
     wait = useRef(0);
   // رجع من الدرس والصفحة تحدّثت: ناخذ الجديد من الخادم
   if (seen !== phases) {
@@ -93,6 +97,8 @@ export function PlanView({
   }
   now.current = d;
   const isDone = (s: PStep) => (s.items.length ? s.items.every((i) => d.has(i.id)) : d.has(s.key)),
+    // اللي يشوفه: الخطوة ما تنحسب لين تمتلي حلقتها
+    shows = (s: PStep) => fill !== s.key && isDone(s),
     units = useMemo(() => {
       const l = new Map<string, { s: PStep; i?: PItem }>();
       for (const s of steps)
@@ -101,7 +107,7 @@ export function PlanView({
       return l;
     }, [steps]),
     // العد بالخطوات (شرح التشابتر، التتوريال)، مو بعدد المقاطع: عدد المقاطع الكبير يثقّل الطالب
-    n = steps.filter(isDone).length,
+    n = steps.filter(shows).length,
     begun = d.size > 0,
     left = [...units].filter(([k]) => !d.has(k)),
     // اللي ما نزل بعد ما نوقفه عنده: يكمل للي بعده
@@ -154,13 +160,13 @@ export function PlanView({
     // بالترتيب: الزر، ثم الخط ينزل للخطوة الجاية، ثم تنتقل «وصلت هنا»، ومعها التهنئة
     const all = steps.filter(ok).length;
     setHold(s.key);
+    setFill(s.key);
     clearTimeout(wait.current);
-    wait.current = window.setTimeout(() => setHold(""), 900);
-    setTimeout(
-      () =>
-        praise(all === steps.length ? "بالتوفيق في اختبارك" : `خلصت «${s.title}»`, all, all === steps.length),
-      350,
-    );
+    wait.current = window.setTimeout(() => {
+      setFill("");
+      praise(all === steps.length ? "بالتوفيق في اختبارك" : `خلصت «${s.title}»`, all, all === steps.length);
+      wait.current = window.setTimeout(() => setHold(""), 1000);
+    }, FILL);
   };
   let no = 0;
   return (
@@ -190,7 +196,7 @@ export function PlanView({
             {/* قطعة لكل خطوة: تمتلي كاملة إذا خلصت الخطوة */}
             <div className="psegs" aria-hidden="true">
               {steps.map((s) => (
-                <i key={s.key} className={isDone(s) ? "on" : ""} />
+                <i key={s.key} className={shows(s) ? "on" : ""} />
               ))}
             </div>
           </div>
@@ -209,7 +215,7 @@ export function PlanView({
         </details>
       )}
       {phases.map((p, k) => {
-        const m = p.steps.filter(isDone).length;
+        const m = p.steps.filter(shows).length;
         return (
           <section key={k} className="pphase">
             {p.title && (
@@ -227,10 +233,10 @@ export function PlanView({
             )}
             <div className="plist">
               {p.steps.map((s) => {
-                const ok = isDone(s),
+                const ok = shows(s),
                   at = ++no,
                   cur = canTick && (hold ? hold === s.key : next?.s.key === s.key),
-                  hot = hold === s.key,
+                  hot = hold === s.key && fill !== s.key,
                   lock = ordered && canTick && !ok && steps.indexOf(s) > spot,
                   // كل دروسها من نفس التشابتر؟ ما نعيد اسمه تحت كل درس
                   same = new Set(s.items.map((i) => splitTitle(i.title).chapter)).size < 2,
@@ -245,12 +251,12 @@ export function PlanView({
                 return (
                   <div
                     key={s.key}
-                    className={`pstep ${ok ? "dn" : ""} ${cur && !hot ? "nw" : ""} ${lock ? "lk" : ""} ${hot ? "hot" : ""}`}
+                    className={`pstep ${ok ? "dn" : ""} ${cur && !hold ? "nw" : ""} ${lock ? "lk" : ""} ${hot ? "hot" : ""}`}
                   >
                     {canTick ? (
                       <Tick
                         on={ok}
-                        p={s.items.length ? got / s.items.length : 0}
+                        p={s.items.length ? got / s.items.length : d.has(s.key) ? 1 : 0}
                         name={s.title}
                         disabled={lock}
                         onClick={() => mark(s, s.items.length ? s.items.map((i) => i.id) : [s.key], !ok)}

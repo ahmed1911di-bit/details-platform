@@ -248,7 +248,12 @@ export function MediaTable({
           {a.status !== "ready" && (
             <span className={`chip ${STATUS_MEDIA[a.status][1]}`}>{STATUS_MEDIA[a.status][0]}</span>
           )}
-          {a.error && <span className="err">{a.error}</span>}
+          {a.error && (
+            <>
+              {" "}
+              <span className="err">{a.error}</span>
+            </>
+          )}
         </span>
         {!sel && <Ic n="next" c="go" />}
       </button>

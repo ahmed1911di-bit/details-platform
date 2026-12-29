@@ -121,7 +121,7 @@ export function Search({ placeholder }: { placeholder: string }) {
         onChange={(e) => setV(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        dir="auto"
+        dir={v ? "auto" : undefined}
       />
     </div>
   );

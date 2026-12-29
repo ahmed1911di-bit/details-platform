@@ -35,7 +35,7 @@ export const grow = (e: HTMLElement, from: number, to: number, ms: number, done:
 /** اللي يظهر لحاله كقطعة وحدة، ما ندخل داخله */
 const BLOCK = ".card,.sec",
   WHOLE =
-    "details,table,nav,p,h1,h2,h3,h4,a,button,label,li,pre,iframe,.row,.alert,.empty,.pstep,.pprog,.bkseg,.it,.cb,.cv,.code,.player,.pdfv,.uline,.trow",
+    "details,table,nav,p,h1,h2,h3,h4,a,button,label,li,pre,iframe,.row,.alert,.empty,.pstep,.pprog,.bkseg,.it,.cb,.cv,.code,.player,.pdfv,.uline,.trow,.ptabs",
   NOT = "dialog,script,style,.sr,.leave,.pill,.glide,.abar,.pvbar";
 type Row = { e: HTMLElement; r: DOMRect };
 type Kept = Map<Element, string | null>;
@@ -54,6 +54,10 @@ type Opt = {
   /** كم بكسل تحت الشاشة نحسبه معها، إذا المحتوى بينزلق لفوق وهو يطلع */
   more?: number;
   skip?: (x: Row) => boolean;
+  /** ينتظر قبل ما يبدأ */
+  wait?: number;
+  /** تبديل قسم في نفس الصفحة: أهدى من فتح صفحة، عشان ياخذ باله إن المحتوى تغيّر */
+  calm?: boolean;
 };
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const rows = (blocks: Iterable<Element>, { inside, flat, more = 0 }: Opt = {}) => {
@@ -63,7 +67,7 @@ export const rows = (blocks: Iterable<Element>, { inside, flat, more = 0 }: Opt 
     const r = e.getBoundingClientRect();
     if (!r.height || r.top > innerHeight + more || r.bottom < 0) return;
     const pos = getComputedStyle(e).position;
-    if (pos === "fixed" || (pos === "sticky" && !e.matches(".pprog"))) return;
+    if (pos === "fixed" || (pos === "sticky" && !e.matches(".pprog,.ptabs"))) return;
     const n = e.children.length,
       // أيقونة جنب نص (مثل خانة البحث): تطلع معه
       icon = [...e.children].some((c) => c.matches("svg.i"));
@@ -103,18 +107,18 @@ export function cascade(blocks: Iterable<Element>, o: Opt = {}) {
   // من فوق لتحت، واللي جنب بعض من اليمين
   l.sort((a, b) => (Math.abs(a.r.top - b.r.top) > 8 ? a.r.top - b.r.top : b.r.right - a.r.right));
   // كل الصفحة تصير جاهزة بأقل من نص ثانية مهما كثرت سطورها، عشان ما ينتظر الحركة
-  const gap = Math.min((o.gap ?? 60) * 0.6, 240 / l.length);
+  const gap = o.calm ? Math.min(60, 380 / l.length) : Math.min((o.gap ?? 60) * 0.6, 240 / l.length);
   l.forEach(({ e }, k) => {
     e.getAnimations().forEach((a) => a.cancel());
     const back = e.matches("h2,h3") ? roomy(e) : null;
     const a = e.animate(
       [
-        { opacity: o.from ?? 0, transform: `translateY(${Math.min(10, o.y ?? 10)}px)` },
+        { opacity: o.from ?? 0, transform: `translateY(${o.calm ? 16 : Math.min(10, o.y ?? 10)}px)` },
         { opacity: 1, transform: "none" },
       ],
       {
-        duration: Math.min(340, o.ms ?? 340),
-        delay: k * gap,
+        duration: o.calm ? 480 : Math.min(340, o.ms ?? 340),
+        delay: (o.wait ?? 0) + k * gap,
         easing: "cubic-bezier(.2,.7,.2,1)",
         fill: "backwards",
       },

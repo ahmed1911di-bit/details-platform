@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
-import { bytes, clock } from "@/lib/fmt";
+import { bytes, clock, count } from "@/lib/fmt";
 import { call, toast } from "../client";
-import { Ic } from "../ui";
+import { Bd, Ic } from "../ui";
 
 export type MediaKind = "video" | "pdf" | "html";
 export type AssetLite = {
@@ -226,13 +226,18 @@ export function MediaPicker({
       {cur && cur.uses.length > 0 && (
         <div className="alert warn sm" style={{ display: "block" }}>
           <b>
-            {cur.uses.length === 1
-              ? "هذا الملف مستخدم في مكان واحد"
-              : cur.uses.length === 2
-                ? "هذا الملف مستخدم في مكانين"
-                : `هذا الملف مستخدم في ${cur.uses.length} أماكن`}
+            هذا الملف مستخدم في{" "}
+            {cur.uses.length === 1 ? "مكان واحد" : count(cur.uses.length, "", "مكانين", "أماكن", "مكانًا")}
           </b>
-          ، والربط هنا ما يكرره: {cur.uses.join("، ")}
+          ، والربط هنا ما يكرره:
+          <ul className="uses">
+            {cur.uses.slice(0, 3).map((u) => (
+              <li key={u}>
+                <Bd>{u}</Bd>
+              </li>
+            ))}
+            {cur.uses.length > 3 && <li>و{cur.uses.length - 3} غيرها</li>}
+          </ul>
         </div>
       )}
       {up ? (

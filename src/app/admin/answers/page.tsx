@@ -7,7 +7,7 @@ import { Numbered } from "@/components/code";
 import { FileButton } from "@/components/pdf";
 import { Pics, Rich } from "@/components/qx";
 import { QTYPE } from "@/lib/labels";
-import { Bd, Empty } from "@/components/ui";
+import { Bd, Empty, Ic } from "@/components/ui";
 import { answers, courses, db, items, pendingReviews, questions, users } from "@/db";
 import Link from "next/link";
 import { TabLinks } from "@/components/tabs";
@@ -137,8 +137,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
           )}
           {q.accepted[0] && (
             <details style={{ marginTop: 10 }}>
-              <summary style={{ cursor: "pointer", minHeight: 40 }}>
-                {q.type === "essay" ? "الإجابة النموذجية" : "الحل النموذجي"}
+              <summary className="sumx">
+                <span>{q.type === "essay" ? "الإجابة النموذجية" : "الحل النموذجي"}</span>
+                <Ic n="chev" />
               </summary>
               {q.type === "essay" ? (
                 <p className="essay">
@@ -168,7 +169,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
               <Rich>{q.prompt}</Rich>
             </p>
             <details>
-              <summary style={{ cursor: "pointer", minHeight: 40 }}>عرض الكود</summary>
+              <summary className="sumx">
+                <span>عرض الكود</span>
+                <Ic n="chev" />
+              </summary>
               <Numbered code={q.code} />
             </details>
             <div className="row sm" style={{ marginBottom: 8 }}>
@@ -200,7 +204,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
               </div>
             ))}
             <details style={{ marginTop: 10 }}>
-              <summary style={{ cursor: "pointer", minHeight: 40 }}>إضافة إجابة مقبولة يدويًا</summary>
+              <summary className="sumx">
+                <span>إضافة إجابة مقبولة يدويًا</span>
+                <Ic n="chev" />
+              </summary>
               <AcceptForm questionId={q.id} />
             </details>
           </div>

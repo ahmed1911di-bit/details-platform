@@ -71,8 +71,7 @@ export function Reveal() {
     if (
       OFF.test(path) ||
       matchMedia("(prefers-reduced-motion: reduce)").matches ||
-      !("IntersectionObserver" in window) ||
-      document.querySelector(".drawer")
+      !("IntersectionObserver" in window)
     )
       return;
     const all = [...document.querySelectorAll<HTMLElement>(PICK)].filter(

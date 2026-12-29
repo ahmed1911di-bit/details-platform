@@ -39,7 +39,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     <>
       <nav className="crumbs">
         <Link href={`/admin/content?course=${c!.slug}`}>
-          المحتوى: <Bd>{c!.name}</Bd>
+          المحتوى › <Bd>{c!.name}</Bd>
         </Link>
       </nav>
       <Title t="تعديل عنصر">

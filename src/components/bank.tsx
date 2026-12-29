@@ -6,7 +6,7 @@ import type { AnswerValue } from "@/db/schema";
 import type { RunItem } from "@/lib/bank";
 import type { Pool } from "@/lib/bank-types";
 import { emptyA, full, type Reveal } from "@/lib/bank-q";
-import { clock, minutesN, questionsN } from "@/lib/fmt";
+import { clock, count, minutesN, questionsN } from "@/lib/fmt";
 import { DIFF_KEYS, DIFFS, QKIND, QKINDS, type Diff, type QKind } from "@/lib/labels";
 import { Ask, Bulb, Code, Shown, toneOf } from "./bank-show";
 import { call, Modal, Switch, toast } from "./client";
@@ -1024,7 +1024,7 @@ export function BankResult({
           </span>
           <div>
             <h2 style={{ margin: 0 }}>
-              {exam ? `${Math.round(got * 10) / 10} من ${all}` : `${right} من ${first.length} كاملة`}
+              {exam ? `${Math.round(got * 10) / 10} من ${all}` : `${right} من ${first.length} صح`}
             </h2>
             {minutes <= 600 && (
               <p className="mut" style={{ margin: "4px 0 0" }}>
@@ -1056,8 +1056,9 @@ export function BankResult({
         </div>
         {self > 0 && (
           <p className="bknote">
-            باقي {self === 1 ? "جواب واحد" : self === 2 ? "جوابين" : `${self} إجابات`} تقارنها بنفسك. افتح
-            الأسئلة اللي عليها «صحّحها».
+            {self === 1
+              ? "باقي جواب واحد تقارنه بنفسك. افتح السؤال اللي عليه «صحّحها»."
+              : `باقي ${count(self, "", "جوابين", "إجابات", "إجابة")} تقارنها بنفسك. افتح الأسئلة اللي عليها «صحّحها».`}
           </p>
         )}
       </div>

@@ -72,20 +72,56 @@ function slide(box: Element, from: DOMRect, to: HTMLElement, old: HTMLElement | 
     borderRadius: s.borderRadius,
     boxShadow: s.boxShadow,
   });
+  // نحفظها الحين: القراءة حية وتتغير أول ما تبدأ الحركة
+  const tone = s.color;
   to.style.transition = "";
   to.classList.add("mv-to");
   old?.classList.add("mv-from");
   box.classList.add("mv");
   box.append(pill);
   const a = pill.animate([at(box, start), at(box, to.getBoundingClientRect())], {
-    duration: MS,
+    duration: box.matches(".ptabs") ? 380 : MS,
     easing: EASE,
     fill: "forwards",
   });
   if (skip) a.currentTime = skip;
+  // لون الكلام يتغير مع وصول المستطيل: الجديد يبقى بلونه العادي لين يوصله، والقديم يرجع عادي أول ما يتركه
+  const idle = [...box.children].find((c) => c !== to && c !== old && c !== pill),
+    plain = getComputedStyle(idle ?? old ?? to).color,
+    end = to.getBoundingClientRect(),
+    far = Math.max(1, Math.hypot(end.left - start.left, end.top - start.top)),
+    // متى يغطي المستطيل نص الكلمة: بنفس حركته، قريبة أو بعيدة
+    mid = Math.min(0.5, (Math.abs(end.left - start.left) > 4 ? end.width : end.height) / 2 / far),
+    time = { duration: Number(a.effect!.getComputedTiming().duration), easing: EASE },
+    tints = [
+      to.animate(
+        [
+          { color: plain },
+          { color: plain, offset: 1 - mid * 1.25 },
+          { color: tone, offset: 1 - mid * 0.75 },
+          { color: tone },
+        ],
+        time,
+      ),
+      ...(old
+        ? [
+            old.animate(
+              [
+                { color: tone },
+                { color: tone, offset: mid * 0.75 },
+                { color: plain, offset: mid * 1.25 },
+                { color: plain },
+              ],
+              time,
+            ),
+          ]
+        : []),
+    ];
+  if (skip) for (const x of tints) x.currentTime = skip;
   const stop = () => {
     a.onfinish = null;
     a.cancel();
+    tints.forEach((x) => x.cancel());
     LIVE.delete(box);
     to.style.transition = "none";
     to.classList.remove("mv-to");
@@ -211,9 +247,16 @@ const PAGE = "#main,.adm>.stackg";
 const LEFT = { t: 0, m: new Map<string, number>() };
 const mark = (e: HTMLElement) =>
   `${e.tagName}|${e.className.replace(/\b(on|in|rv|still|mv)\b/g, "").trim()}|${e.textContent}`;
+let BACK = 0;
 const keepLeft = (e: Event) => {
-  if (!(e.target as Element).closest?.("a,button")) return;
+  if (e.type === "click" && !(e.target as Element).closest?.("a,button")) return;
   LEFT.t = performance.now();
+  BACK = e.type === "popstate" ? LEFT.t : 0;
+  // القوائم اللي نرجع نفتحها له تطلع مفتوحة جاهزة، بدون ما يشوف سهمها ولونها يتغير
+  if (BACK) {
+    document.documentElement.dataset.calm = "";
+    setTimeout(() => delete document.documentElement.dataset.calm, 700);
+  }
   LEFT.m = new Map(rows(document.querySelectorAll(PAGE)).map(({ e, r }) => [mark(e), r.top]));
 };
 const same = ({ e, r }: { e: HTMLElement; r: DOMRect }) => {
@@ -222,13 +265,19 @@ const same = ({ e, r }: { e: HTMLElement; r: DOMRect }) => {
 };
 /** صفحة أو جزء جديد: سطر بعد سطر. هيكل التحميل يطلع مرة وحدة، والمحتوى يجي مكانه متدرج */
 const arrive = (l: Iterable<HTMLElement>, sk: boolean) => {
-  // جاي من القائمة: هي اللي تنزاح وتكشف الصفحة، فالصفحة تكون جاهزة وراها بدون حركة ثانية
-  if (document.querySelector(".drawer")) return;
+  // جاي من القائمة: ننتظرها تنزاح، وبعدها تطلع الصفحة. حركتين فوق بعض تلخبط
+  const wait = document.querySelector(".drawer") ? 200 : 0;
   const bones: HTMLElement[] = [],
     real: HTMLElement[] = [];
   for (const e of l) (e.matches(".sk") || e.querySelector(".sk") ? bones : real).push(e);
+  // رجع لصفحة شافها قبل شوي: تطلع كلها مع بعض بهدوء، مو سطر سطر كأنها جديدة
+  if (BACK && performance.now() - BACK < 4000) {
+    if (!calm())
+      for (const e of l) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
+    return;
+  }
   enter(bones);
-  cascade(real, { from: sk ? 0.3 : 0, gap: 65, skip: (x) => same(x) || script(x.e.getAnimations()) });
+  cascade(real, { gap: 65, wait, skip: (x) => same(x) || script(x.e.getAnimations()) });
 };
 /** حركة كل التنقلات في الموقع من مكان واحد */
 export function Motion() {
@@ -252,7 +301,7 @@ export function Motion() {
           !document.activeElement?.matches("input");
       url = location.href;
       if (nav && !inner && document.querySelector(".drawer"))
-        document.querySelector(".ptop")?.classList.add("still");
+        document.querySelector(".ptop")?.classList.add("late");
       for (const m of l) {
         if (m.type === "attributes") {
           const p = m.target.parentElement;
@@ -318,6 +367,8 @@ export function Motion() {
     document.addEventListener("keydown", keyb, true);
     document.addEventListener("click", note, true);
     document.addEventListener("click", keepLeft, true);
+    // «رجوع» من المتصفح: نقارن باللي قدامه الحين، مو باللي كان قبل آخر ضغطة
+    window.addEventListener("popstate", keepLeft, true);
     document.addEventListener("drop", note, true);
     o.observe(document.body, {
       subtree: true,
@@ -332,6 +383,7 @@ export function Motion() {
       document.removeEventListener("keydown", keyb, true);
       document.removeEventListener("click", note, true);
       document.removeEventListener("click", keepLeft, true);
+      window.removeEventListener("popstate", keepLeft, true);
       document.removeEventListener("drop", note, true);
     };
   }, []);

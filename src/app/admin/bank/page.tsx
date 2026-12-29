@@ -1,6 +1,14 @@
 import Link from "next/link";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
-import { BankExams, BankLook, BankPick, BankTools, BankList, type Row } from "@/components/admin/bank";
+import {
+  BankExams,
+  BankLook,
+  BankPick,
+  BankPicked,
+  BankTools,
+  BankList,
+  type Row,
+} from "@/components/admin/bank";
 import { Denied, guard, Title } from "@/components/admin/guard";
 import { Filters } from "@/components/course-client";
 import { TabLinks } from "@/components/tabs";
@@ -287,6 +295,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         [sum.find((x) => x.ch === null)?.n ?? 0, "بدون تشابتر", { ch: "none" }],
       ] as [number, string, SP][]
     ).filter(([k]) => k);
+  const now = todo.find((x) => only(x[2])),
+    k1 = byKind.find((x) => only({ kind: x.k })),
+    d1 = DIFF_KEYS.find((k) => only({ diff: k })),
+    what = now ? now[1] : k1 ? QKIND[k1.k] : d1 ? `الصعوبة: ${DIFFS[d1].label}` : "",
+    shownNow = what && `المعروض تحت: ${what} (${every.length})`;
   const n = every.length,
     // الترتيب له معنى إذا كان يشوف التشابتر كامل بترتيبه. والسؤال اللي له أجزاء ينعد واحد
     plain = !!f.ch && ![kind, level, diff, word, f.src, f.show, f.sort].some(Boolean) && !picking;
@@ -359,6 +372,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
               ))}
             </div>
           </div>
+          <BankPicked text={shownNow} />
         </details>
       )}
       <BankTools

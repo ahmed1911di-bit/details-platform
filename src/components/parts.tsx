@@ -53,7 +53,7 @@ export function Parts({
     const top = e.getBoundingClientRect().top;
     if (top < 0) window.scrollTo({ top: scrollY + top - 84, behavior: "auto" });
     // كل قسم يطلع بعد اللي فوقه
-    cascade(now.children);
+    cascade(now.children, { calm: true });
   }, [at]);
   useEffect(() => {
     const e = box.current!;

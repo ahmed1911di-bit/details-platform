@@ -184,8 +184,18 @@ export function Shown({
         {!r.empty && (
           <>
             <p className="mut sm">جوابك</p>
-            <pre className="ans" dir="ltr">
-              {textOf(a)}
+            {/* لون كل سطر من جوابه: صح أو غلط. والمخرج الصحيح تحته كله أخضر */}
+            <pre className="ans lns" dir="ltr">
+              {g.rows
+                ? textOf(a)
+                    .split("\n")
+                    .filter((x) => x.trim())
+                    .map((x, k) => (
+                      <span key={k} className={g.rows![k] ? "y" : "n"}>
+                        {x}
+                      </span>
+                    ))
+                : textOf(a)}
             </pre>
           </>
         )}
@@ -194,13 +204,11 @@ export function Shown({
           {g.nl && <p className="bknote">الكلام صح، بس انتبه: أماكن السطر الجديد تفرق.</p>}
           <h4>المخرج الصحيح</h4>
           <pre className="ans lns" dir="ltr">
-            {g.rows && g.rows.length === l.length && !r.empty
-              ? l.map((x, k) => (
-                  <span key={k} className={g.rows![k] ? "y" : "n"}>
-                    {x}
-                  </span>
-                ))
-              : r.out}
+            {l.map((x, k) => (
+              <span key={k} className="y">
+                {x}
+              </span>
+            ))}
           </pre>
           {why}
         </div>

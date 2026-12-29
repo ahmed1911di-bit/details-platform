@@ -31,7 +31,7 @@ export function burst(box: HTMLElement) {
 /** يقول للصفحة إن الدرس اكتمل الحين (زر تم، أو خلص الفيديو، أو سلّم الكويز) */
 export const cheer = (itemId: string) =>
   window.dispatchEvent(new CustomEvent("lesson-done", { detail: itemId }));
-const WELL = ["كفو!", "ممتاز!", "يعطيك العافية!", "شغل نظيف!"];
+const WELL = ["كفو عليك!", "ممتاز!", "بطل!", "ما شاء الله عليك!"];
 /** تهنئة صغيرة تحت الشاشة لما يخلص خطوة من خطته. تبقى ظاهرة حتى لو انتقل للدرس اللي بعده */
 export function praise(text: string, k: number, big = false) {
   document.querySelector(".praise")?.remove();

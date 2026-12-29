@@ -466,11 +466,14 @@ svg.i {
 .mb {
   display: none;
 }
+/* لون التعتيم على .drawer نفسه مو على اللي داخله: سفاري الجديد يلون شريط الساعة من لون العنصر الثابت
+   اللي يلمس أعلى الشاشة، وبدونه تبان الصفحة فوق القائمة */
 .drawer {
   position: fixed;
   inset: 0;
   z-index: 80;
   display: none;
+  background-color: rgba(5, 8, 20, 0.55);
 }
 .drawer.open {
   display: block;
@@ -478,7 +481,6 @@ svg.i {
 .drawer .bk {
   position: absolute;
   inset: 0;
-  background: rgba(5, 8, 20, 0.5);
 }
 .drawer .pn {
   position: absolute;
@@ -2424,6 +2426,12 @@ details.isec[open] > .isech .chev {
   animation: sk 1.3s infinite;
   border-radius: 12px;
 }
+/* أول ربع ثانية ما يطلع شيء غير لون الصفحة. أغلب الصفحات تجهز قبلها */
+.skp .sk {
+  animation:
+    sk 1.3s infinite,
+    fade 0.35s 0.3s backwards;
+}
 @keyframes sk {
   to {
     background-position: -200% 0;
@@ -4158,7 +4166,7 @@ main > .hsec.abt {
   animation-delay: 0.14s;
 }
 .ptop .art rect {
-  animation: pop 0.3s cubic-bezier(0.3, 1.5, 0.5, 1) calc(0.04s + var(--i) * 20ms) backwards;
+  animation: pop 0.4s cubic-bezier(0.3, 1.5, 0.5, 1) calc(0.15s + var(--i) * 50ms) backwards;
 }
 html:not([data-go]) .ptop + .band > .wrap > :not(dialog),
 html:not([data-go]) .ptop + .wrap > :not(dialog) {
@@ -4531,16 +4539,19 @@ html:not([data-go]) .ptop + .wrap > :nth-child(n + 3):not(dialog) {
 /* لون المادة: --cc اللون، --cs خلفيته الفاتحة، --ct نصه. لون واحد في كل مادة */
 .cc0 {
   --kc: #07825a;
+  --kc-on: #fff;
   --ks: light-dark(#e0f5eb, #0e2c26);
   --kt: light-dark(#067a52, #5fe3ac);
 }
 .cc1 {
   --kc: #6446e8;
+  --kc-on: #fff;
   --ks: light-dark(#ece8fe, #201a46);
   --kt: light-dark(#5a3fd6, #b5a7ff);
 }
 .cc2 {
   --kc: #2b5fdd;
+  --kc-on: #fff;
   --ks: light-dark(#e3ecfe, #152548);
   --kt: light-dark(#2453c4, #93b6ff);
 }
@@ -4984,10 +4995,10 @@ main p > a:not(.btn) {
 }
 .ptabs button[aria-selected="true"] {
   background: var(--kc, var(--pri));
-  color: #fff;
+  color: var(--kc-on, var(--on));
   box-shadow: 0 4px 14px light-dark(rgba(24, 34, 90, 0.12), rgba(0, 0, 0, 0.4));
 }
-@media (max-width: 560px) {
+@media (max-width: 720px) {
   .ptabs button {
     font-size: 15px;
     gap: 6px;
@@ -5002,6 +5013,15 @@ main p > a:not(.btn) {
   .ptabs:not(:has(> :nth-child(6 of button))) {
     grid-auto-columns: 1fr;
     gap: 4px;
+  }
+  /* خمسة أقسام: الاسم الأطول ياخذ مكان أوسع، عشان ما يلصق بحدود المستطيل */
+  .ptabs:has(> :nth-child(5 of button)):not(:has(> :nth-child(6 of button))) {
+    display: flex;
+    gap: 2px;
+    padding: 5px;
+  }
+  .ptabs:has(> :nth-child(5 of button)):not(:has(> :nth-child(6 of button))) button {
+    flex: 1 1 auto;
   }
   .ptabs:not(:has(> :nth-child(6 of button))) button {
     flex-direction: column;
@@ -5249,7 +5269,8 @@ code.ic {
   transition:
     background 0.25s,
     border-color 0.25s,
-    transform 0.15s;
+    transform 0.15s,
+    --fill 0.9s cubic-bezier(0.4, 0, 0.2, 1);
 }
 button.pck {
   cursor: pointer;
@@ -6110,6 +6131,7 @@ input::-webkit-date-and-time-value {
     display: none;
   }
 }
+.form label.opt,
 .form label.row,
 .form label.chkrow {
   display: flex;
@@ -6138,6 +6160,7 @@ input::-webkit-date-and-time-value {
 }
 .drawer .pn a.btn.pri {
   color: var(--on);
+  font-weight: 700;
 }
 .uline .ln2 {
   text-decoration: underline;
@@ -6329,6 +6352,10 @@ main {
 .mnb {
   position: relative;
 }
+/* كان ياخذ top: 92px من .side فينزل عن مكانه ويغطي شعار آخر الصفحة */
+.sidew .side {
+  top: 0;
+}
 .glide {
   position: absolute;
   top: 0;
@@ -6368,8 +6395,13 @@ main {
     transform: translateX(100%);
   }
 }
-.drawer .bk {
-  animation: fade 0.24s ease;
+@keyframes dim {
+  from {
+    background-color: rgba(5, 8, 20, 0);
+  }
+}
+.drawer {
+  animation: dim 0.24s ease;
 }
 .drawer.out {
   pointer-events: none;
@@ -6415,13 +6447,16 @@ main {
 .mv > :not(.pill) {
   background: none !important;
 }
+html[data-calm] #main :is(details, summary, summary *) {
+  transition: none !important;
+}
 .mv-to {
-  transition: color 0.12s 0.1s !important;
+  transition: none !important;
   box-shadow: none !important;
   border-color: transparent !important;
 }
 .mv-from {
-  transition: color 0.22s !important;
+  transition: none !important;
 }
 .seg button,
 .pvsw button,
@@ -8443,13 +8478,18 @@ button.hsn > svg.i {
   font-style: normal;
 }
 
-/* حلقة حول رقم الخطوة تمتلي مع كل درس */
-.pck.part:not(.on)::before {
+/* حلقة حول رقم الخطوة تمتلي مع كل درس، شوي شوي */
+@property --fill {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+.pck::before {
   content: "";
   position: absolute;
   inset: -2px;
   border-radius: 50%;
-  background: conic-gradient(var(--pri) var(--p, 0%), transparent 0);
+  background: conic-gradient(var(--pri) var(--fill, 0%), transparent 0);
   mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
 }
 /* زر «خلصته» لكل درس */
@@ -8731,31 +8771,47 @@ button.hsn > svg.i {
 .bkln bdi.bl {
   display: inline;
 }
-/* سطر مختار في «وش في البنك» */
-.bkpk.on {
-  margin: 4px -10px;
-  padding: 2px 10px;
+/* سطر مختار في «وش في البنك»: اللون بس، والمقاس ثابت */
+.bkpk {
+  margin-inline: -10px;
+  padding-inline: 10px;
   border-radius: 12px;
+  transition: background 0.25s;
+}
+.bkpk.on {
   background: var(--pri2);
 }
 .bkpk > a {
   border-bottom: 0;
 }
-.bkpk > .row {
-  padding: 2px 0 8px;
+.bkpd {
+  display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--mut);
+  font-size: 15px;
 }
-.bkpk > .row small {
+.bkpd > span {
+  min-width: 0;
+}
+.bkpd.on > span {
   color: var(--prit);
   font-weight: 600;
+}
+.bkpd .btn {
+  flex: none;
 }
 /* الحلقة تبان على لون هادي */
 .pstep.nw > .pck.part:not(.on) {
   border-color: var(--line);
 }
-/* الصفحة تنفتح ورا القائمة وهي تنزاح: كل شيء جاهز */
-.ptop.still :is(.pt-t > *, .art rect) {
-  animation: none;
+/* الصفحة تنفتح ورا القائمة وهي تنزاح: الرسمة تبدأ بعد ما تنزاح */
+.ptop.late .art rect {
+  animation-delay: calc(0.35s + var(--i) * 50ms);
 }
 /* تهنئة الخطوة */
 .praise {
@@ -8820,4 +8876,36 @@ button.hsn > svg.i {
     opacity: 0;
     transform: translateY(26px) scale(0.92);
   }
+}
+
+/* مراجعة 30 ديسمبر: أشياء صغيرة لقيتها وأنا أمر على كل الصفحات */
+.sumx {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+.sumx svg.i {
+  transition: transform 0.3s;
+}
+details[open] > .sumx svg.i {
+  transform: rotate(180deg);
+}
+.eyel {
+  margin: 0;
+}
+.eyel svg.i {
+  display: inline-block;
+  vertical-align: -4px;
+  margin-inline-end: 2px;
+}
+.uses {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+}
+.adm > .stackg > .crumbs {
+  margin-bottom: -14px;
 }

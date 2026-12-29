@@ -206,8 +206,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           </div>
           {gone.length > 0 && (
             <details style={{ marginTop: 14 }}>
-              <summary style={{ cursor: "pointer", minHeight: 40 }}>
-                أجهزة طلعت من الحساب ({gone.length})
+              <summary className="sumx">
+                <span>أجهزة طلعت من الحساب ({gone.length})</span>
+                <Ic n="chev" />
               </summary>
               {gone.map((d) => (
                 <div className="uline xs" key={d.id}>
@@ -221,7 +222,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           )}
           {logs.length > 0 && (
             <details style={{ marginTop: 14 }}>
-              <summary style={{ cursor: "pointer", minHeight: 40 }}>آخر عمليات الدخول</summary>
+              <summary className="sumx">
+                <span>آخر عمليات الدخول</span>
+                <Ic n="chev" />
+              </summary>
               {logs.map((l, i) => (
                 <div className="uline xs" key={i}>
                   <span style={{ flex: 1 }}>{fdatetime(l.at)}</span>

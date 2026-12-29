@@ -332,7 +332,8 @@ export function BankList({
                 <p className="xs mut" style={{ margin: "4px 0 0" }}>
                   {[
                     ...q.sources.map((s) => <Bd key={s}>{s}</Bd>),
-                    q.stat && `انحل ${q.stat.n} مرة، الصح ${q.stat.p}%`,
+                    q.stat &&
+                      `انحل ${q.stat.n === 1 ? "مرة وحدة" : count(q.stat.n, "", "مرتين", "مرات", "مرة")}، الصح ${q.stat.p}%`,
                     q.used > 0 && `في ${q.used === 1 ? "كويز" : `${q.used} كويزات`}`,
                     q.exams > 0 && `في ${q.exams === 1 ? "اختبار كامل" : `${q.exams} اختبارات كاملة`}`,
                   ]
@@ -345,87 +346,94 @@ export function BankList({
                 </p>
               )}
               {open.includes(q.id) && (
-                <div className="bk qopen">
-                  <Solved q={q} />
-                </div>
-              )}
-              {!target && open.includes(q.id) && (
-                <div className="row" style={{ marginTop: 14, gap: 8 }}>
-                  {order && (
-                    <Place
-                      key={order.at[q.id]}
-                      at={order.at[q.id]}
-                      max={order.of}
-                      busy={busy}
-                      set={(to) =>
-                        void run(
-                          () => call("bankQMove", { courseId: c.courseId, id: q.id, to }),
-                          `صار السؤال رقم ${to}`,
-                        )
-                      }
-                    />
+                <div data-grow>
+                  <div className="bk qopen">
+                    <Solved q={q} />
+                  </div>
+                  {!target && (
+                    <div className="row" style={{ marginTop: 14, gap: 8 }}>
+                      {order && (
+                        <Place
+                          key={order.at[q.id]}
+                          at={order.at[q.id]}
+                          max={order.of}
+                          busy={busy}
+                          set={(to) =>
+                            void run(
+                              () => call("bankQMove", { courseId: c.courseId, id: q.id, to }),
+                              `صار السؤال رقم ${to}`,
+                            )
+                          }
+                        />
+                      )}
+                      <button type="button" className="btn s" onClick={() => setEdit({ q })}>
+                        <Ic n="edit" /> تعديل
+                      </button>
+                      <button
+                        type="button"
+                        className="btn s"
+                        onClick={() =>
+                          setEdit({
+                            q: {
+                              ...blankQ(q.type === "complete" ? "complete" : "code"),
+                              chapter: q.chapter,
+                              level: q.level,
+                              diff: q.diff,
+                              sources: q.sources,
+                              inFinal: q.inFinal,
+                            },
+                            after: q.id,
+                          })
+                        }
+                      >
+                        <Ic n="plus" /> جزء بعده
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn s ${busy ? "busy" : ""}`}
+                        onClick={async () => {
+                          const r = await run(
+                            () => call("bankQCopy", { courseId: c.courseId, id: q.id }),
+                            "انعملت نسخة مخفية. عدّلها وأظهرها",
+                          );
+                          if (r)
+                            setEdit({
+                              q: {
+                                ...q,
+                                id: r.id,
+                                live: false,
+                                x: { ...q.x, grp: undefined, gi: undefined },
+                              },
+                            });
+                        }}
+                      >
+                        <Ic n="copy" /> انسخه
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn s ${busy ? "busy" : ""}`}
+                        onClick={() =>
+                          void run(
+                            () => call("bankQBulk", { courseId: c.courseId, ids: [q.id], live: !q.live }),
+                            q.live ? "اختفى عن الطلاب" : "صار ظاهر للطلاب",
+                          )
+                        }
+                      >
+                        <Ic n={q.live ? "eyeoff" : "eye"} /> {q.live ? "أخفِه" : "أظهره"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn s icon danger"
+                        aria-label="حذف السؤال"
+                        onClick={() => {
+                          setOn([q.id]);
+                          setAsk("del");
+                        }}
+                      >
+                        <Ic n="trash" />
+                      </button>
+                    </div>
                   )}
-                  <button type="button" className="btn s" onClick={() => setEdit({ q })}>
-                    <Ic n="edit" /> تعديل
-                  </button>
-                  <button
-                    type="button"
-                    className="btn s"
-                    onClick={() =>
-                      setEdit({
-                        q: {
-                          ...blankQ(q.type === "complete" ? "complete" : "code"),
-                          chapter: q.chapter,
-                          level: q.level,
-                          diff: q.diff,
-                          sources: q.sources,
-                          inFinal: q.inFinal,
-                        },
-                        after: q.id,
-                      })
-                    }
-                  >
-                    <Ic n="plus" /> جزء بعده
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn s ${busy ? "busy" : ""}`}
-                    onClick={async () => {
-                      const r = await run(
-                        () => call("bankQCopy", { courseId: c.courseId, id: q.id }),
-                        "انعملت نسخة مخفية. عدّلها وأظهرها",
-                      );
-                      if (r)
-                        setEdit({
-                          q: { ...q, id: r.id, live: false, x: { ...q.x, grp: undefined, gi: undefined } },
-                        });
-                    }}
-                  >
-                    <Ic n="copy" /> انسخه
-                  </button>
-                  <button
-                    type="button"
-                    className={`btn s ${busy ? "busy" : ""}`}
-                    onClick={() =>
-                      void run(
-                        () => call("bankQBulk", { courseId: c.courseId, ids: [q.id], live: !q.live }),
-                        q.live ? "اختفى عن الطلاب" : "صار ظاهر للطلاب",
-                      )
-                    }
-                  >
-                    <Ic n={q.live ? "eyeoff" : "eye"} /> {q.live ? "أخفِه" : "أظهره"}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn s icon danger"
-                    aria-label="حذف السؤال"
-                    onClick={() => {
-                      setOn([q.id]);
-                      setAsk("del");
-                    }}
-                  >
-                    <Ic n="trash" />
-                  </button>
                 </div>
               )}
             </div>
@@ -934,24 +942,26 @@ export function BankPick({
       >
         {children}
       </Link>
-      {on && (
-        <span className="row">
-          <small>أسئلتها ظاهرة تحت</small>
-          <button
-            type="button"
-            className="btn s"
-            onClick={() => {
-              const e = document.getElementById("bkrows");
-              if (e) goDown(e);
-            }}
-          >
-            انزل لها
-          </button>
-        </span>
-      )}
     </div>
   );
 }
+/** تحت «وش في البنك»: وش المعروض الحين، وزر ينزله للأسئلة. مكانه محجوز دائمًا عشان ما يتحرك شيء */
+export const BankPicked = ({ text }: { text: string }) => (
+  <div className={`bkpd ${text ? "on" : ""}`} aria-live="polite">
+    <span>{text || "اضغط أي سطر، وتطلع لك أسئلته تحت"}</span>
+    <button
+      type="button"
+      className="btn s"
+      disabled={!text}
+      onClick={() => {
+        const e = document.getElementById("bkrows");
+        if (e) goDown(e);
+      }}
+    >
+      انزل للأسئلة
+    </button>
+  </div>
+);
 const KINDS = { past: "الاختبارات السابقة", mock: "الاختبارات التجريبية" },
   examsN = (n: number) => count(n, "اختبار واحد", "اختباران", "اختبارات", "اختبارًا");
 export function BankExams({

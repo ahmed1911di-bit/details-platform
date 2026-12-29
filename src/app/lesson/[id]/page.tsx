@@ -86,7 +86,13 @@ export default async function Lesson({ params, searchParams }: P) {
   const v = await viewer(c.id),
     drafts = can(user, "content"),
     student = user?.role === "student";
-  const [t, x] = await Promise.all([drafts ? loadTree(c, { drafts: true }) : publicTree(c), lessonExtras(i)]);
+  const [t, x] = await Promise.all([
+    // معاينة كطالب لدرس مخفي أو قسمه مخفي: نحتاج القائمة كاملة، لأن قسمه مو موجود في قائمة الطالب
+    drafts || (user?.preview && (i.off || i.status === "draft"))
+      ? loadTree(c, { drafts: true })
+      : publicTree(c),
+    lessonExtras(i),
+  ]);
   const sec = t.sections.find((s) => s.id === i.sectionId)!,
     folder = sec.folders.find((f) => f.id === i.folderId);
   const flat = t.items.filter((k) => !k.soon || drafts),

@@ -34,20 +34,38 @@ const pageTop = (e: Element) => e.getBoundingClientRect().top + scrollY;
  * كامل، والكسر الباقي نحركه بـ transform. وآخر الصفحة (الفوتر) يمشي من أول الحركة لآخرها، حتى لو
  * الصفحة قصيرة وفيها فراغ كان بيخليه واقف ثم ينط
  */
-function glide(d: HTMLElement, from: number, to: number, ms: number, foot0: number | null, done: () => void) {
+export function glide(
+  d: HTMLElement,
+  from: number,
+  to: number,
+  ms: number,
+  foot0: number | null,
+  done: () => void,
+) {
   const dpr = Math.max(1, Math.round(devicePixelRatio)),
     snap = (x: number) => Math.round(x * dpr) / dpr,
     foot = d.closest("dialog") ? null : document.querySelector<HTMLElement>("body>.foot"),
-    size = (h: number) => (d.style.height = `${h}px`),
-    gap = parseFloat(getComputedStyle(d).marginBottom) || 0;
+    c = getComputedStyle(d),
+    num = (k: string) => parseFloat(c.getPropertyValue(k)) || 0,
+    margin = num("margin-bottom"),
+    pads = ["padding-top", "padding-bottom", "border-top-width", "border-bottom-width"].map(
+      (k) => [k, num(k)] as const,
+    ),
+    pad = pads.reduce((n, [, v]) => n + v, 0);
+  // أقل من صفر: المربع انطوى كله، والباقي ياكل من المسافة اللي بينه وبين اللي تحته
+  const size = (h: number, more = 0) => {
+    d.style.height = `${Math.max(0, h)}px`;
+    d.style.marginBottom = `${margin + Math.min(0, h) + more}px`;
+    if (Math.min(from, to) < pad)
+      for (const [k, v] of pads) d.style.setProperty(k, `${v * Math.min(1, Math.max(0, h) / pad)}px`);
+  };
   size(to);
   const f1 = foot ? pageTop(foot) : 0;
   // الهامش يزيح اللي تحته فعلًا؟ (في بعض الأماكن يندمج مع هامش اللي بعده)
   const next = d.nextElementSibling ?? under(d, 1e5).find((e) => e !== foot),
     y = next ? pageTop(next) : 0;
-  d.style.marginBottom = `${gap + 1}px`;
+  size(to, 1);
   const loose = !next || Math.abs(pageTop(next) - y - 1) < 0.1;
-  d.style.marginBottom = "";
   size(from);
   const f0 = foot0 ?? (foot ? pageTop(foot) : 0),
     l = under(d, Math.abs(to - from)).filter((e) => e !== foot);
@@ -60,8 +78,8 @@ function glide(d: HTMLElement, from: number, to: number, ms: number, foot0: numb
       const off = snap((from - to) * (1 - p)),
         whole = Math.ceil(off - 0.001),
         rest = off - whole;
-      size(to + (loose ? off : whole));
-      if (loose) d.style.marginBottom = `${gap - rest}px`;
+      if (loose) size(to + off, -rest);
+      else size(to + whole);
       for (const e of l) e.style.transform = rest ? `translateY(${rest}px)` : "";
       if (foot) {
         const at = pageTop(foot) - ft;
@@ -75,9 +93,36 @@ function glide(d: HTMLElement, from: number, to: number, ms: number, foot0: numb
     halt();
     f?.();
     d.style.height = d.style.marginBottom = "";
+    for (const [k] of pads) d.style.removeProperty(k);
     for (const e of foot ? [...l, foot] : l) e.style.transform = e.style.willChange = "";
   };
   return () => end();
+}
+/** عنصر ينضاف أو ينشال: مكانه يتوسع أو ينطوي مع مسافته، واللي تحته يتحرك معه. بعد ما ينطوي يبقى مخفي لين ينشال */
+export function fold(e: HTMLElement, open: boolean, done?: () => void) {
+  const p = e.parentElement,
+    h = tall(e);
+  if (!h || !p || calm() || e.getAnimations().length || e.style.willChange === "height") {
+    if (!open) e.style.display = "none";
+    return done?.();
+  }
+  const c = getComputedStyle(e),
+    box = getComputedStyle(p),
+    col = box.display === "grid" || (box.display === "flex" && box.flexDirection === "column"),
+    gap = col ? parseFloat(box.rowGap) || 0 : 0,
+    n = (k: string) => parseFloat(c.getPropertyValue(k)) || 0,
+    shut = -(gap + n("margin-bottom") + (col ? n("margin-top") : 0)),
+    ms = Math.min(480, 280 + h * 0.3);
+  e.style.overflow = "hidden";
+  e.style.boxSizing = "border-box";
+  e.style.willChange = "height";
+  const a = e.animate([{ opacity: open ? 0 : 1 }, { opacity: open ? 1 : 0 }], { duration: ms, fill: "both" });
+  glide(e, open ? shut : h, open ? h : shut, ms, null, () => {
+    if (!open) e.style.display = "none";
+    a.cancel();
+    e.style.overflow = e.style.boxSizing = e.style.willChange = "";
+    done?.();
+  });
 }
 const LIVE = new WeakMap<HTMLDetailsElement, () => void>();
 /** يفتح أو يقفل بارتفاع يتغير بنعومة: المحتوى ثابت مكانه والقسم ينزل لتحت، والقفل نفس الحركة بالعكس. نستخدم سكربت لأن متصفح الآيفون ما يدعم هالحركة من الستايل */

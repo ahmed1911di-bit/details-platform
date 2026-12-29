@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import { fold } from "./folds";
 import { calm, cascade, grow, rows, shown } from "./grow";
 
 const EASE = "cubic-bezier(.3,.8,.3,1)";
@@ -120,43 +121,6 @@ function check(box: Element) {
 }
 /** عنصر ينضاف أو ينشال داخل صفحة مفتوحة: مكانه يتوسع أو ينطوي بنعومة، واللي تحته ينزل ويطلع معه */
 const GROW = ".pdfbox,.alert,fieldset.svq,.card,.mdr,.uline,[data-grow]";
-function fold(e: HTMLElement, open: boolean, done?: () => void) {
-  const p = e.parentElement,
-    c = getComputedStyle(e),
-    box = p && getComputedStyle(p),
-    h = e.offsetHeight;
-  if (!h || !box || e.getAnimations().length) return done?.();
-  const gap =
-    box.display === "grid" || (box.display === "flex" && box.flexDirection === "column")
-      ? parseFloat(box.rowGap) || 0
-      : 0;
-  const shut = {
-      height: "0px",
-      paddingTop: "0px",
-      paddingBottom: "0px",
-      marginBottom: `${-gap}px`,
-      opacity: 0,
-    },
-    full = {
-      height: `${h}px`,
-      paddingTop: c.paddingTop,
-      paddingBottom: c.paddingBottom,
-      marginBottom: c.marginBottom,
-      opacity: 1,
-    };
-  const was = e.style.overflow;
-  e.style.overflow = "hidden";
-  e.style.contain = "layout paint";
-  e.animate(open ? [shut, full] : [full, shut], {
-    duration: Math.min(420, 220 + h * 0.3),
-    easing: open ? "cubic-bezier(.35,.15,.2,1)" : EASE,
-    fill: open ? "none" : "forwards",
-  }).onfinish = () => {
-    e.style.overflow = was;
-    e.style.contain = "";
-    done?.();
-  };
-}
 /** ملف كود جديد مكان القديم: ينكشف من أول سطر لآخره */
 export const unroll = (e: HTMLElement) => {
   if (calm()) return;
@@ -268,6 +232,8 @@ const arrive = (l: Iterable<HTMLElement>, sk: boolean) => {
 export function Motion() {
   useEffect(() => {
     document.querySelectorAll(BARS).forEach(check);
+    // خلصت حركة أول دخول للموقع. بعدها كل شيء جديد تحركه هذي الصفحة
+    const go = setTimeout(() => (document.documentElement.dataset.go = ""), 1600);
     let url = location.href;
     const o = new MutationObserver((l) => {
       const bars = new Set<Element>(),
@@ -356,6 +322,7 @@ export function Motion() {
       attributeFilter: ["class", "aria-pressed", "aria-selected", "aria-checked"],
     });
     return () => {
+      clearTimeout(go);
       o.disconnect();
       document.removeEventListener("pointerdown", ptr, true);
       document.removeEventListener("keydown", keyb, true);

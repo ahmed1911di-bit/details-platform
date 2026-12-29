@@ -3354,6 +3354,16 @@ test("الإخفاء: تبويب وقسم ومجلد ودرس وخطة، ما ي
     assert.ok(o.label.includes("أخفى"), o.label);
     assert.equal((await admin.call("undo", { id: o.id })).status, 200);
     assert.deepEqual(await shown(), [true, true, true, true], "التراجع يرجّعه");
+    // معاينة المدير كطالب لدرس قسمه مخفي: تنفتح بدون خطأ
+    await hide("section", sec, true);
+    assert.equal((await admin.call("preview", { mode: "member" })).status, 200);
+    try {
+      assert.equal((await admin.fetch(`/lesson/${it}`)).status, 200);
+      assert.equal((await admin.fetch(`/plan/${plan.id}`)).status, 200);
+    } finally {
+      await admin.call("preview", { mode: "off" });
+      await hide("section", sec, false);
+    }
     // الطالب والزائر ما يقدرون
     assert.ok(
       [401, 403].includes(

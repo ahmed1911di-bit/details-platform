@@ -1,5 +1,6 @@
 "use client";
 import { flushSync } from "react-dom";
+import { fold } from "./folds";
 import { below } from "./motion";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -382,7 +383,7 @@ export function Downloads() {
   if (!seen) return null;
   if (!list.length)
     return (
-      <div className="card empty">
+      <div className="card empty nw">
         ما حمّلت أي مقطع للحين. افتح الدرس واضغط «تحميل للمشاهدة بدون نت»، ويطلع لك هنا.
         {isApple() && isInstalled() && (
           <p style={{ margin: "10px 0 0" }}>
@@ -407,13 +408,46 @@ export function Downloads() {
     next = cur && ready[ready.findIndex((v) => v.id === cur.id) + 1],
     // نفس التاريخ للكل؟ نكتبه مرة وحدة فوق بدل ما يتكرر مع كل مقطع
     until = ready.length ? Math.min(...ready.map((v) => v.until)) : 0;
+  /** ينطوي مكانه بهدوء أول، وبعدها ينحذف من الجهاز */
+  const remove = async (l: Saved[]) => {
+    const ids = new Set(l.map((v) => v.id)),
+      all = (e: Element) => {
+        const r = [...e.querySelectorAll<HTMLElement>("[data-vid]")];
+        return r.length > 0 && r.every((x) => ids.has(x.dataset.vid!));
+      };
+    stopAll([...ids]);
+    // آخر واحد في مجلده أو قسمه؟ ينطوي المجلد أو القسم كله
+    let e = [...document.querySelectorAll<HTMLElement>(".ofg [data-vid]")].find((x) =>
+      ids.has(x.dataset.vid!),
+    );
+    while (e && !e.matches(".ofg") && e.parentElement && all(e.parentElement)) e = e.parentElement;
+    await new Promise((r) => setTimeout(r, 140));
+    const shut = (x: HTMLElement) => new Promise<void>((ok) => fold(x, false, ok)),
+      player = cur && ids.has(cur.id) ? document.querySelector<HTMLElement>(".ofv") : null;
+    if (player) await shut(player);
+    if (e) await shut(e);
+    try {
+      await Promise.all(l.map((v) => drop(v.id)));
+      if (player) {
+        // بطاقة «كمّل من حيث وقفت» ترجع مكان المشغل: تتوسع بهدوء
+        flushSync(() => setCur(null));
+        const go = document.querySelector<HTMLElement>(".ofgo");
+        if (go) fold(go, true);
+      }
+      toast("انحذف من جهازك");
+    } catch {
+      if (e) e.style.display = "";
+      if (player) player.style.display = "";
+      toast("تعذّر الحذف. حاول مرة ثانية.", true);
+    }
+  };
   const row = (v: Saved) => {
     const job = jobOf(v.id),
       busy = job && job.state !== "stop",
       why = lockOf(v),
       done = v.duration ? Math.min(100, (v.pos / v.duration) * 100) : 0;
     return (
-      <div className={`ofr ${cur?.id === v.id ? "on" : ""}`} key={v.id}>
+      <div className={`ofr ${cur?.id === v.id ? "on" : ""}`} key={v.id} data-vid={v.id}>
         <div className="ofl2">
           <button className="ofo" disabled={!!why} onClick={() => play(v)}>
             <span className="tic t-video">
@@ -566,9 +600,7 @@ export function Downloads() {
           yes="احذف"
           onClose={() => setDel(null)}
           onYes={() => {
-            if (del.some((v) => v.id === cur?.id)) setCur(null);
-            stopAll(del.map((v) => v.id));
-            void Promise.all(del.map((v) => drop(v.id))).then(() => toast("انحذف من جهازك"));
+            void remove(del);
             setDel(null);
           }}
         />

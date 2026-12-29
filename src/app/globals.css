@@ -2432,6 +2432,10 @@ details.isec[open] > .isech .chev {
   }
 }
 
+/* التعتيم كله من .modal وهو يتدرج. خلفية المتصفح تطلع فجأة قبله */
+dialog::backdrop {
+  background: none;
+}
 dialog {
   border: 0;
   padding: 0;
@@ -4137,7 +4141,7 @@ main > .hsec.abt {
   width: 20px;
   height: 20px;
 }
-/* دخول الصفحات */
+/* دخول الصفحات. أول ما تنفتح الصفحة بس (data-go ينحط بعدها)، عشان ما تمسك نافذة أو بطاقة طلعت بعدين */
 .ptop .pt-t > p,
 .ptop .pt-t > .row,
 .ptop .pt-t > .goffer {
@@ -4152,16 +4156,16 @@ main > .hsec.abt {
 .ptop .art rect {
   animation: pop 0.4s cubic-bezier(0.3, 1.5, 0.5, 1) calc(0.15s + var(--i) * 45ms) backwards;
 }
-.ptop + .band > .wrap > *,
-.ptop + .wrap > * {
+html:not([data-go]) .ptop + .band > .wrap > :not(dialog),
+html:not([data-go]) .ptop + .wrap > :not(dialog) {
   animation: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) 0.2s backwards;
 }
-.ptop + .band > .wrap > :nth-child(2),
-.ptop + .wrap > :nth-child(2) {
+html:not([data-go]) .ptop + .band > .wrap > :nth-child(2):not(dialog),
+html:not([data-go]) .ptop + .wrap > :nth-child(2):not(dialog) {
   animation-delay: 0.28s;
 }
-.ptop + .band > .wrap > :nth-child(n + 3),
-.ptop + .wrap > :nth-child(n + 3) {
+html:not([data-go]) .ptop + .band > .wrap > :nth-child(n + 3):not(dialog),
+html:not([data-go]) .ptop + .wrap > :nth-child(n + 3):not(dialog) {
   animation-delay: 0.36s;
 }
 /* صفحة المادة: التشابترز تطلع وحدة ورا الثانية أول ما تنفتح الصفحة، واللي تحت الشاشة تطلع لما توصلها */
@@ -7546,4 +7550,8 @@ body:has([data-done]) .lnear .nx {
   .tree .fhd {
     column-gap: 4px;
   }
+}
+.ofv,
+.empty.nw {
+  animation: rise 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }

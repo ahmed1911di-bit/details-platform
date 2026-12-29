@@ -26,7 +26,7 @@ export default async function PlanPage({ params }: P) {
   if (!x) notFound();
   const c = (await courseById(x.p.courseId))!,
     v = await viewer(c.id);
-  if ((c.hidden && !v.own) || (x.p.off && !v.staff)) notFound();
+  if ((c.hidden && !v.own) || (x.p.off && !v.staff && !v.user?.preview)) notFound();
   const { intro, steps } = planOf(x.p);
   const [t, all, ticks, bank, exams] = await Promise.all([
     publicTree(c),

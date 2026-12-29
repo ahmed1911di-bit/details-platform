@@ -160,7 +160,7 @@ function useGate() {
         </button>
       </div>
       <p className="xs mut" style={{ marginTop: 10 }}>
-        لو حمّلت هنا، سفاري يمسح المقاطع إذا ما فتحت الموقع 7 أيام.
+        لو حمّلت هنا، المقاطع ما تطلع لك في التطبيق، والمتصفح يمسحها إذا ما فتحت الموقع 7 أيام.
       </p>
     </Modal>
   );
@@ -384,6 +384,11 @@ export function Downloads() {
     return (
       <div className="card empty">
         ما حمّلت أي مقطع للحين. افتح الدرس واضغط «تحميل للمشاهدة بدون نت»، ويطلع لك هنا.
+        {isApple() && isInstalled() && (
+          <p style={{ margin: "10px 0 0" }}>
+            حمّلت من سفاري أو كروم؟ الآيفون يفصلها عن التطبيق، فحمّلها مرة ثانية من هنا.
+          </p>
+        )}
       </div>
     );
   const play = (v: Saved) =>
@@ -511,6 +516,11 @@ export function Downloads() {
         {pieces(mine.length)} · {total(mine)}
         {until > 0 && ` · تشتغل بدون نت لين ${fdate(new Date(until))}`}
       </p>
+      {isApple() && !isInstalled() && (
+        <p className="alert info sm" style={{ margin: 0 }}>
+          هذي محفوظة في المتصفح بس، وما تطلع في أيقونة ديتيلز. تبيها هناك؟ افتح الأيقونة وحمّلها منها.
+        </p>
+      )}
       <div className="ofg" key={name}>
         {chapters.map(([title, l]) => {
           const p = l[0].place,

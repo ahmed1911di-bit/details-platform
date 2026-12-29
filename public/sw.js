@@ -1,5 +1,5 @@
 /* عامل الخدمة: صفحة بدون اتصال + إشعارات + نسخة من صفحة المقاطع المحمّلة. المقاطع نفسها مشفّرة في مكان ثاني. */
-const C = "details-v2", KEEP = "details-offline", PAGE = "/downloads", OFF = ["/offline.html", "/icons/icon.svg"];
+const C = "details-v3", KEEP = "details-offline", PAGE = "/downloads", OFF = ["/offline.html", "/icons/icon.svg"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(C).then((c) => c.addAll(OFF)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== C && x !== KEEP).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
 /* بدون نت: عنده مقاطع محمّلة؟ نوديه لصفحتها. ما عنده؟ صفحة «ما فيه اتصال» */

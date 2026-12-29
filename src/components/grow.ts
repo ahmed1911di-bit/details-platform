@@ -10,20 +10,14 @@ const ease = (x: number) => {
   }
   return at(0, 1, (lo + hi) / 2);
 };
-/**
- * يغيّر ارتفاع المربع بخطوات بكسل كاملة. لو كان الارتفاع بكسور (مثل ما يسوي المتصفح لحاله) فالآيفون يقرّب
- * الأيقونات لحالها والنصوص لحالها، فتهتز داخل البطاقات اللي تحته وهي تتحرك. يرجّع دالة توقفه بدري
- */
-export function grow(e: HTMLElement, from: number, to: number, ms: number, done: () => void) {
+/** يستدعي put بنسبة الحركة (0 إلى 1) كل إطار. يرجّع دالة توقفها بدري */
+export function tween(ms: number, put: (p: number) => void, done: () => void) {
   let id = 0,
     t0 = 0;
-  const put = (k: number) => {
-    e.style.height = `${to + Math.round((from - to) * (1 - ease(k)))}px`;
-  };
   const step = (t: number) => {
     t0 ||= t;
     const k = Math.min(1, (t - t0) / ms);
-    put(k);
+    put(ease(k));
     if (k < 1) id = requestAnimationFrame(step);
     else done();
   };
@@ -31,6 +25,12 @@ export function grow(e: HTMLElement, from: number, to: number, ms: number, done:
   id = requestAnimationFrame(step);
   return () => cancelAnimationFrame(id);
 }
+/**
+ * يغيّر ارتفاع المربع بخطوات بكسل كاملة. لو كان الارتفاع بكسور (مثل ما يسوي المتصفح لحاله) فالآيفون يقرّب
+ * الأيقونات لحالها والنصوص لحالها، فتهتز داخل البطاقات اللي تحته وهي تتحرك. يرجّع دالة توقفه بدري
+ */
+export const grow = (e: HTMLElement, from: number, to: number, ms: number, done: () => void) =>
+  tween(ms, (p) => (e.style.height = `${to + Math.round((from - to) * (1 - p))}px`), done);
 
 /** اللي يظهر لحاله كقطعة وحدة، ما ندخل داخله */
 const BLOCK = ".card,.sec",

@@ -6192,7 +6192,10 @@ details.closing > summary .chev {
   transform: none !important;
 }
 summary .chev {
-  transition: transform 0.3s cubic-bezier(0.25, 0.75, 0.25, 1) !important;
+  transition: transform var(--fold, 0.32s) cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+summary {
+  transition: background-color 0.25s;
 }
 summary:active {
   background-color: color-mix(in srgb, var(--ink) 4%, transparent);

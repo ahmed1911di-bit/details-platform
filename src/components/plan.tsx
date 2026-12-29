@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { count, questionsN } from "@/lib/fmt";
 import { arrange, WAYS, wayFor, type Way } from "@/lib/plan";
 import { call, toast } from "./client";
 import { slideTo } from "./folds";
+import { cascade, shown } from "./grow";
 import { Bar, Bd, Ic, LessonName, TypeIcon, type ItemKind } from "./ui";
 
 export type PStep = {
@@ -106,16 +107,22 @@ export function PlanView({
       /* بدون تخزين */
     }
   }, [KEY, many]);
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
+  // فترة ثانية: خطواتها تطلع سطر بعد سطر، وما تغيّر (الشريط، «قبل ما تبدأ») يبقى مكانه
+  const seen = useRef<ReturnType<typeof shown>>(undefined);
+  const parts = () => [...box.current!.querySelectorAll(":scope>.pway>.ptip,:scope>:not(.pway)")];
+  const pick = (k: Way) => {
+    if (k === way) return;
+    seen.current = shown(parts());
+    setWay(k);
+    try {
+      localStorage.setItem(KEY, k);
+    } catch {
+      /* بدون تخزين */
     }
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    box.current
-      ?.querySelectorAll(".pphase,.ptip,.pskip")
-      .forEach((x) => x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" }));
+  };
+  useLayoutEffect(() => {
+    if (seen.current) cascade(parts(), { was: seen.current });
+    seen.current = undefined;
   }, [way]);
   const el = (k: string) =>
     box.current?.querySelector<HTMLDetailsElement>(`details[data-k="${CSS.escape(k)}"]`);
@@ -159,20 +166,7 @@ export function PlanView({
           <b>كم باقي معك؟</b>
           <div className="bkseg" role="radiogroup" aria-label="كم باقي معك؟">
             {WAYS.map(([k, t]) => (
-              <button
-                type="button"
-                role="radio"
-                aria-checked={way === k}
-                key={k}
-                onClick={() => {
-                  setWay(k);
-                  try {
-                    localStorage.setItem(KEY, k);
-                  } catch {
-                    /* بدون تخزين */
-                  }
-                }}
-              >
+              <button type="button" role="radio" aria-checked={way === k} key={k} onClick={() => pick(k)}>
                 {t}
               </button>
             ))}

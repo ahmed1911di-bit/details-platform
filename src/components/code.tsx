@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { highlight, lineCount } from "@/lib/java";
 import { inset, paint } from "./blanks";
 import { copyText } from "./client";
-import { enter, fadeOver, resize } from "./motion";
+import { cascade } from "./grow";
+import { resize, unroll } from "./motion";
 import { Ic } from "./ui";
 
 const Lines = ({ n }: { n: number }) => (
@@ -39,14 +40,10 @@ export function CodeView({
     files = useMemo(() => (g ? ofGroup(every, g) : every), [every, g]);
   const box = useRef<HTMLDivElement>(null),
     body = useRef<HTMLDivElement>(null),
-    tall = useRef(0),
-    old = useRef<{ e: HTMLElement; x: number; y: number } | null>(null);
+    tall = useRef(0);
   /** نحفظ الارتفاع قبل التبديل، عشان المربع يكبر ويصغر بنعومة بدل ما تنط الصفحة */
   const open = (e: number, t: number) => {
-    const b = body.current;
     tall.current = box.current?.getBoundingClientRect().height ?? 0;
-    box.current?.querySelectorAll(":scope>.leave").forEach((x) => x.remove());
-    old.current = b && { e: b.cloneNode(true) as HTMLElement, x: b.scrollLeft, y: b.scrollTop };
     setEx(e);
     setTab(t);
   };
@@ -71,9 +68,8 @@ export function CodeView({
     if (w.key === key) return;
     was.current = { key, g };
     if (!b || !c) return;
-    if (old.current) fadeOver(b, old.current.e, old.current.x, old.current.y);
-    old.current = null;
-    if (w.g !== g) enter(c.querySelectorAll(".cvtabs>button"));
+    unroll(b);
+    if (w.g !== g) cascade(c.querySelectorAll(".cvtabs>button"), { flat: true, gap: 50, y: 6 });
     resize(c, tall.current);
   }, [key, g]);
   const html = useMemo(() => (f ? highlight(f.code) : ""), [f]);

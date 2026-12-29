@@ -1,12 +1,11 @@
 "use client";
 import { useEffect } from "react";
-import { cascade, grow, shown } from "./grow";
+import { calm, cascade, grow, rows, shown } from "./grow";
 
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const EASE = "cubic-bezier(.3,.8,.3,1)";
 /** أزرار الاختيار اللي وحد منها بس مختار: اللون ينزلق من الزر القديم للجديد */
-const BARS = ".tabs,.ptabs,.fchips,.seg,.pvsw,.nav,.cvtabs",
-  ON = ":scope>:is(.on,[aria-pressed=true],[aria-selected=true])";
+const BARS = ".tabs,.ptabs,.fchips,.seg,.pvsw,.nav,.cvtabs,.bktabs,.bkseg",
+  ON = ":scope>:is(.on,[aria-pressed=true],[aria-selected=true],[aria-checked=true])";
 const NOW = new WeakMap<Element, HTMLElement>(),
   LIVE = new WeakMap<Element, { stop: () => void; pill: HTMLElement }>();
 /** آخر حركة لكل شريط: لو انفتحت الصفحة الجديدة قبل ما تخلص، تكمل من مكانها */
@@ -43,6 +42,9 @@ export const enter = (l: Iterable<Element>, x = 0, y = 0, from = 0) => {
         { duration: x ? 300 : 280, easing: EASE },
       );
 };
+/** فيه حركة شغالة داخله من السكربت، فما نعيدها */
+const script = (l: Animation[]) => l.some((a) => !("animationName" in a));
+const moving = (e: Element) => script(e.getAnimations({ subtree: true }));
 /** كل اللي تحت شريط التبويبات داخل نفس الصفحة */
 const under = (box: Element) => {
   const end = box.closest(".adm>.stackg,#main,dialog,.card") ?? document.body,
@@ -53,7 +55,7 @@ const under = (box: Element) => {
 };
 export const shownBelow = (box: Element) => shown(under(box));
 /** المحتوى الجديد تحت الشريط يطلع سطر بعد سطر. was: اللي كان ظاهر، واللي ما تغيّر منه يبقى ثابت */
-export const below = (box: Element, was?: Map<Element, string | null>) => cascade(under(box), was);
+export const below = (box: Element, was?: Map<Element, string | null>) => cascade(under(box), { was });
 function slide(box: Element, from: DOMRect, to: HTMLElement, old: HTMLElement | null, skip = 0) {
   if (calm() || !from.width || !to.offsetWidth) return;
   const was = LIVE.get(box),
@@ -113,12 +115,8 @@ function check(box: Element) {
   LAST.set(key, { i: kids.indexOf(old), t: performance.now() });
   slide(box, old.getBoundingClientRect(), now, old);
   if (now.tagName !== "BUTTON") return;
-  if (box.matches(".seg"))
-    enter(
-      box.nextElementSibling?.querySelectorAll(":scope>section,:scope>.btn") ?? [],
-      now.offsetLeft < old.offsetLeft ? -30 : 30,
-    );
-  else if (box.matches(".tabs:not(.exs),.fchips")) below(box);
+  if (box.matches(".seg")) cascade(box.nextElementSibling?.children ?? [], { gap: 45, ms: 380, y: 10 });
+  else if (box.matches(".tabs:not(.exs),.fchips") && !under(box).some(moving)) below(box);
 }
 /** عنصر ينضاف أو ينشال داخل صفحة مفتوحة: مكانه يتوسع أو ينطوي بنعومة، واللي تحته ينزل ويطلع معه */
 const GROW = ".pdfbox,.alert,fieldset.svq,.card,.mdr,.uline,[data-grow]";
@@ -159,28 +157,13 @@ function fold(e: HTMLElement, open: boolean, done?: () => void) {
     done?.();
   };
 }
-/** تلاشي متداخل: نسخة من المحتوى القديم تبهت فوق الجديد، فما يمر لحظة فاضية */
-export const fadeOver = (now: HTMLElement, old: HTMLElement, x: number, y: number) => {
+/** ملف كود جديد مكان القديم: ينكشف من أول سطر لآخره */
+export const unroll = (e: HTMLElement) => {
   if (calm()) return;
-  old.classList.add("leave");
-  old.inert = true;
-  old.setAttribute("aria-hidden", "true");
-  Object.assign(old.style, {
-    position: "absolute",
-    zIndex: "1",
-    top: `${now.offsetTop}px`,
-    left: "0",
-    right: "0",
-    background: "var(--cbg)",
+  e.animate([{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0 0)" }], {
+    duration: Math.min(620, 300 + e.offsetHeight * 0.5),
+    easing: "cubic-bezier(.3,.5,.3,1)",
   });
-  now.parentElement!.append(old);
-  old.scrollTop = y;
-  old.scrollLeft = x;
-  old.animate([{ opacity: 1 }, { opacity: 0 }], {
-    duration: 260,
-    easing: "ease-out",
-    fill: "forwards",
-  }).onfinish = () => old.remove();
 };
 const SIZE = new WeakMap<HTMLElement, () => void>();
 /** المحتوى تبدّل وصار أطول أو أقصر: المربع يتغير ارتفاعه بنعومة من الارتفاع القديم */
@@ -260,6 +243,27 @@ function leave(e: HTMLElement, box: Element, next: Node | null, one: boolean) {
   }).onfinish = () => n.remove();
 }
 const PAGE = "#main,.adm>.stackg";
+/** اللي كان على الشاشة لحظة الضغط: لو رجع نفسه في الصفحة الجديدة بنفس المكان (اسم المادة، شريط التبويبات) يبقى ثابت */
+const LEFT = { t: 0, m: new Map<string, number>() };
+const mark = (e: HTMLElement) =>
+  `${e.tagName}|${e.className.replace(/\b(on|in|rv|still|mv)\b/g, "").trim()}|${e.textContent}`;
+const keepLeft = (e: Event) => {
+  if (!(e.target as Element).closest?.("a,button")) return;
+  LEFT.t = performance.now();
+  LEFT.m = new Map(rows(document.querySelectorAll(PAGE)).map(({ e, r }) => [mark(e), r.top]));
+};
+const same = ({ e, r }: { e: HTMLElement; r: DOMRect }) => {
+  const y = LEFT.m.get(mark(e));
+  return y !== undefined && Math.abs(y - r.top) < 6 && performance.now() - LEFT.t < 10_000;
+};
+/** صفحة أو جزء جديد: سطر بعد سطر. هيكل التحميل يطلع مرة وحدة، والمحتوى يجي مكانه متدرج */
+const arrive = (l: Iterable<HTMLElement>, sk: boolean) => {
+  const bones: HTMLElement[] = [],
+    real: HTMLElement[] = [];
+  for (const e of l) (e.matches(".sk") || e.querySelector(".sk") ? bones : real).push(e);
+  enter(bones);
+  cascade(real, { from: sk ? 0.3 : 0, gap: 65, skip: (x) => same(x) || script(x.e.getAnimations()) });
+};
 /** حركة كل التنقلات في الموقع من مكان واحد */
 export function Motion() {
   useEffect(() => {
@@ -267,12 +271,17 @@ export function Motion() {
     let url = location.href;
     const o = new MutationObserver((l) => {
       const bars = new Set<Element>(),
-        page = new Set<Element>(),
+        page = new Set<HTMLElement>(),
         add = new Map<Element, HTMLElement[]>(),
         cut = new Map<Element, [HTMLElement, Node | null][]>(),
         moved = new Set<Element>();
       let sk = false; // المحتوى جاي مكان هيكل التحميل: ما نبدأ من الصفر عشان ما ترمش الشاشة
-      const nav = location.href !== url;
+      const nav = location.href !== url,
+        // تبديل داخل نفس الصفحة (فلتر، نتيجة اختبار). وهو يكتب في البحث تطلع النتائج على طول
+        inner =
+          nav &&
+          url.split("?")[0] === location.href.split("?")[0] &&
+          !document.activeElement?.matches("input");
       url = location.href;
       for (const m of l) {
         if (m.type === "attributes") {
@@ -306,7 +315,9 @@ export function Motion() {
           v.length < 3 &&
           !cut.has(box) &&
           document.readyState === "complete";
-        if (few)
+        if (((inner && box.closest("#main")) || (box.matches(".qhost") && cut.has(box))) && !moved.has(box))
+          v.forEach((e) => page.add(e));
+        else if (few)
           v.forEach((e) => {
             if (e.matches(GROW) && !e.closest(".leave") && !calm()) fold(e, true);
             else if (box.matches(PAGE)) page.add(e);
@@ -316,7 +327,15 @@ export function Motion() {
       cut.forEach((v, box) =>
         v.forEach(([e, next]) => leave(e, box, next, !nav && v.length < 3 && !add.has(box))),
       );
-      enter(page, 0, 0, sk ? 0.35 : 0);
+      // السطر اللي يتحرك من قبل (التبويبات تحرك محتواها بنفسها) ما نعيد حركته.
+      // قبل الرسم مباشرة: في «رجوع» يكون مكان النزول رجع، فنحرك اللي يشوفه مو أول الصفحة
+      if (page.size)
+        requestAnimationFrame(() =>
+          arrive(
+            [...page].filter((e) => e.isConnected),
+            sk,
+          ),
+        );
       bars.forEach((b) => b.isConnected && check(b));
     });
     const ptr = () => {
@@ -328,18 +347,20 @@ export function Motion() {
     document.addEventListener("pointerdown", ptr, true);
     document.addEventListener("keydown", keyb, true);
     document.addEventListener("click", note, true);
+    document.addEventListener("click", keepLeft, true);
     document.addEventListener("drop", note, true);
     o.observe(document.body, {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["class", "aria-pressed", "aria-selected"],
+      attributeFilter: ["class", "aria-pressed", "aria-selected", "aria-checked"],
     });
     return () => {
       o.disconnect();
       document.removeEventListener("pointerdown", ptr, true);
       document.removeEventListener("keydown", keyb, true);
       document.removeEventListener("click", note, true);
+      document.removeEventListener("click", keepLeft, true);
       document.removeEventListener("drop", note, true);
     };
   }, []);

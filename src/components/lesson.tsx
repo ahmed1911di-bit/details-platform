@@ -6,6 +6,7 @@ import { clock } from "@/lib/fmt";
 import { cheer } from "./cheer";
 import { call, toast, useAct } from "./client";
 import { playerNow, seekTo } from "./player";
+import { cascade } from "./grow";
 import { navStart } from "./nav";
 import { Sheet } from "./sheet";
 import { Rich } from "./qx";
@@ -115,20 +116,13 @@ function useGo() {
     },
   };
 }
-/** محتوى الدرس: يبهت أول ما تضغط، والجديد يدخل بحركة خفيفة */
+/** محتوى الدرس: يبهت أول ما تضغط، والجديد يطلع سطر بعد سطر */
 export function Stage({ id, children }: { id: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const e = ref.current!;
     e.classList.remove("go");
-    if (way.d && !matchMedia("(prefers-reduced-motion: reduce)").matches)
-      e.animate(
-        [
-          { opacity: 0, transform: `translateX(${way.d * 48}px)` },
-          { opacity: 1, transform: "none" },
-        ],
-        { duration: 520, easing: "cubic-bezier(.22,.8,.24,1)" },
-      );
+    if (way.d) cascade([e], { gap: 65 });
     way.d = 0;
   }, [id]);
   return (

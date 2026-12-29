@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { call, CallError, toast } from "./client";
 import { clock } from "@/lib/fmt";
 import { passwordRules } from "@/lib/password-rules";
-import { enter } from "./motion";
+import { cascade } from "./grow";
 import { Ic } from "./ui";
 
 const digits = (s: string) => s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
@@ -178,10 +178,9 @@ export function LoginForm({
   useLayoutEffect(() => {
     if (seen.current === step) return;
     seen.current = step;
-    enter(
+    cascade(
       [...card.current!.children].filter((e) => !e.matches(".tabs")),
-      0,
-      12,
+      { inside: true, gap: 55, y: 12 },
     );
   }, [step]);
   const to = (s: Step) => {

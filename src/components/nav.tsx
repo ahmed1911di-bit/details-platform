@@ -2,7 +2,6 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { below } from "./motion";
 
 /** أي انتقال بالكود (فلتر، تبويب، زر) يشغّل شريط التحميل */
 export const navStart = (msg = "") => window.dispatchEvent(new CustomEvent("nav-start", { detail: msg }));
@@ -32,7 +31,6 @@ export function NavProgress() {
     [st, setSt] = useState<"" | "on" | "end">(""),
     [msg, setMsg] = useState(""),
     live = useRef(false),
-    from = useRef<Element | null>(null),
     r = useRouter();
   useEffect(() => {
     if (LAST.now !== path) {
@@ -40,21 +38,6 @@ export function NavProgress() {
       LAST.now = path;
     }
   }, [path]);
-  const was = useRef(path);
-  useEffect(() => {
-    const same = was.current === path,
-      b =
-        same && live.current
-          ? [...document.querySelectorAll("#main :is(.tabs,.fchips,.filters)")].find(
-              (x) =>
-                x === from.current ||
-                (from.current && !from.current.isConnected && x.className === from.current.className),
-            )
-          : null;
-    was.current = path;
-    from.current = null;
-    if (b) below(b);
-  }, [path, q]);
   useEffect(() => {
     if (!live.current) return;
     live.current = false;
@@ -75,11 +58,7 @@ export function NavProgress() {
       }, 15_000);
     };
     const go = (e: Event) => show((e as CustomEvent<string>).detail);
-    const touch = (e: Event) => {
-      from.current = (e.target as Element).closest?.(".tabs,.fchips,.filters") ?? null;
-    };
     const f = (e: MouseEvent) => {
-      touch(e);
       const a = (e.target as Element).closest?.("a");
       if (
         !a ||
@@ -108,12 +87,10 @@ export function NavProgress() {
       setSt("");
     };
     document.addEventListener("click", f, true);
-    document.addEventListener("change", touch, true);
     window.addEventListener("nav-start", go);
     window.addEventListener("pageshow", back);
     return () => {
       document.removeEventListener("click", f, true);
-      document.removeEventListener("change", touch, true);
       window.removeEventListener("nav-start", go);
       window.removeEventListener("pageshow", back);
       clearTimeout(k);

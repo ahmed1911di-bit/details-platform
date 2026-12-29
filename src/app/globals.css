@@ -6336,6 +6336,8 @@ main {
 }
 /* لون الاختيار ينزلق بين الأزرار */
 .tabs,
+.bktabs,
+.bkseg,
 .fchips,
 .seg,
 .pvsw,

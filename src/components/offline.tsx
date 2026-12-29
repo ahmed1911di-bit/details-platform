@@ -1,4 +1,6 @@
 "use client";
+import { flushSync } from "react-dom";
+import { below } from "./motion";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { bytes, clock, count, duration, fdate } from "@/lib/fmt";
@@ -491,7 +493,15 @@ export function Downloads() {
       {all.length > 1 && (
         <div className="ofcs" role="group" aria-label="المواد">
           {all.map(([k, l]) => (
-            <button key={k} aria-pressed={k === name} onClick={() => setCourse(k)}>
+            <button
+              key={k}
+              aria-pressed={k === name}
+              onClick={(e) => {
+                const box = e.currentTarget.parentElement!;
+                flushSync(() => setCourse(k));
+                if (k !== name) below(box);
+              }}
+            >
               <Bd>{k || "مقاطع ثانية"}</Bd> <small>{l.length}</small>
             </button>
           ))}

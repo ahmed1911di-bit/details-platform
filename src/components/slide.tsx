@@ -1,11 +1,9 @@
 "use client";
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
-import { grow } from "./grow";
+import { calm, cascade, grow } from "./grow";
 
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const EASE = "cubic-bezier(.3,.7,.2,1)";
 /**
- * تبديل هادئ داخل نفس المكان: القديم يخفت والجديد يطلع فوقه، والارتفاع يتغير بنعومة.
+ * تبديل هادئ داخل نفس المكان: القديم يخفت والجديد يطلع مكانه سطر بعد سطر (السؤال ثم الخيارات)، والارتفاع يتغير بنعومة.
  * from ارتفاع القديم، وx حركة بسيطة على الجنب، وshift كم نزلت الصفحة قبل التبديل. يرجّع دالة توقفه بدري
  */
 export function swap(
@@ -22,17 +20,10 @@ export function swap(
   box.classList.add("sliding");
   const l = [
     old.animate([{ opacity: 1 }, { opacity: 0, transform: `translateX(${-x * 0.6}px)` }], {
-      duration: 150,
+      duration: 110,
       easing: "ease-out",
       fill: "forwards",
     }),
-    now.animate(
-      [
-        { opacity: 0, transform: `translateX(${x}px)` },
-        { opacity: 1, transform: "none" },
-      ],
-      { duration: 260, delay: 50, easing: EASE, fill: "backwards" },
-    ),
   ];
   let over = false;
   const stop = () => {
@@ -46,6 +37,7 @@ export function swap(
     old.style.top = "";
     end();
   };
+  cascade([now], { inside: true, gap: 50, ms: 360, y: 10 });
   const halt = grow(box, h[0], h[1], 320, stop);
   return stop;
 }

@@ -37,6 +37,7 @@ import {
   items,
   lessonQuestions,
   notes,
+  planTicks,
   progress,
   surveyQuestions,
   surveyResponses,
@@ -60,6 +61,7 @@ import { DRILL, shortTitle } from "@/lib/labels";
 import { vkey } from "@/lib/offline-key";
 import { can } from "@/lib/perms";
 import { getSettings } from "@/lib/settings";
+import { planPhases, unitsOf } from "@/lib/plan-view";
 
 type P = {
   params: Promise<{ id: string }>;
@@ -303,8 +305,37 @@ export default async function Lesson({ params, searchParams }: P) {
         ? (await bankList(c.id)).some((q) => q.chapter === sec.number)
         : false;
   const mine = sec.items.filter((k) => !k.soon || drafts);
-  const near = (k?: (typeof flat)[number]) => k && { href: `/lesson/${k.id}`, title: shortTitle(k.title) },
-    pn = { prev: near(prev), next: near(next) };
+  const near = (k?: { id: string; title: string }, q = "") =>
+    k && { href: `/lesson/${k.id}${q}`, title: shortTitle(k.title) };
+  // جاي من الخطة: «السابق» و«التالي» يمشون على ترتيبها، فما يحتاج يرجع لها بعد كل درس
+  const units = plan
+      ? unitsOf(
+          (
+            await planPhases(plan, t, {
+              slug: c.slug,
+              staff: v.staff,
+              done: v.done,
+              ticks: new Set(
+                student
+                  ? (
+                      await db
+                        .select({ step: planTicks.step })
+                        .from(planTicks)
+                        .where(and(eq(planTicks.userId, user!.id), eq(planTicks.planId, plan.p.id)))
+                    ).map((k) => k.step)
+                  : [],
+              ),
+            })
+          ).phases,
+        )
+      : [],
+    ways = units.flatMap((k) => (k.item?.open ? [k.item] : [])),
+    spot = ways.findIndex((k) => k.id === id),
+    inPlan = plan && spot >= 0 ? plan.p : null,
+    pq = inPlan ? `?plan=${inPlan.id}` : "",
+    pn = inPlan
+      ? { prev: near(ways[spot - 1], pq), next: near(ways[spot + 1], pq) }
+      : { prev: near(prev), next: near(next) };
   const head = (
     <div>
       <div className="row">
@@ -419,6 +450,17 @@ export default async function Lesson({ params, searchParams }: P) {
                   fav={!!fav[0]}
                   canDone={i.type !== "quiz" && i.type !== "survey"}
                   course={c.name}
+                  plan={
+                    inPlan
+                      ? {
+                          title: inPlan.title,
+                          href: `/plan/${inPlan.id}`,
+                          left: units.filter((k) => !k.done && k.item?.id !== id).length,
+                          all: units.length,
+                          next: pn.next,
+                        }
+                      : undefined
+                  }
                 />
               ) : null}
               {user && offline.on && i.type === "video" && x.asset?.status === "ready" && (

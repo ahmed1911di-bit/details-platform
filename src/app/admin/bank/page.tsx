@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
-import { BankExams, BankFree, BankTools, BankList, type Row } from "@/components/admin/bank";
+import { BankExams, BankLook, BankTools, BankList, type Row } from "@/components/admin/bank";
 import { Denied, guard, Title } from "@/components/admin/guard";
 import { Filters } from "@/components/course-client";
 import { TabLinks } from "@/components/tabs";
 import { Bar, Bd, Empty, Ic } from "@/components/ui";
 import { bankStats, db, items, questions, quizzes, pastExams } from "@/db";
-import { chapterNames, examsOf, examSize } from "@/lib/bank";
+import { chapterNames, examsOf, examSize, sortChs } from "@/lib/bank";
 import { coursesWithHidden } from "@/lib/content";
 import { questionsN, results } from "@/lib/fmt";
 import { javaOn } from "@/lib/jgrade";
@@ -115,7 +115,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
             back: `/admin/bank/exam/${ex.id}`,
           }
         : null;
-  const tab = f.v === "exams" && !picking ? "exams" : "q";
+  const tab = (f.v === "exams" || f.v === "look") && !picking ? f.v : "q";
   const under =
     tab === "exams"
       ? await db
@@ -160,11 +160,37 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
               ),
               on: tab === "exams",
             },
+            { href: link({ v: "look" }), label: "صفحة الطالب", on: tab === "look" },
           ]}
         />
       )}
     </>
   );
+  if (tab === "look")
+    return (
+      <>
+        {head}
+        <BankLook
+          key={JSON.stringify([c.id, c.bankCtl, c.bankFree])}
+          courseId={c.id}
+          slug={c.slug}
+          chapters={sortChs(
+            chapters.map((x) => x.n),
+            c,
+          ).map((n) => {
+            const s = sum.find((x) => x.ch === n);
+            return { n, t: names.get(n) ?? "", q: s?.n ?? 0, off: s?.off ?? 0 };
+          })}
+          ctl={{
+            hide: c.bankCtl.hide ?? [],
+            names: c.bankCtl.names ?? {},
+            off: c.bankCtl.off ?? [],
+            note: c.bankCtl.note ?? "",
+          }}
+          free={c.bankFree}
+        />
+      </>
+    );
   if (tab === "exams")
     return (
       <>
@@ -194,7 +220,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
     .from(bankStats)
     .groupBy(bankStats.questionId)
     .as("st");
-  const [rows, [{ n }], lib, lessons, kinds, wrong] = await Promise.all([
+  const [rows, every, lib, lessons, kinds, wrong] = await Promise.all([
     db
       .select({
         q: questions,
@@ -219,9 +245,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       .limit(PER)
       .offset((page - 1) * PER),
     db
-      .select({ n: sql<number>`count(*)::int` })
+      .select({ id: questions.id, grp: sql<string | null>`${questions.x}->>'grp'` })
       .from(questions)
-      .where(and(...where)),
+      .where(and(...where))
+      .orderBy(asc(questions.position), asc(questions.createdAt)),
     library(),
     db
       .select({ id: items.id, title: items.title })
@@ -252,6 +279,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         [sum.find((x) => x.ch === null)?.n ?? 0, "بدون تشابتر", { ch: "none" }],
       ] as [number, string, SP][]
     ).filter(([k]) => k);
+  const n = every.length,
+    // الترتيب له معنى إذا كان يشوف التشابتر كامل بترتيبه. والسؤال اللي له أجزاء ينعد واحد
+    plain = !!f.ch && ![kind, level, diff, word, f.src, f.show, f.sort].some(Boolean) && !picking;
+  const spots = [...new Set(every.map((x) => x.grp ?? x.id))],
+    place = Object.fromEntries(every.map((x) => [x.id, spots.indexOf(x.grp ?? x.id) + 1]));
   const keep = { quiz: f.quiz, exam: f.exam, sec: f.sec },
     pages = Math.ceil(n / PER),
     list: Row[] = rows.map(({ q, n, p, used, exams }) => ({
@@ -315,11 +347,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
             </div>
           </div>
         </details>
-      )}
-      {!picking && (
-        <div className="row">
-          <BankFree courseId={c.id} chapters={chapters} on={c.bankFree} />
-        </div>
       )}
       <BankTools
         key={`t${c.id}`}
@@ -431,6 +458,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       <BankList
         key={JSON.stringify(f)}
         rows={list}
+        every={every.slice(0, 1000).map((x) => x.id)}
+        order={plain ? { at: place, of: spots.length } : null}
         courseId={c.id}
         chapters={chapters}
         sources={[...srcs].map((s) => s.s)}

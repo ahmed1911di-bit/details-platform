@@ -1,0 +1,1 @@
+ALTER TABLE "courses" ADD COLUMN "bank_ctl" jsonb DEFAULT '{}'::jsonb NOT NULL;

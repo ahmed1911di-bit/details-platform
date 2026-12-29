@@ -572,6 +572,22 @@ export async function applyPrivacyDevice() {
   });
 }
 
+/** الخطة صارت وحدة بدون فترات، فما عاد نحفظ اختيار */
+export async function applyPrivacyPlan() {
+  const K = "privacyPlan";
+  if ((await db.select().from(settings).where(eq(settings.key, K)))[0]) return;
+  await db.transaction(async (tx) => {
+    const [r] = await tx.select().from(settings).where(eq(settings.key, "legal")),
+      v = r?.value as { approved?: boolean; privacy: string } | undefined;
+    if (v && !v.approved)
+      await tx
+        .update(settings)
+        .set({ value: { ...v, privacy: v.privacy.replace("، والفترة اللي اخترتها في خطة المذاكرة", "") } })
+        .where(eq(settings.key, "legal"));
+    await tx.insert(settings).values({ key: K, value: 1 });
+  });
+}
+
 /** يربط الاختبارات الكاملة في البنك بحزمها (ورقتها وفيديوهاتها) أول مرة. وبعدها أحمد يربطها من لوحة التحكم */
 export async function applyExamLinks() {
   const K = "examLinks";

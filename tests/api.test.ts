@@ -44,6 +44,7 @@ import {
   bankExams,
   bankRuns,
   bankStats,
+  mistakes,
   answers,
   mediaFolders,
   sessions,
@@ -3732,4 +3733,221 @@ test("الخطة بالترتيب: مقاطع ولاب وبنك ومراجعة،
   assert.ok(h.includes("ابدأ من هنا") && h.includes("اليوم 1") && h.includes("n=5"));
   assert.equal((h.match(/class="pstep[^"]*\blk\b/g) ?? []).length, 2, "الثنتين اللي بعدها مقفلة");
   await db.delete(studyPlans).where(eq(studyPlans.id, pl.id));
+});
+
+test("الخطة: علامة لكل درس لحاله، وهي نفسها «تم» في صفحة الدرس، والدرس يعرف اللي بعده في الخطة", async () => {
+  const live = (
+    await db
+      .select()
+      .from(items)
+      .where(and(eq(items.courseId, c2.id), eq(items.status, "published"), eq(items.type, "video")))
+  ).slice(0, 2);
+  assert.equal(live.length, 2);
+  const r = await admin.call("planSave", {
+    courseId: c2.id,
+    title: `خطة-${Date.now()}`,
+    ordered: false,
+    steps: [
+      { title: "Chapter 1", text: "", itemIds: [], kind: "head", k: "b1" },
+      { title: "شرح التشابتر", text: "", itemIds: live.map((i) => i.id), kind: "lessons", k: "b2" },
+    ],
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const pl = r.body.id as string,
+    ph = rnd(),
+    c = new Client();
+  await c.login(ph);
+  const [u] = await db.select().from(users).where(eq(users.phone, ph));
+  await admin.call("grant", { userId: u.id, courseId: c2.id, until: addDays(today(), 3) });
+  const t = await c.call("planTick", {
+    planId: pl,
+    step: "=b2",
+    on: false,
+    set: { [live[0].id]: true, [live[1].id]: false },
+  });
+  assert.equal(t.status, 200, JSON.stringify(t.body));
+  const [p] = await db
+    .select()
+    .from(progress)
+    .where(and(eq(progress.userId, u.id), eq(progress.itemId, live[0].id)));
+  assert.ok(p?.completedAt, "نفس علامة «تم»");
+  assert.ok((await see(c, `/plan/${pl}`)).includes("خلصت 1 من 2"));
+  const h = await c.text(`/lesson/${live[0].id}?plan=${pl}`);
+  assert.ok(h.includes("pstrip") && h.includes(`/lesson/${live[1].id}?plan=${pl}`), "التالي من الخطة");
+  assert.ok(!(await c.text(`/lesson/${live[0].id}`)).includes("pstrip"));
+  await c.call("planTick", { planId: pl, step: "=b2", on: false, set: { [live[0].id]: false } });
+  assert.ok((await see(c, `/plan/${pl}`)).includes("خلصت 0 من 2"));
+  await db.delete(studyPlans).where(eq(studyPlans.id, pl));
+});
+
+test("خطط أحمد: كل خطة خطوات مربوطة بدروسها، وما تتركب مرتين", async () => {
+  const [c] = await db.select().from(courses).where(eq(courses.slug, "java-1")),
+    l = await db.select().from(studyPlans).where(eq(studyPlans.courseId, c.id));
+  const mid = l.find((p) => p.title.includes("Midterm"))!;
+  assert.ok(mid.steps.length > 25 && mid.steps[0].kind === "head");
+  for (const p of l)
+    for (const s of p.steps)
+      if (s.kind !== "head" && s.kind !== "task") assert.ok(s.itemIds.length, `${p.title}: ${s.title}`);
+  assert.equal((await db.select().from(settings).where(eq(settings.key, "plansV2"))).length, 1);
+});
+
+test("ملف الفاتورة: PDF فعلي لصاحبها وللمدير بس", async () => {
+  const ph = rnd(),
+    owner = new Client(),
+    other = new Client(),
+    out = new Client();
+  await owner.login(ph);
+  await other.login(rnd());
+  const h = await buy(owner);
+  await hook(h.raw, h.sig);
+  const [{ o }] = await db
+    .select({ o: orders })
+    .from(orders)
+    .innerJoin(users, eq(users.id, orders.userId))
+    .where(and(eq(users.phone, ph), eq(orders.status, "paid")));
+  for (const x of [owner, admin]) {
+    const r = await x.fetch(`/api/invoice/${o.id}`),
+      b = Buffer.from(await r.arrayBuffer());
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("content-type"), "application/pdf");
+    assert.ok(b.subarray(0, 5).toString() === "%PDF-" && b.length > 5000);
+    assert.ok(r.headers.get("content-disposition")!.includes(`details-invoice-${o.number}.pdf`));
+  }
+  assert.equal((await other.fetch(`/api/invoice/${o.id}`)).status, 404);
+  assert.equal((await out.fetch(`/api/invoice/${o.id}`)).status, 401);
+});
+
+test("أخطائي: كل تشابتر لحاله ومقفل، واختبار من أخطائه، والصح ينشال", async () => {
+  const ph = rnd(),
+    c = new Client();
+  await c.login(ph);
+  const [u] = await db.select().from(users).where(eq(users.phone, ph));
+  await admin.call("grant", { userId: u.id, courseId: c2.id, until: addDays(today(), 3) });
+  const bank = await db
+      .select()
+      .from(questions)
+      .where(and(eq(questions.courseId, c2.id), eq(questions.type, "mcq"), eq(questions.live, true))),
+    a = bank.find((q) => q.chapter === 5 && !q.deletedAt)!,
+    b = bank.find((q) => q.chapter === 6 && !q.deletedAt)!;
+  await db
+    .insert(bankStats)
+    .values([a, b].map((q) => ({ userId: u.id, questionId: q.id, ok: false, seen: 1 })));
+  const h = await c.text("/mistakes");
+  assert.equal((h.match(/class="card mkg"/g) ?? []).length, 2);
+  assert.ok(!/<details class="card mkg"[^>]* open/.test(h), "كلها مقفلة");
+  const s = await c.call("mistakeStart", { courseId: c2.id, key: "ch:5" });
+  assert.equal(s.status, 200, JSON.stringify(s.body));
+  const [run] = await db.select().from(bankRuns).where(eq(bankRuns.id, s.body.id));
+  assert.deepEqual(
+    run.qs.map((q) => q[0]),
+    [a.id],
+    "أسئلة هذا التشابتر بس",
+  );
+  const k = await c.call("bankCheck", { id: run.id, i: 0, value: a.correctIndex });
+  assert.equal(k.status, 200, JSON.stringify(k.body));
+  const h2 = await c.text("/mistakes");
+  assert.equal((h2.match(/class="card mkg"/g) ?? []).length, 1, "انشال اللي حله صح");
+  assert.equal((await c.call("mistakeStart", { courseId: c2.id, key: "ch:5" })).status, 400);
+  const one = await c.call("mistakeCheck", { questionId: b.id, value: b.correctIndex });
+  assert.equal(one.body.correct, true, JSON.stringify(one.body));
+  assert.equal((await c.call("mistakeCheck", { questionId: b.id, value: b.correctIndex })).status, 404);
+});
+
+test("سؤال كويز غلط: يدخل اختبار أخطائي، وإذا حله صح ينشال وما يدخل إحصائيات البنك", async () => {
+  const [m] = await db
+    .select({ q: questions, i: items })
+    .from(questions)
+    .innerJoin(items, eq(items.id, questions.itemId))
+    .where(and(eq(items.courseId, c2.id), eq(items.status, "published"), eq(questions.type, "mcq")))
+    .limit(1);
+  const ph = rnd(),
+    c = new Client();
+  await c.login(ph);
+  const [u] = await db.select().from(users).where(eq(users.phone, ph));
+  await db.insert(mistakes).values({ userId: u.id, questionId: m.q.id });
+  const s = await c.call("mistakeStart", { courseId: c2.id });
+  assert.equal(s.status, 200, JSON.stringify(s.body));
+  assert.equal((await c.call("bankCheck", { id: s.body.id, i: 0, value: m.q.correctIndex })).status, 200);
+  const [x] = await db.select().from(mistakes).where(eq(mistakes.userId, u.id));
+  assert.ok(x.resolvedAt);
+  assert.equal((await db.select().from(bankStats).where(eq(bankStats.userId, u.id))).length, 0);
+});
+
+test("التحكم بالبنك: إخفاء تشابتر وترتيبه واسمه وأقسام الصفحة، وترتيب الأسئلة والاختبارات", async () => {
+  const st = new Client();
+  await st.login(rnd());
+  const [was] = await db.select().from(courses).where(eq(courses.id, c2.id)),
+    set = (o: object) =>
+      admin.call("bankCtl", {
+        courseId: c2.id,
+        hide: [],
+        order: [],
+        names: {},
+        off: [],
+        note: "",
+        free: was.bankFree,
+        ...o,
+      });
+  assert.equal((await st.call("bankCtl", { courseId: c2.id })).status, 403);
+  assert.equal(
+    (await set({ hide: [2], order: [5, 1], names: { "5": "اسم-تجربة" }, off: ["mix"], note: "كلام-تجربة" }))
+      .status,
+    200,
+  );
+  const h = await see(st, "/exams/java-2");
+  assert.ok(h.includes("اسم-تجربة") && h.includes("كلام-تجربة") && !h.includes("اصنع اختبارك"));
+  assert.ok(h.indexOf("Chapter 5") < h.indexOf("Chapter 1") && !h.includes("Chapter 2"));
+  assert.ok(await st.gone("/exams/java-2/start?ch=2"));
+  const own = new Client(),
+    ph = rnd();
+  await own.login(ph);
+  const [u] = await db.select().from(users).where(eq(users.phone, ph));
+  await admin.call("grant", { userId: u.id, courseId: c2.id, until: addDays(today(), 3) });
+  const no = await own.call("bankStart", {
+    courseId: c2.id,
+    mode: "ch",
+    chs: [2],
+    kinds: ["mcq", "tf", "out"],
+  });
+  assert.equal(no.status, 400, "المخفي ما ينبدأ بطلب مباشر");
+  await db.update(courses).set({ bankCtl: was.bankCtl, bankFree: was.bankFree }).where(eq(courses.id, c2.id));
+
+  const list = () =>
+      db
+        .select({ id: questions.id, x: questions.x })
+        .from(questions)
+        .where(and(eq(questions.courseId, c2.id), eq(questions.chapter, 6), isNull(questions.deletedAt)))
+        .orderBy(questions.position, questions.createdAt),
+    l = (await list()).filter((q) => !q.x.grp),
+    last = l.at(-1)!;
+  assert.equal((await admin.call("bankQMove", { courseId: c2.id, id: last.id, to: 1 })).status, 200);
+  assert.equal((await list())[0].id, last.id);
+  assert.equal((await st.call("bankQMove", { courseId: c2.id, id: last.id, to: 1 })).status, 403);
+  await admin.call("bankQBulk", { courseId: c2.id, ids: [last.id], addSrc: "مصدر-تجربة" });
+  let [q] = await db.select().from(questions).where(eq(questions.id, last.id));
+  assert.ok(q.sources.includes("مصدر-تجربة"));
+  await admin.call("bankQBulk", { courseId: c2.id, ids: [last.id], delSrc: "مصدر-تجربة" });
+  [q] = await db.select().from(questions).where(eq(questions.id, last.id));
+  assert.ok(!q.sources.includes("مصدر-تجربة"));
+
+  const ex = await db
+      .select()
+      .from(bankExams)
+      .where(eq(bankExams.courseId, c2.id))
+      .orderBy(bankExams.position),
+    cp = await admin.call("bankExamCopy", { id: ex[0].id });
+  assert.equal(cp.status, 200);
+  const [n] = await db.select().from(bankExams).where(eq(bankExams.id, cp.body.id));
+  assert.ok(!n.live && n.secs.length === ex[0].secs.length);
+  assert.equal((await admin.call("bankExamSet", { id: n.id, isFree: true })).status, 200);
+  assert.equal((await st.call("bankExamSet", { id: n.id, live: true })).status, 403);
+  await admin.call("bankExamOrder", { courseId: c2.id, ids: [n.id, ...ex.map((e) => e.id)] });
+  const [f] = await db
+    .select()
+    .from(bankExams)
+    .where(eq(bankExams.courseId, c2.id))
+    .orderBy(bankExams.position)
+    .limit(1);
+  assert.equal(f.id, n.id);
+  assert.equal((await admin.call("bankExamDelete", { id: n.id })).status, 200);
 });

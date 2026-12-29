@@ -1,31 +1,15 @@
 import type { Metadata } from "next";
-import { and, eq, inArray } from "drizzle-orm";
 import { notFound } from "next/navigation";
-import { PrintButton } from "@/components/checkout";
 import { Invoice } from "@/components/invoice";
+import { InvoiceFile } from "@/components/invoice-file";
 import { NeedLogin } from "@/components/ui";
-import { coupons, courses, db, orders, refunds, terms, users } from "@/db";
 import { currentUser } from "@/lib/auth";
+import { loadInvoice } from "@/lib/invoice";
 export const metadata: Metadata = { title: "الفاتورة", robots: { index: false } };
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const [{ id }, user] = await Promise.all([params, currentUser()]);
   if (!user) return <NeedLogin next={`/invoice/${id}`} />;
-  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  const [x] = await db
-    .select({ o: orders, c: courses, u: users, k: coupons.code, t: terms.name, r: refunds })
-    .from(orders)
-    .innerJoin(courses, eq(courses.id, orders.courseId))
-    .innerJoin(users, eq(users.id, orders.userId))
-    .innerJoin(terms, eq(terms.id, orders.termId))
-    .leftJoin(coupons, eq(coupons.id, orders.couponId))
-    .leftJoin(refunds, eq(refunds.orderId, orders.id))
-    .where(
-      and(
-        eq(orders.id, id),
-        inArray(orders.status, ["paid", "refunded"]),
-        user.role === "admin" ? undefined : eq(orders.userId, user.id),
-      ),
-    );
+  const x = await loadInvoice(id, user.role === "admin" ? null : user.id);
   if (!x) notFound();
   return (
     <section className="band">
@@ -42,9 +26,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           coupon={x.k}
           refund={x.r && { amount: x.r.amount, at: x.r.createdAt }}
         />
-        <div>
-          <PrintButton />
-        </div>
+        <InvoiceFile id={x.o.id} number={x.o.number} />
       </div>
     </section>
   );

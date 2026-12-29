@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql, getTableColumns } from "drizzle-orm";
 import { z } from "zod";
-import { bankExams, bankRuns, bankSaves, bankStats, db, questions } from "@/db";
+import { bankExams, bankRuns, bankSaves, bankStats, db, mistakes, questions } from "@/db";
 import { bad, forbidden, missing } from "@/lib/api";
 import {
   bankList,
@@ -25,6 +25,7 @@ import { emptyA, full, grade, reveal, toBQ } from "@/lib/bank-q";
 import type { User } from "@/lib/auth";
 import { courseById } from "@/lib/content";
 import { DIFF_KEYS, QKINDS } from "@/lib/labels";
+import { mistakesOf } from "@/lib/mistakes";
 import { limit } from "@/lib/ratelimit";
 import { answer } from "./answer";
 import { action } from "./define";
@@ -90,6 +91,26 @@ export const bankStart = action(
         secs: [""],
         qs: ids.map((i) => [i, 1, 0]),
         limitSec: v.minutes ? v.minutes * 60 : null,
+      }),
+    };
+  },
+);
+/** اختبار من أخطائه في تشابتر واحد (أو كل المادة): أسئلة الاختبارات القصيرة والبنك سوا */
+export const mistakeStart = action(
+  "student",
+  z.object({ courseId: id, key: z.string().max(60).default("") }),
+  async ({ courseId, key }, user) => {
+    const l = (await mistakesOf(user)).filter((g) => g.course.id === courseId && (!key || g.key === key)),
+      qs = l.flatMap((g) => g.open).slice(0, 200);
+    if (!qs.length) throw bad("ما عندك أخطاء هنا، ممتاز");
+    return {
+      id: await startRun({
+        userId: user.id,
+        courseId,
+        key: "mis",
+        title: key ? `أخطائي: ${l[0].title}` : "كل أخطائي",
+        secs: [""],
+        qs: qs.map((m) => [m.q.id, 1, 0]),
       }),
     };
   },
@@ -163,7 +184,7 @@ const openOne = async (user: User, runId: string, i: number) => {
   }
   const q = (await questionsOf([r.qs[i][0]])).get(r.qs[i][0]);
   if (!q) throw missing("السؤال انحذف");
-  return { r, q: toBQ(q) };
+  return { r, q: toBQ(q), row: q };
 };
 /** يحفظ الإجابات ومكانه، عشان يكمل من أي جهاز */
 export const bankSave = action(
@@ -184,14 +205,14 @@ export const bankCheck = action(
   z.object({ id, i: at, value: answer }),
   async ({ id, i, value }, user) => {
     await limit(`bank:${user.id}`, 90, 60);
-    const { r, q } = await openOne(user, id, i);
+    const { r, q, row } = await openOne(user, id, i);
     if (r.marks[i]) return { r: reveal(q, r.ans[i], r.marks[i]) }; // ضغطة ثانية
     const m = await check(q, value);
     await db
       .update(bankRuns)
       .set({ ans: patch(bankRuns.ans, { [i]: value }), marks: patch(bankRuns.marks, { [i]: m }), at: i })
       .where(and(eq(bankRuns.id, r.id), isNull(bankRuns.doneAt)));
-    await count1(user.id, q.id, m.s);
+    await count1(user.id, row, m.s);
     return { r: reveal(q, value, m) };
   },
 );
@@ -227,6 +248,12 @@ export const bankMark = action(
       .update(bankRuns)
       .set({ marks: patch(bankRuns.marks, { [i]: m }) })
       .where(eq(bankRuns.id, r.id));
+    // الأسئلة اللي يصححها بنفسه: صح ينشال من أخطائي، وإذا رجّعها غلط ترجع
+    if (row.itemId)
+      await db
+        .update(mistakes)
+        .set({ resolvedAt: full(g.s) ? new Date() : null })
+        .where(and(eq(mistakes.userId, user.id), eq(mistakes.questionId, q.id)));
     await db
       .update(bankStats)
       .set({ ok: full(g.s), sum: sql`${bankStats.sum} + ${g.s - was.s}` })

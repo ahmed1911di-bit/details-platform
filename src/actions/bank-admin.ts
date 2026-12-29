@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { z } from "zod";
 import { bankExams, courses, db, items, pics, questions, quizzes } from "@/db";
 import { bad, forbidden, missing } from "@/lib/api";
@@ -32,7 +32,7 @@ const nextPos = async (courseId: string) =>
       .where(eq(questions.courseId, courseId))
   )[0].m ?? -1) + 1;
 
-const ids = z.array(id).min(1, "حدد سؤال واحد على الأقل").max(500);
+const ids = z.array(id).min(1, "حدد سؤال واحد على الأقل").max(1000);
 /** إضافة سؤال للبنك أو تعديله. after: جزء جديد يكمل على سؤال موجود */
 export const bankQSave = action(
   bank,
@@ -116,10 +116,26 @@ export const bankQBulk = action(
     chapter: chapter.optional(),
     live: z.boolean().optional(),
     inFinal: z.boolean().optional(),
+    /** مصدر ينضاف لها أو ينشال منها (مثل: فاينل 1447) */
+    addSrc: z.string().trim().min(1).max(120).optional(),
+    delSrc: z.string().trim().min(1).max(120).optional(),
   }),
-  async ({ courseId, ids, ...v }, user) => {
+  async ({ courseId, ids, addSrc, delSrc, ...v }, user) => {
     const l = await mine(courseId, ids),
       set = Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined));
+    if (addSrc || delSrc) {
+      for (const q of l) {
+        const next = [...q.sources.filter((s) => s !== delSrc && s !== addSrc), ...(addSrc ? [addSrc] : [])];
+        if (next.join("|") !== q.sources.join("|"))
+          await db.update(questions).set({ sources: next }).where(eq(questions.id, q.id));
+      }
+      await audit(
+        user,
+        "عدّل أسئلة في البنك",
+        `${questionsN(l.length)}، ${addSrc ? `المصدر: ${addSrc}` : `شال المصدر: ${delSrc}`}`,
+      );
+      return { n: l.length };
+    }
     if (!Object.keys(set).length) throw bad("اختر وش تبي تعدل");
     await db
       .update(questions)
@@ -361,6 +377,121 @@ export const bankToExam = action(
       .where(eq(bankExams.id, e.id));
     await audit(user, "أضاف أسئلة لاختبار كامل", `${e.title}: ${questionsN(add.length)}`);
     return { added: add.length, had: ids.length - add.length };
+  },
+);
+/** ينقل السؤال (وأجزاءه معه) فوق أو تحت، أو لرقم محدد داخل تشابتره */
+export const bankQMove = action(
+  bank,
+  z.object({ courseId: id, id, to: z.number().int().min(1).max(2000) }),
+  async ({ courseId, id, to }, user) => {
+    const [q] = await mine(courseId, [id]),
+      l = await db
+        .select({
+          id: questions.id,
+          position: questions.position,
+          grp: sql<string | null>`${questions.x}->>'grp'`,
+        })
+        .from(questions)
+        .where(
+          and(
+            inBank(courseId),
+            q.chapter === null ? isNull(questions.chapter) : eq(questions.chapter, q.chapter),
+          ),
+        )
+        .orderBy(asc(questions.position), asc(questions.createdAt)),
+      units = [...Map.groupBy(l, (x) => x.grp ?? x.id).values()],
+      from = units.findIndex((u) => u.some((x) => x.id === id)),
+      [u] = units.splice(from, 1);
+    units.splice(Math.min(to - 1, units.length), 0, u);
+    let n = 0;
+    for (const x of units) {
+      for (const y of x)
+        if (y.position !== n) await db.update(questions).set({ position: n }).where(eq(questions.id, y.id));
+      n++;
+    }
+    await audit(user, "رتّب أسئلة البنك", q.prompt.slice(0, 80) || "سؤال بصورة");
+    return { at: Math.min(to, units.length) };
+  },
+);
+/** يرتب الاختبارات الكاملة */
+export const bankExamOrder = action(
+  bank,
+  z.object({ courseId: id, ids: z.array(id).max(300) }),
+  async ({ courseId, ids }, user) => {
+    for (const [k, i] of ids.entries())
+      await db
+        .update(bankExams)
+        .set({ position: k })
+        .where(and(eq(bankExams.id, i), eq(bankExams.courseId, courseId)));
+    await audit(user, "رتّب الاختبارات الكاملة", `${ids.length}`);
+    return { ok: true };
+  },
+);
+/** تشغيل سريع من القائمة: منشور، مجاني */
+export const bankExamSet = action(
+  bank,
+  z.object({ id, live: z.boolean().optional(), isFree: z.boolean().optional() }),
+  async ({ id, ...v }, user) => {
+    const e = one(await db.select().from(bankExams).where(eq(bankExams.id, id)), "الاختبار غير موجود");
+    if (v.live && !e.secs.some((s) => s.qs.length)) throw bad("أضف أسئلة للاختبار قبل النشر");
+    if (v.live === undefined && v.isFree === undefined) throw bad("اختر وش تبي تعدل");
+    await db.update(bankExams).set(v).where(eq(bankExams.id, id));
+    await audit(
+      user,
+      v.live !== undefined
+        ? v.live
+          ? "نشر اختبارًا كاملًا"
+          : "أخفى اختبارًا كاملًا"
+        : v.isFree
+          ? "خلّى اختبارًا مجاني"
+          : "خلّى اختبارًا للمشتركين",
+      e.title,
+    );
+    return { ok: true };
+  },
+);
+/** نسخة من اختبار كامل، تنزل مسودة */
+export const bankExamCopy = action(bank, z.object({ id }), async ({ id }, user) => {
+  const e = one(await db.select().from(bankExams).where(eq(bankExams.id, id)), "الاختبار غير موجود"),
+    { id: _i, createdAt: _c, ref: _r, ...v } = e;
+  const [n] = await db
+    .insert(bankExams)
+    .values({
+      ...v,
+      title: `${e.title} (نسخة)`.slice(0, 200),
+      live: false,
+      isFree: false,
+      position: e.position + 1,
+    })
+    .returning({ id: bankExams.id });
+  await audit(user, "نسخ اختبارًا كاملًا", e.title);
+  return { id: n.id };
+});
+/** وش يطلع للطالب في صفحة البنك: التشابترات وترتيبها وأسماؤها، والأقسام، والكلام اللي فوق */
+export const bankCtl = action(
+  bank,
+  z.object({
+    courseId: id,
+    hide: z.array(z.number().int().min(0).max(99)).max(60),
+    order: z.array(z.number().int().min(0).max(99)).max(60),
+    names: z.record(z.string().regex(/^\d{1,2}$/), z.string().trim().max(120)),
+    off: z.array(z.enum(["mix", "past", "mock", "scn"])).max(4),
+    note: z.string().trim().max(1000),
+    free: z.array(z.number().int().min(0).max(99)).max(60),
+  }),
+  async ({ courseId, free, ...v }, user) => {
+    const c = one(
+      await db
+        .update(courses)
+        .set({
+          bankFree: [...new Set(free)].sort((a, b) => a - b),
+          bankCtl: { ...v, names: Object.fromEntries(Object.entries(v.names).filter(([, t]) => t)) },
+        })
+        .where(eq(courses.id, courseId))
+        .returning(),
+    );
+    await audit(user, "عدّل عرض بنك الاختبارات", c.name);
+    return { ok: true };
   },
 );
 /** التشابترات المفتوحة لغير المشتركين */

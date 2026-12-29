@@ -159,8 +159,3 @@ export function Renew() {
   useEffect(() => r.refresh(), [r]);
   return null;
 }
-export const PrintButton = () => (
-  <button type="button" className="btn pri noprint" onClick={() => window.print()}>
-    <Ic n="dl" /> تحميل PDF أو طباعة
-  </button>
-);

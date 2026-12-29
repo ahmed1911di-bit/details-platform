@@ -233,7 +233,7 @@ export function PlanAdd({
         true,
       );
     if (k === "task") return done([{ kind: k, title: "", text: "", itemIds: [] }], true);
-    if (k === "head") return done([{ kind: k, title: "اليوم الأول", text: "", itemIds: [] }], true);
+    if (k === "head") return done([{ kind: k, title: "عنوان", text: "", itemIds: [] }], true);
     setAt(k);
   };
   /** عنوان يفهمه الطالب: عنصر واحد باسمه، وأكثر من واحد باسم التشابتر */
@@ -391,9 +391,8 @@ export function BankPick({
 /** قوالب تبدأ منها خطة جديدة. تتعبى من دروس المادة نفسها وتعدلها بعدين */
 export const TEMPLATES = {
   blank: { label: "فاضية", d: "تضيف اللي تبي خطوة خطوة" },
-  chapters: { label: "تشابتر تشابتر", d: "كل تشابتر خطوة، وآخرها مراجعة" },
-  days: { label: "يوم لكل تشابتر", d: "مقاطعه، ثم لابه، ثم كويزه" },
-  night: { label: "ليلة الاختبار", d: "أسئلة البنك المهمة لكل تشابتر ثم مراجعة" },
+  folders: { label: "شرح ثم لاب ثم تتوريال", d: "كل تشابتر عنوان، وتحته مجلداته بترتيبها" },
+  chapters: { label: "تشابتر تشابتر", d: "كل تشابتر خطوة وحدة، وآخرها مراجعة" },
 } as const;
 export type Tpl = keyof typeof TEMPLATES;
 export const fromTemplate = (t: Tpl, secs: PickSec[], banks: { ch: number; n: number }[]) =>
@@ -411,39 +410,19 @@ function build(t: Tpl, secs: PickSec[], banks: { ch: number; n: number }[]): Pla
       text: "- راجع أخطاءك في صفحة «أخطائي».\n- ارجع لملاحظاتك.",
     });
   if (t === "chapters") return [...chs.map((c) => s({ kind: "chapter", title: c.title })), end];
-  if (t === "night")
-    return [
-      ...banks.map((b) =>
-        s({
-          kind: "bank",
-          title: bankTitle(b.ch),
-          bank: { ch: b.ch, n: Math.min(10, b.n), from: "all" as const },
-        }),
-      ),
-      end,
-    ];
-  if (t === "days")
-    return [
-      ...chs.flatMap((c, k) => {
-        const ids = (f: Filter, not: Filter[] = []) =>
-            c.groups.flatMap((g) =>
-              g.items
-                .filter((i) => FILTERS[f].ok(g.title, i) && !not.some((x) => FILTERS[x].ok(g.title, i)))
-                .map((i) => i.id),
-            ),
-          nm = c.title.split("|").at(-1)!.trim(),
-          v = ids("video", ["lab"]),
-          l = ids("lab", ["quiz"]),
-          q = ids("quiz");
-        const steps = [
-          v.length && s({ kind: "lessons", title: `شرح ${nm}`, itemIds: v.slice(0, 60) }),
-          l.length && s({ kind: "lab", title: `لاب ${nm}`, itemIds: l.slice(0, 60) }),
-          q.length && s({ kind: "quiz", title: `كويز ${nm}`, itemIds: q.slice(0, 60) }),
-        ].filter((x) => !!x);
-        return steps.length ? [s({ kind: "head", title: `اليوم ${k + 1}: ${c.title}` }), ...steps] : [];
-      }),
-      s({ kind: "head", title: "آخر يوم" }),
-      end,
-    ];
+  if (t === "folders")
+    return chs.flatMap((c) => {
+      const l = c.groups
+        .filter((g) => g.items.length)
+        .map((g) => {
+          const nm = g.title.split("›").at(-1)!.trim() || "دروس التشابتر";
+          return s({
+            kind: /لاب|lab/i.test(nm) ? "lab" : "lessons",
+            title: nm,
+            itemIds: g.items.slice(0, 60).map((i) => i.id),
+          });
+        });
+      return l.length ? [s({ kind: "head", title: c.title }), ...l] : [];
+    });
   return [];
 }

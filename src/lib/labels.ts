@@ -63,7 +63,7 @@ export const STEP_KINDS = {
   bank: { label: "أسئلة من البنك", st: "أسئلة", icon: "exam", d: "تحدد التشابتر وكم سؤال" },
   review: { label: "جلسة مراجعة", st: "مراجعة", icon: "repeat", d: "أخطاؤه وملاحظاته قبل ما يكمل" },
   task: { label: "مهمة تكتبها", st: "مهمة", icon: "check", d: "أي شي: لخّص، حل ورقة، ارتاح" },
-  head: { label: "عنوان يجمع اللي تحته", st: "", icon: "cal", d: "مثل: اليوم الأول" },
+  head: { label: "عنوان يجمع اللي تحته", st: "", icon: "cal", d: "مثل: Chapter 1" },
 } as const;
 /** أولوية الخطوة في خطط الوقت القصير */
 export const PRI = { 1: "أساسي", 2: "مهم", 3: "إذا فيه وقت" } as const;

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cascade } from "./grow";
+import { keepLists } from "./nav";
 import { intoView } from "./tabs";
 
 /** أقسام المادة جنب بعض: كل زر يعرض اللي يخصه بس. إذا كثرت ينسحب الشريط، وتقدر تسحب المحتوى نفسه يمين ويسار */
@@ -40,6 +41,8 @@ export function Parts({
     if (was.current === at) return;
     const now = e.querySelector<HTMLElement>(`#pp${at}`)!;
     was.current = at;
+    // انتقل لقسم ثاني: اللي فتحه في القسم الأول يتقفل
+    e.querySelectorAll<HTMLDetailsElement>(".ppanel[hidden] details[open]").forEach((d) => (d.open = false));
     for (const c of now.children) if (c.classList.contains("rv")) c.classList.add("in", "still");
     document.getElementById("secs")?.classList.add("seen");
     // كان نازل تحت: نرجع لأول القائمة، وشريط الأقسام يبقى مكانه
@@ -133,6 +136,7 @@ const OPENED = new Set<string>();
 export function KeepOpen() {
   useLayoutEffect(() => {
     const box = document.getElementById("secs");
+    if (!keepLists()) OPENED.clear();
     OPENED.forEach((id) => {
       const d = document.getElementById(id);
       if (d instanceof HTMLDetailsElement) d.open = true;
@@ -168,6 +172,7 @@ const EXAMS = new Set<string>();
 export function KeepExams() {
   useLayoutEffect(() => {
     const box = document.getElementById("secs-ex");
+    if (!keepLists()) EXAMS.clear();
     EXAMS.forEach((id) => {
       const d = document.getElementById(id);
       if (d instanceof HTMLDetailsElement) d.open = true;

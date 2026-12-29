@@ -211,6 +211,20 @@ Rules worth keeping:
 - Past and mock papers are lesson items of type `exam` with a row in `past_exams` (paper, answer sheet, videos, minutes for a mock). `past_exams.bank_exam_id` points to the interactive version of the same exam in `bank_exams`. `/exams/[slug]?t=past` and `?t=mock` use one list, `ExamList` in `exam-list.tsx`, grouped by `kind`. An interactive exam with no paper shows on its own under `bank_exams.exam_kind`.
 - Question pictures are in the `pics` table. The browser shrinks them before upload and the server checks their real type.
 
+- `courses.bank_ctl` (set in Admin, Question bank, "Student page") holds hidden chapters, their order, their names, the parts of the page that are off, and a note. `bankList` applies the hidden chapters, so they are also refused in a direct request.
+- "My mistakes" is `src/lib/mistakes.ts`: one group per chapter, from lesson quizzes and the bank together. `mistakeStart` turns a group into a normal bank run (`key = mis`). A right answer to a lesson-quiz question closes it in `mistakes`; it does not touch `bank_stats`.
+
+### Study plans
+
+- One plan per exam. There are no periods or days any more. Steps are in `study_plans.steps`, and `planPhases` in `src/lib/plan-view.ts` builds the page and the lesson strip.
+- Every lesson has its own tick. For a published lesson it is the same record as "done" (`progress.completed_at`). For one not published yet it is a `plan_ticks` row with step `i:<item id>`.
+- `/lesson/<id>?plan=<plan id>` follows the plan order for previous and next.
+- `scripts/plans.ts` writes the owner's ten plans as steps, once (`settings.plansV2`). It skips a plan the owner edited, and keeps the old text in the same setting.
+
+### Invoice file
+
+- `/api/invoice/<id>` returns a PDF made on the server (`src/lib/invoice-pdf.ts`). Access: the buyer, or staff with the sales permission. Update the seller details there if you register for VAT.
+
 ## 12. Order of work for launch
 
 1. Production database with daily backup, and one restore you tried yourself.

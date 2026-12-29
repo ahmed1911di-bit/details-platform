@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   attempts,
@@ -36,6 +36,7 @@ import {
   items,
   type AnswerValue,
   type DrillState,
+  itemOff,
   contactMessages,
   waitlist,
 } from "@/db";
@@ -55,7 +56,7 @@ import {
   publicTree,
   readiness,
 } from "@/lib/content";
-import { planOf, isAuto, stepKey } from "@/lib/plan";
+import { planOf, isAuto, itemKey, stepKey } from "@/lib/plan";
 import { env } from "@/lib/env";
 import { clock, today } from "@/lib/fmt";
 import { gradeAnswer, gradeBlanks, isBlank, isClose, manual, normOutput } from "@/lib/grade";
@@ -87,7 +88,8 @@ import {
 import { priceNow } from "@/lib/price";
 import { readSettings } from "@/lib/settings";
 import { limit } from "@/lib/ratelimit";
-import { check } from "@/lib/bank";
+import { check, count1 } from "@/lib/bank";
+import { mistakesOf } from "@/lib/mistakes";
 import { full, grade, toBQ } from "@/lib/bank-q";
 import { answer } from "./answer";
 import { email, phone } from "./auth";
@@ -518,7 +520,16 @@ export const mistakeCheck = action(
         and(eq(mistakes.userId, user.id), eq(mistakes.questionId, questionId), isNull(mistakes.resolvedAt)),
       );
     const [q] = await db.select().from(questions).where(eq(questions.id, questionId));
-    if (!m || !q || manual(q.type)) throw missing();
+    if (!q || manual(q.type)) throw missing();
+    if (!m) {
+      // سؤال من بنك الاختبارات: لازم يكون غلط فيه فعلًا، ومفتوح له
+      const mine = !q.itemId && (await mistakesOf(user)).some((g) => g.open.some((x) => x.q.id === q.id));
+      if (!mine) throw missing();
+      if (isBlank(q.type, value)) throw bad("اكتب إجابتك أولًا");
+      const { s } = await check(toBQ(q), value);
+      await count1(user.id, q, s);
+      return full(s) ? { correct: true } : { correct: false, explanation: q.explanation };
+    }
     if (isBlank(q.type, value)) throw bad("اكتب إجابتك أولًا");
     if (await rightly(q, value)) {
       await db
@@ -664,19 +675,76 @@ export const drillReset = action("user", z.object({ itemId: id }), async ({ item
 });
 
 /** يأشر على خطوة من خطة المذاكرة */
+/**
+ * علامات الخطة. set: دروس الخطوة وعلامة كل واحد. الدرس النازل علامته هي «تم» نفسها، فتطلع في صفحة المادة
+ * والدرس. وإذا الخطوة ما فيها دروس فعلامتها on
+ */
 export const planTick = action(
   "student",
-  z.object({ planId: id, step: z.string().min(1).max(120), on: z.boolean() }),
-  async ({ planId, step, on }, user) => {
+  z.object({
+    planId: id,
+    step: z.string().min(1).max(120),
+    on: z.boolean(),
+    set: z.record(id, z.boolean()).default({}),
+  }),
+  async ({ planId, step, on, set }, user) => {
     const x = await planById(planId);
     if (!x || x.p.off || !(await owns(user, x.p.courseId))) throw missing();
     if (!isAuto(step) && !planOf(x.p).steps.some((s, i) => stepKey(s, i) === step))
       throw bad("الخطة تغيّرت. حدّث الصفحة.");
-    if (on) await db.insert(planTicks).values({ userId: user.id, planId, step }).onConflictDoNothing();
-    else
-      await db
-        .delete(planTicks)
-        .where(and(eq(planTicks.userId, user.id), eq(planTicks.planId, planId), eq(planTicks.step, step)));
+    const ids = Object.keys(set);
+    if (ids.length > 200) throw bad("عدد كبير مرة وحدة");
+    const l = ids.length
+      ? await db
+          .select({
+            id: items.id,
+            type: items.type,
+            status: items.status,
+            day: items.publishOn,
+            off: itemOff(),
+          })
+          .from(items)
+          .where(and(inArray(items.id, ids), eq(items.courseId, x.p.courseId), ne(items.status, "draft")))
+      : [];
+    if (l.length !== ids.length) throw bad("الخطة تغيّرت. حدّث الصفحة.");
+    // الكويز يكتمل بالتسليم، واللي ما نزل ما له صفحة: علامتهم مع الخطة بس
+    const live = l.filter(
+        (i) =>
+          (i.status === "published" || (i.status === "scheduled" && !!i.day && i.day <= today())) &&
+          !i.off &&
+          i.type !== "quiz" &&
+          i.type !== "survey",
+      ),
+      own = (k: string) => !live.some((i) => i.id === k),
+      whole = on && !ids.length,
+      add = [...(whole ? [step] : []), ...ids.filter((k) => set[k] && own(k)).map(itemKey)],
+      cut = [...(whole ? [] : [step]), ...ids.filter((k) => !set[k]).map(itemKey)];
+    await db.transaction(async (tx) => {
+      if (add.length)
+        await tx
+          .insert(planTicks)
+          .values(add.map((step) => ({ userId: user.id, planId, step })))
+          .onConflictDoNothing();
+      if (cut.length)
+        await tx
+          .delete(planTicks)
+          .where(
+            and(eq(planTicks.userId, user.id), eq(planTicks.planId, planId), inArray(planTicks.step, cut)),
+          );
+      for (const v of [true, false]) {
+        const t = live.filter((i) => set[i.id] === v);
+        if (t.length)
+          await tx
+            .insert(progress)
+            .values(t.map((i) => ({ userId: user.id, itemId: i.id, completedAt: v ? new Date() : null })))
+            .onConflictDoUpdate({
+              target: [progress.userId, progress.itemId],
+              set: { completedAt: v ? sql`coalesce(${progress.completedAt}, now())` : null },
+              // ما نلمس اللي هو نفسه من قبل
+              setWhere: v ? isNull(progress.completedAt) : isNotNull(progress.completedAt),
+            });
+      }
+    });
     return { ok: true };
   },
 );

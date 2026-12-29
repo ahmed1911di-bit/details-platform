@@ -25,15 +25,17 @@ export default async function Page({ params }: { params: Promise<{ slug: string;
     back =
       k === "ch"
         ? `${base}/start?ch=${v}`
-        : k === "exam"
-          ? `${base}/start?exam=${v}`
-          : k === "bad" || k === "saved"
-            ? `${base}?t=bad`
-            : k === "again"
-              ? base
-              : k === "mix"
-                ? `${base}?t=mix`
-                : `${base}/start?mode=${k}`;
+        : k === "mis"
+          ? "/mistakes"
+          : k === "exam"
+            ? `${base}/start?exam=${v}`
+            : k === "bad" || k === "saved"
+              ? `${base}?t=bad`
+              : k === "again"
+                ? base
+                : k === "mix"
+                  ? `${base}?t=mix`
+                  : `${base}/start?mode=${k}`;
   if (!items.length) redirect(base);
   // كل الأسئلة من تشابتر واحد: الرجوع لشرحه على طول
   const chs = new Set(items.map((x) => x.chapter)),

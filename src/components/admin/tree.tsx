@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { count, elements } from "@/lib/fmt";
 import { flatFolders, folderPath, type FolderRow } from "@/lib/folders";
 import { call, Confirm, Modal, Switch, useAct } from "../client";
+import { keepLists } from "../nav";
 import { Bd, Ic, TYPE_LABEL, TypeIcon, type ItemKind } from "../ui";
 import { HiddenChip, HideBtn } from "./hide";
 import { isMedia, MediaPicker, PICK, type AssetLite } from "./upload";
@@ -83,6 +84,11 @@ export function ContentTree({
     try {
       const l = JSON.parse(sessionStorage.getItem(OKEY) ?? "[]") as string[];
       const n = OPEN.size;
+      if (!keepLists()) {
+        OPEN.clear();
+        keepOpen();
+        return redraw((x) => x + 1);
+      }
       l.forEach((x) => OPEN.add(x));
       if (OPEN.size !== n) redraw((x) => x + 1);
     } catch {

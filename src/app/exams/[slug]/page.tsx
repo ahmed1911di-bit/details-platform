@@ -60,7 +60,14 @@ export default async function Exams({ params, searchParams }: P) {
     tabbed = hasBank || mocks,
     old = !f.t && !!(f.kind || f.term || f.doctor || f.ch), // رابط قديم بفلاتر الاختبارات السابقة
     chapters = bank.some((q) => q.chapter !== null),
-    tab = !tabbed || old ? "past" : TABS.some(([k]) => k === f.t) ? f.t! : chapters ? "ch" : "past",
+    off = new Set<string>(c.bankCtl.off ?? []),
+    first = chapters ? "ch" : off.has("past") ? (mocks && !off.has("mock") ? "mock" : "bad") : "past",
+    tab =
+      !tabbed || (old && !off.has("past"))
+        ? "past"
+        : TABS.some(([k]) => k === f.t && !off.has(k))
+          ? f.t!
+          : first,
     mock = tab === "mock",
     here = all.filter((x) => !!x.e.minutes === mock);
   const uniq = (l: string[]) => [...new Set(l.filter(Boolean))].map((x) => [x, x] as [string, string]);

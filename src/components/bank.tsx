@@ -356,7 +356,7 @@ export function BankGo({
   warn,
 }: {
   slug: string;
-  name: "bankStart" | "bankRetry";
+  name: "bankStart" | "bankRetry" | "mistakeStart";
   input: object;
   cls?: string;
   children: ReactNode;
@@ -876,7 +876,8 @@ export function BankRun({
               <Ic n="play" /> <Bd>{course.label}</Bd>
             </Link>
             <Link className="btn" href={back}>
-              <Ic n="exam" /> بنك الاختبارات
+              <Ic n={back === "/mistakes" ? "repeat" : "exam"} />{" "}
+              {back === "/mistakes" ? "أخطائي" : "بنك الاختبارات"}
             </Link>
             <button type="button" className="btn" onClick={() => setLeave(false)}>
               كمّل الحل
@@ -1067,7 +1068,7 @@ export function BankResult({
           </BankGo>
         )}
         <Link className="btn" href={back}>
-          رجوع للبنك
+          {back === "/mistakes" ? "رجوع لأخطائي" : "رجوع للبنك"}
         </Link>
         <Link className="btn" href={course.href}>
           <Bd>{course.label}</Bd>

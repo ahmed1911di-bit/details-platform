@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { examCards, planById, type Section, type Tree } from "./content";
 import { daysUntil } from "./fmt";
-import { chapterIn, planOf } from "./plan";
+import { chapterIn, isHead, planOf } from "./plan";
 
 /**
  * التشابترز الداخلة في خطة قسم، من الاختبارات السابقة لنفس القسم: اللي جاء في نص الاختبارات أو أكثر.
@@ -33,9 +33,13 @@ export const paceOf = cache(
     const { steps } = planOf(x.p),
       ids = new Set([...x.p.itemIds, ...steps.flatMap((s) => s.itemIds)]),
       add = (s?: Section) => s?.items.forEach((i) => ids.add(i.id)),
-      named = steps.map((s) => chapterIn(s.title)).filter((n) => n !== null);
+      // العنوان بس يجمع اللي تحته، والخطوة اللي حدد أحمد دروسها ما نزيد عليها
+      named = steps
+        .filter((s) => !isHead(s) && !s.itemIds.length)
+        .map((s) => chapterIn(s.title))
+        .filter((n) => n !== null);
     named.forEach((n) => add(t.sections.find((s) => s.kind === "chapter" && s.number === n)));
-    if (named.length < 2) (await chaptersOf(x.p.sectionId, t)).forEach(add);
+    if (!ids.size) (await chaptersOf(x.p.sectionId, t)).forEach(add);
     const all = t.items.filter((i) => ids.has(i.id) && i.type !== "survey"),
       l = all.filter((i) => i.live),
       left = l.filter((i) => !done.has(i.id)).length;

@@ -214,7 +214,17 @@ export const courses = pgTable("courses", {
     .array()
     .notNull()
     .default(sql`'{}'::integer[]`),
+  /** تحكم أحمد بصفحة البنك عند الطالب */
+  bankCtl: jsonb("bank_ctl").$type<BankCtl>().notNull().default({}),
 });
+/** hide: تشابترات مخفية، order: ترتيبها، names: اسمها عند الطالب، off: أقسام مقفلة من الصفحة، note: كلام فوق الصفحة */
+export type BankCtl = {
+  hide?: number[];
+  order?: number[];
+  names?: Record<string, string>;
+  off?: ("mix" | "past" | "mock" | "scn")[];
+  note?: string;
+};
 
 export const terms = pgTable("terms", {
   id: id(),

@@ -914,6 +914,7 @@ export const cloneCourse = action(
           hidden: true,
           clonedFrom: c.id,
           bankFree: c.bankFree,
+          bankCtl: c.bankCtl,
         })
         .returning();
       for (const s of secs) {

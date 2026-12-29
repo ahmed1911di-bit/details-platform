@@ -1,10 +1,12 @@
-import { and, asc, desc, eq, inArray, isNull, sql, not } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql, not } from "drizzle-orm";
 import {
   bankExams,
   bankRuns,
   bankSaves,
   bankStats,
+  courses,
   db,
+  mistakes,
   questions,
   sections,
   type AnswerValue,
@@ -17,6 +19,7 @@ import { full, grade, needsJava, pubQ, reveal, solved, toBQ, type BQ } from "./b
 import { owns, publicTree, type Course } from "./content";
 import { judge } from "./jgrade";
 import { kindOf, QKINDS, type Diff, type Level, type QKind } from "./labels";
+import { addMistake } from "./quiz";
 
 export type Run = typeof bankRuns.$inferSelect;
 export type BankExam = typeof bankExams.$inferSelect;
@@ -33,6 +36,7 @@ export type Lite = {
   grp: string | null;
   gi: number;
 };
+/** أسئلة البنك اللي يشوفها الطالب. التشابتر المخفي من لوحة التحكم ما يطلع ولا يدخل في أي تدريب */
 export async function bankList(courseId: string): Promise<Lite[]> {
   const l = await db
     .select({
@@ -47,7 +51,18 @@ export async function bankList(courseId: string): Promise<Lite[]> {
       gi: sql<number>`coalesce((${questions.x}->>'gi')::int, 1)`,
     })
     .from(questions)
-    .where(and(eq(questions.courseId, courseId), isNull(questions.deletedAt), questions.live))
+    .innerJoin(courses, eq(courses.id, questions.courseId))
+    .where(
+      and(
+        eq(questions.courseId, courseId),
+        isNull(questions.deletedAt),
+        questions.live,
+        or(
+          isNull(questions.chapter),
+          sql`not (coalesce(${courses.bankCtl}->'hide', '[]'::jsonb) @> to_jsonb(${questions.chapter}))`,
+        ),
+      ),
+    )
     .orderBy(asc(questions.chapter), asc(questions.position), asc(questions.createdAt));
   return l.map(({ type, look, ...q }) => ({ ...q, kind: kindOf({ type, look }) }));
 }
@@ -65,19 +80,27 @@ export const examSize = (e: { secs: BankSec[] }) => ({
   marks: round(e.secs.reduce((n, s) => n + s.qs.reduce((m, q) => m + q[1], 0), 0)),
 });
 export const round = (x: number) => Math.round(x * 100) / 100;
-/** أسماء التشابترات من أقسام المادة نفسها */
-export async function chapterNames(courseId: string) {
+/** ترتيب التشابترات عند الطالب: اللي رتبه أحمد أول، والباقي بأرقامها */
+export const sortChs = (l: number[], c: Pick<Course, "bankCtl">) => {
+  const o = c.bankCtl.order ?? [],
+    at = (n: number) => (o.includes(n) ? o.indexOf(n) : 1000 + n);
+  return [...l].sort((a, b) => at(a) - at(b));
+};
+/** أسماء التشابترات من أقسام المادة نفسها، أو الاسم اللي كتبه أحمد للبنك */
+export async function chapterNames(courseId: string, own?: Record<string, string>) {
   const l = await db
     .select({ n: sections.number, t: sections.title })
     .from(sections)
     .where(and(eq(sections.courseId, courseId), eq(sections.kind, "chapter")));
-  return new Map(
+  const m = new Map<number, string>(
     l.flatMap((s) =>
       s.n === null
         ? []
         : [[s.n, s.t.replace(/^\s*(chapter|ch|تشابتر)\s*\d+\s*[-–—:|.]*\s*/i, "").trim()] as const],
     ),
   );
+  for (const [n, t] of Object.entries(own ?? {})) if (t) m.set(+n, t);
+  return m;
 }
 export const statsOf = async (userId: string, courseId: string) =>
   new Map(
@@ -311,10 +334,18 @@ export async function check(q: BQ, a: AnswerValue): Promise<Marks> {
   const g = grade(q, a, m);
   return { ...m, s: g.s, p: g.p };
 }
-export const count1 = (userId: string, questionId: string, s: number) =>
-  db
+/** نتيجة سؤال. سؤال من اختبار قصير (داخل اختبار أخطائي): صح ينشال من أخطائي، وغلط يبقى فيها */
+export const count1 = async (userId: string, q: { id: string; itemId: string | null }, s: number) => {
+  if (q.itemId) {
+    if (!full(s)) return db.transaction((tx) => addMistake(tx, userId, q.id)).then(() => {});
+    return void (await db
+      .update(mistakes)
+      .set({ resolvedAt: new Date() })
+      .where(and(eq(mistakes.userId, userId), eq(mistakes.questionId, q.id), isNull(mistakes.resolvedAt))));
+  }
+  await db
     .insert(bankStats)
-    .values({ userId, questionId, seen: 1, sum: s, ok: full(s) })
+    .values({ userId, questionId: q.id, seen: 1, sum: s, ok: full(s) })
     .onConflictDoUpdate({
       target: [bankStats.userId, bankStats.questionId],
       set: {
@@ -324,6 +355,7 @@ export const count1 = (userId: string, questionId: string, s: number) =>
         lastAt: new Date(),
       },
     });
+};
 /** يضيف مفتاحًا لعمود jsonb بدون ما يمسح اللي انحفظ في نفس اللحظة */
 export const patch = (col: typeof bankRuns.ans | typeof bankRuns.marks, v: Record<string, unknown>) =>
   sql`${col} || ${JSON.stringify(v)}::jsonb`;
@@ -359,7 +391,7 @@ export async function gradeRest(r: Run) {
     for (let x = todo.shift(); x; x = todo.shift()) {
       const m = await check(toBQ(x.q!), r.ans[x.i] ?? null);
       got[x.i] = m;
-      await count1(r.userId, x.q!.id, m.s);
+      await count1(r.userId, x.q!, m.s);
     }
   };
   await Promise.all([work(), work(), work()]);

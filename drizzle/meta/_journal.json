@@ -183,6 +183,13 @@
       "when": 1798563389113,
       "tag": "0025_control_details",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798572643183,
+      "tag": "0026_bank_ctl",
+      "breakpoints": true
     }
   ]
 }

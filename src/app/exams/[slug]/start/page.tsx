@@ -16,6 +16,7 @@ import {
   openRun,
   opens,
   poolOf,
+  sortChs,
 } from "@/lib/bank";
 import { courseBySlug, viewer } from "@/lib/content";
 
@@ -32,7 +33,7 @@ export default async function Start({ params, searchParams }: P) {
   const [g, all, names, exams, run] = await Promise.all([
     gate(me, c),
     bankList(c.id),
-    chapterNames(c.id),
+    chapterNames(c.id, c.bankCtl.names),
     q.exam ? examsOf(c.id, v.staff || !!me?.preview) : [],
     me ? openRun(me.id, c.id) : null,
   ]);
@@ -42,7 +43,8 @@ export default async function Start({ params, searchParams }: P) {
   if (q.exam && !e) notFound();
   // «اصنع اختبارك» صار تبويب داخل البنك
   if (mode === "scn" && q.mode !== "scn") redirect(`${base}?t=mix`);
-  const chs = [...new Set(all.flatMap((x) => (x.chapter === null ? [] : [x.chapter])))].sort((a, b) => a - b);
+  const chs = sortChs([...new Set(all.flatMap((x) => (x.chapter === null ? [] : [x.chapter])))], c);
+  if (mode === "scn" && c.bankCtl.off?.includes("scn")) redirect(base);
   if (ch !== undefined && !chs.includes(ch)) notFound();
   const course = await lessonsAt(c, ch);
   const locked = e

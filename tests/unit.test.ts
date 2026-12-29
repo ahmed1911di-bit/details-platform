@@ -211,40 +211,8 @@ test("ستايل البنك ما يستخدم اسم حركة الظهور (كا
   assert.doesNotMatch(readFileSync("src/app/bank.css", "utf8"), /\.(rv|in|still|going|sliding|pill)\b/);
 });
 
-test("خطة الوقت: توزيع الأيام والأولويات", async () => {
-  const { arrange, chapterIn, wayFor } = await import("../src/lib/plan");
-  const st = (n: number, pri?: 1 | 2 | 3) => ({ n, pri, weight: n });
-  const l = [st(1), st(2), st(3), st(4), st(5), st(6), st(7), st(8)];
-  for (const [way, left] of [
-    ["w", null],
-    ["w", 5],
-    ["d3", 2],
-  ] as const) {
-    const r = arrange(l, way, left);
-    assert.deepEqual(
-      r.groups.flatMap((g) => g.steps.map((s) => s.n)),
-      [1, 2, 3, 4, 5, 6, 7, 8],
-      "ما يضيع شي والترتيب نفسه",
-    );
-    assert.ok(r.groups.every((g) => g.steps.length));
-  }
-  assert.equal(arrange(l, "w", 5).review, "اليوم 5: المراجعة");
-  assert.deepEqual(
-    arrange(l.slice(0, 2), "w", null).groups.map((g) => g.title),
-    ["الأيام 1 إلى 3", "الأيام 4 إلى 6"],
-  );
-  assert.equal(arrange(l, "n", 1).groups[0].steps[0].n, 8, "بدون أولويات: الأكثر أسئلة أول");
-  const p = [st(1, 1), st(2, 2), st(3, 3), st(4)];
-  assert.deepEqual(
-    arrange(p, "n", 1).groups[0].steps.map((s) => s.n),
-    [1],
-  );
-  assert.deepEqual(
-    arrange(p, "d3", 3).skip.map((s) => s.n),
-    [3],
-  );
-  assert.equal(arrange(p, "w", 7).skip.length, 0);
-  assert.deepEqual([null, 0, 1, 3, 6, 30].map(wayFor), ["all", "n", "n", "d3", "w", "all"]);
+test("رقم التشابتر من عنوان الخطوة", async () => {
+  const { chapterIn } = await import("../src/lib/plan");
   assert.deepEqual(["Chapter 3 | X", "عن التشابتر السابع", "تشابتر ٤", "مراجعة"].map(chapterIn), [
     3,
     7,

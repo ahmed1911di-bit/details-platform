@@ -57,7 +57,7 @@ Shared shapes:
 | `drillCheck` | user | `{ itemId: id, questionId: id, value: answer }` |
 | `drillShow` | user | `{ itemId: id, questionId: id }` |
 | `drillReset` | user | `{ itemId: id }` |
-| `planTick` | student | `{ planId: id, step: string.min(1).max(120), on: boolean }` |
+| `planTick` | student | `{ planId: id, step: string.min(1).max(120), on: boolean, set: record(id, boolean).default({}) }` |
 | `survey` | student | `{ itemId: id, answers: record(string, string.max(1000)) }` |
 | `coupon` | student | `{ courseId: id, code: string.trim.min(1).max(40) }` |
 | `checkout` | student | `{ courseId: id, code: string.trim.max(40).default(""), expected: number.int, group: string.max(20).default("") }` |

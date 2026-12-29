@@ -6,6 +6,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 /** أي انتقال بالكود (فلتر، تبويب، زر) يشغّل شريط التحميل */
 export const navStart = (msg = "") => window.dispatchEvent(new CustomEvent("nav-start", { detail: msg }));
 const LAST = { path: "", now: "" };
+/** رجع من درس كان فاتحه، أو بزر الرجوع: القائمة اللي طلع منها تبقى مفتوحة. غير كذا تنفتح الصفحة وكل شيء مقفل */
+export const keepLists = () =>
+  !LAST.now ||
+  returned() ||
+  /^\/(lesson|quiz|admin\/[\w-]+\/[\w-]+)/.test(LAST.now === location.pathname ? LAST.path : LAST.now);
 /** زر رجوع: إذا هو جاي من نفس الصفحة يرجعه لمكانه بالضبط، وإذا لا يفتحها من أولها */
 export function BackLink({ href, cls, children }: { href: string; cls?: string; children: ReactNode }) {
   const r = useRouter();

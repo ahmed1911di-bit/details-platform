@@ -11,7 +11,7 @@ const NOW = new WeakMap<Element, HTMLElement>(),
   LIVE = new WeakMap<Element, { stop: () => void; pill: HTMLElement }>();
 /** آخر حركة لكل شريط: لو انفتحت الصفحة الجديدة قبل ما تخلص، تكمل من مكانها */
 const LAST = new Map<string, { i: number; t: number }>();
-const MS = 300;
+const MS = 220;
 const at = (box: Element, r: DOMRect) => {
   const b = box.getBoundingClientRect();
   return {
@@ -40,7 +40,7 @@ export const enter = (l: Iterable<Element>, x = 0, y = 0, from = 0) => {
           { opacity: from, ...((x || y) && { transform: `translate(${x}px,${y}px)` }) },
           { opacity: 1, ...((x || y) && { transform: "none" }) },
         ],
-        { duration: x ? 300 : 280, easing: EASE },
+        { duration: 200, easing: EASE },
       );
 };
 /** فيه حركة شغالة داخله من السكربت، فما نعيدها */
@@ -125,7 +125,7 @@ const GROW = ".pdfbox,.alert,fieldset.svq,.card,.mdr,.uline,[data-grow]";
 export const unroll = (e: HTMLElement) => {
   if (calm()) return;
   e.animate([{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0 0)" }], {
-    duration: Math.min(620, 300 + e.offsetHeight * 0.5),
+    duration: Math.min(340, 180 + e.offsetHeight * 0.3),
     easing: "cubic-bezier(.3,.5,.3,1)",
   });
 };
@@ -136,7 +136,7 @@ export const resize = (e: HTMLElement, from: number) => {
   e.style.height = "";
   const to = e.offsetHeight;
   if (calm() || !from || Math.abs(to - from) < 3) return;
-  const halt = grow(e, from, to, Math.min(440, 260 + Math.abs(to - from) * 0.4), () => {
+  const halt = grow(e, from, to, Math.min(300, 180 + Math.abs(to - from) * 0.25), () => {
     e.style.height = "";
     SIZE.delete(e);
   });
@@ -146,7 +146,7 @@ export const resize = (e: HTMLElement, from: number) => {
 export const swap = (a: HTMLElement, b: HTMLElement) => {
   if (calm()) return;
   const d = b.offsetTop - a.offsetTop,
-    o = { duration: 320, easing: EASE };
+    o = { duration: 240, easing: EASE };
   a.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], o);
   b.animate([{ transform: `translateY(${-d}px)` }, { transform: "none" }], o);
 };
@@ -172,7 +172,7 @@ function reorder(box: Element) {
       d = was === undefined ? 0 : was - (e.getBoundingClientRect().top + scrollY);
     if (Math.abs(d) > 2)
       e.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], {
-        duration: 340,
+        duration: 240,
         easing: EASE,
       });
   }
@@ -195,13 +195,13 @@ function leave(e: HTMLElement, box: Element, next: Node | null, one: boolean) {
   if (inner) {
     inner.scrollTop = Number(inner.dataset.y) || 0;
     inner.animate([{ transform: "none" }, { transform: "translateY(14px) scale(.98)" }], {
-      duration: 190,
+      duration: 150,
       easing: "ease-in",
       fill: "forwards",
     });
   }
   n.animate([{ opacity: 1 }, { opacity: 0 }], {
-    duration: 190,
+    duration: 150,
     easing: "ease-in",
     fill: "forwards",
   }).onfinish = () => n.remove();
@@ -233,7 +233,7 @@ export function Motion() {
   useEffect(() => {
     document.querySelectorAll(BARS).forEach(check);
     // خلصت حركة أول دخول للموقع. بعدها كل شيء جديد تحركه هذي الصفحة
-    const go = setTimeout(() => (document.documentElement.dataset.go = ""), 1600);
+    const go = setTimeout(() => (document.documentElement.dataset.go = ""), 900);
     let url = location.href;
     const o = new MutationObserver((l) => {
       const bars = new Set<Element>(),

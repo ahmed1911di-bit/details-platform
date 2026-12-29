@@ -12,7 +12,7 @@ const UNDOABLE = new Set(
   `contentHide chapterAdd sectionAdd sectionRename sectionDelete sectionOrder folderAdd folderSave folderDelete folderOrder dividerAdd dividerSave dividerDelete itemAdd itemSave itemDelete itemMove itemsMove publishMany
 stampsSave filesSave javaUpload javaSave codeGroupsSave javaOrder javaDelete examSave examPack cloneCourse cloneActivate cloneDelete mediaRename bulkImport quizSettings quizAdd quizPlace questionSave questionDelete questionOrder
 annAdd annSave annDelete planSave planDelete examDateSave examDateDelete askSave askDelete codeGrade answerReject surveyAdd surveyEdit surveyDelete grant revoke suspend termAdd termSave extendAll extendOne
-couponAdd couponToggle couponSave mediaPlace mediaMove mediaSort mediaFolderAdd mediaFolderSave mediaFolderDelete marketerSave marketerDelete questionsImport bankQSave bankQCopy bankQBulk bankQDelete bankToQuiz quizToBank bankExamSave bankExamDelete bankToExam bankFree bankImport courseAdd courseShow courseDelete siteSave homeSave homeRestore courseSave faqSave legalSave testimonialAdd testimonialDelete`.split(
+couponAdd couponToggle couponSave mediaPlace mediaMove mediaSort mediaFolderAdd mediaFolderSave mediaFolderDelete marketerSave marketerDelete questionsImport bankQSave bankQCopy bankQBulk bankQDelete bankToQuiz quizToBank bankExamSave bankExamDelete bankToExam bankFree bankCtl bankQMove bankExamOrder bankExamCopy bankExamSet bankImport courseAdd courseShow courseDelete siteSave homeSave homeRestore courseSave faqSave legalSave testimonialAdd testimonialDelete`.split(
     /\s+/,
   ),
 );

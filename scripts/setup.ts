@@ -14,6 +14,7 @@ import {
   applyHeads,
   applyExamLinks,
   applyPrivacyDevice,
+  applyPrivacyPlan,
   applyFaqOffline,
   applyPrivacyInbox,
   applyPrivacyTrim,
@@ -21,6 +22,7 @@ import {
   applyPrices,
 } from "./structure";
 import { applyIntros } from "./intros";
+import { applyPlans } from "./plans";
 import { LEGAL } from "./texts";
 
 const COURSES = [
@@ -145,10 +147,12 @@ await applyWords();
 await applyHeads();
 await applyPrices();
 await applyPlanModel();
+await applyPlans();
 await applyFaqOffline();
 await applyPrivacyInbox();
 await applyPrivacyTrim();
 await applyPrivacyDevice();
+await applyPrivacyPlan();
 // الفيديو النموذج كماليات: لو تعذّر ما يوقف تشغيل الموقع
 await applyIntros().catch((e) => console.error("تعذّر فيديو التعريف النموذج", e));
 

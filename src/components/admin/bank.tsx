@@ -20,6 +20,7 @@ import { Solved } from "../answer";
 import { call, Confirm, Modal, Switch, useAct } from "../client";
 import { navStart } from "../nav";
 import { Bd, Empty, Ic } from "../ui";
+import { Arrows } from "./home-form";
 import { blankQ, QuestionEditor, type EQ } from "./question-edit";
 import { QuizImport } from "./quiz-options";
 import type { AssetLite } from "./upload";
@@ -133,14 +134,76 @@ export function BankTools({
 type Target =
   | { kind: "quiz"; id: string; title: string; back: string }
   | { kind: "exam"; id: string; sec: number; title: string; back: string };
+/** شارة تتغير بضغطة: تفتح القائمة وتختار */
+function Quick({
+  name,
+  v,
+  cls,
+  list,
+  set,
+}: {
+  name: string;
+  v: string;
+  cls: string;
+  list: [string, string][];
+  set: (v: string) => void;
+}) {
+  return (
+    <span className={`chip qk ${cls}`}>
+      {list.find(([k]) => k === v)?.[1]}
+      <Ic n="chev" />
+      <select aria-label={name} value={v} onChange={(e) => set(e.target.value)}>
+        {list.map(([k, t]) => (
+          <option key={k} value={k}>
+            {t}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+/** مكان السؤال في التشابتر: سهمين، أو رقم يكتبه */
+function Place({ at, max, busy, set }: { at: number; max: number; busy: boolean; set: (n: number) => void }) {
+  const [v, setV] = useState(String(at));
+  return (
+    <span className="qpl">
+      <Arrows i={at - 1} n={max} name="السؤال" go={(by) => set(at + by)} />
+      <label>
+        ترتيبه
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={max}
+          disabled={busy}
+          value={v}
+          onChange={(e) => setV(e.target.value)}
+          onBlur={() => {
+            const n = Math.max(1, Math.min(max, +v || at));
+            setV(String(n));
+            if (n !== at) set(n);
+          }}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        />
+        من {max}
+      </label>
+    </span>
+  );
+}
 export function BankList({
   rows,
   target,
   quizzes,
   exams,
+  every,
+  order,
   ...c
 }: Ctx & {
   rows: Row[];
+  /** كل اللي يطابق الفلاتر، مو بس اللي في هذي الصفحة */
+  every: string[];
+  /** يعرض تشابتر واحد بترتيبه: مكان كل سؤال. فاضي = ما ينفع الترتيب هنا */
+  order: { at: Record<string, number>; of: number } | null;
   /** جاي من كويز أو اختبار عشان يختار له أسئلة */
   target: Target | null;
   quizzes: { id: string; title: string }[];
@@ -150,7 +213,10 @@ export function BankList({
     [open, setOpen] = useState<string[]>([]),
     [edit, setEdit] = useState<{ q: EQ; after?: string } | null>(null),
     [ask, setAsk] = useState<"del" | "use" | "ch" | null>(null),
+    [src, setSrc] = useState(""),
     { busy, run } = useAct();
+  const one = (i: string, v: object, done: string) =>
+    void run(() => call("bankQBulk", { courseId: c.courseId, ids: [i], ...v }), done);
   const tog = (i: string) => setOn(on.includes(i) ? on.filter((x) => x !== i) : [...on, i]),
     all = rows.length > 0 && rows.every((r) => on.includes(r.id)),
     bulk = async (v: object, done: string) => {
@@ -182,15 +248,22 @@ export function BankList({
         </div>
       )}
       {rows.length > 0 && (
-        <label className="row sm" style={{ cursor: "pointer", width: "fit-content" }}>
-          <input
-            type="checkbox"
-            className="cbx"
-            checked={all}
-            onChange={() => setOn(all ? [] : rows.map((r) => r.id))}
-          />
-          حدد كل اللي في هذي الصفحة
-        </label>
+        <div className="row">
+          <label className="row sm" style={{ cursor: "pointer", width: "fit-content" }}>
+            <input
+              type="checkbox"
+              className="cbx"
+              checked={all}
+              onChange={() => setOn(all ? [] : [...new Set([...on, ...rows.map((r) => r.id)])])}
+            />
+            حدد كل اللي في هذي الصفحة
+          </label>
+          {every.length > rows.length && on.length < every.length && (
+            <button type="button" className="btn s" onClick={() => setOn(every)}>
+              حدد كل الـ {every.length}
+            </button>
+          )}
+        </div>
       )}
       <div className="qrows">
         {rows.map((q) => (
@@ -227,8 +300,29 @@ export function BankList({
                     <bdi dir="ltr">Chapter {q.chapter}</bdi>
                   </span>
                 )}
-                <span className={`chip ${LEVELS[q.level].cls}`}>{LEVELS[q.level].label}</span>
-                <span className={`chip ${DIFFS[q.diff].cls}`}>{DIFFS[q.diff].label}</span>
+                {target ? (
+                  <>
+                    <span className={`chip ${LEVELS[q.level].cls}`}>{LEVELS[q.level].label}</span>
+                    <span className={`chip ${DIFFS[q.diff].cls}`}>{DIFFS[q.diff].label}</span>
+                  </>
+                ) : (
+                  <>
+                    <Quick
+                      name="الأهمية"
+                      v={q.level}
+                      cls={LEVELS[q.level].cls}
+                      list={LEVEL_KEYS.map((k) => [k, LEVELS[k].label])}
+                      set={(level) => one(q.id, { level }, "تغيّرت الأهمية")}
+                    />
+                    <Quick
+                      name="الصعوبة"
+                      v={q.diff}
+                      cls={DIFFS[q.diff].cls}
+                      list={DIFF_KEYS.map((k) => [k, DIFFS[k].label])}
+                      set={(diff) => one(q.id, { diff }, "تغيّرت الصعوبة")}
+                    />
+                  </>
+                )}
                 {q.inFinal && <span className="chip ok">فاينل</span>}
                 {q.x.grp && <span className="chip">جزء {q.x.gi}</span>}
                 {!q.live && <span className="chip bad">مخفي</span>}
@@ -256,6 +350,20 @@ export function BankList({
               )}
               {!target && open.includes(q.id) && (
                 <div className="row" style={{ marginTop: 14, gap: 8 }}>
+                  {order && (
+                    <Place
+                      key={order.at[q.id]}
+                      at={order.at[q.id]}
+                      max={order.of}
+                      busy={busy}
+                      set={(to) =>
+                        void run(
+                          () => call("bankQMove", { courseId: c.courseId, id: q.id, to }),
+                          `صار السؤال رقم ${to}`,
+                        )
+                      }
+                    />
+                  )}
                   <button type="button" className="btn s" onClick={() => setEdit({ q })}>
                     <Ic n="edit" /> تعديل
                   </button>
@@ -405,6 +513,57 @@ export function BankList({
       {ask === "ch" && (
         <Modal title={`تعديل ${questionsN(on.length)}`} onClose={() => setAsk(null)}>
           <div className="stackg">
+            <form
+              className="row"
+              style={{ alignItems: "flex-end" }}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!src.trim()) return;
+                await bulk({ addSrc: src.trim() }, "انضاف المصدر");
+                setSrc("");
+                setAsk(null);
+              }}
+            >
+              <label style={{ flex: "1 1 200px" }}>
+                أضف مصدر
+                <input
+                  value={src}
+                  list="bk-src"
+                  maxLength={120}
+                  dir="auto"
+                  placeholder="مثل: فاينل 1447"
+                  onChange={(e) => setSrc(e.target.value)}
+                />
+                <datalist id="bk-src">
+                  {c.sources.map((x) => (
+                    <option key={x} value={x} />
+                  ))}
+                </datalist>
+              </label>
+              <button className="btn" disabled={busy || !src.trim()}>
+                أضفه
+              </button>
+            </form>
+            {c.sources.length > 0 && (
+              <label>
+                شيل مصدر
+                <select
+                  value=""
+                  disabled={busy}
+                  onChange={async (e) => {
+                    await bulk({ delSrc: e.target.value }, "انشال المصدر");
+                    setAsk(null);
+                  }}
+                >
+                  <option value="" disabled>
+                    اختر
+                  </option>
+                  {c.sources.map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label>
               انقلها لتشابتر
               <select
@@ -515,63 +674,214 @@ export function BankList({
   );
 }
 
-/** أي التشابترات مفتوحة لغير المشتركين */
-export function BankFree({
+type Part = "mix" | "past" | "mock" | "scn";
+const PARTS: [Part, string, string][] = [
+  ["mix", "اصنع اختبارك", "الطالب يختار التشابترات وعدد الأسئلة"],
+  ["past", "الاختبارات السابقة", "أوراقها وحلولها، والحل داخل الموقع"],
+  ["mock", "الاختبارات التجريبية", ""],
+  ["scn", "أسئلة السيناريو", "تطلع تحت التشابترات"],
+];
+const shift = <T,>(l: T[], i: number, by: number) => {
+  const n = [...l],
+    [x] = n.splice(i, 1);
+  n.splice(i + by, 0, x);
+  return n;
+};
+/** وش يشوف الطالب في صفحة البنك: التشابترات بترتيبها وأسمائها، والأقسام، والكلام اللي فوقها */
+export function BankLook({
   courseId,
+  slug,
   chapters,
-  on,
+  ctl,
+  free,
 }: {
   courseId: string;
-  chapters: { n: number; t: string }[];
-  on: number[];
+  slug: string;
+  chapters: { n: number; t: string; q: number; off: number }[];
+  ctl: { hide: number[]; names: Record<string, string>; off: Part[]; note: string };
+  free: number[];
 }) {
-  const [o, setO] = useState(false),
-    [v, setV] = useState(on),
-    { busy, run } = useAct();
+  const start = { list: chapters.map((c) => c.n), free, ...ctl },
+    [v, setV] = useState(start),
+    [name, setName] = useState<number | null>(null),
+    [txt, setTxt] = useState(""),
+    { busy, run } = useAct(),
+    dirty = JSON.stringify(v) !== JSON.stringify(start),
+    has = (l: number[], n: number) => (l.includes(n) ? l.filter((x) => x !== n) : [...l, n]);
   return (
-    <>
-      <button
-        type="button"
-        className="btn s"
-        onClick={() => {
-          setV(on);
-          setO(true);
-        }}
-      >
-        <Ic n="lock" /> المجاني:{" "}
-        {on.length ? <bdi dir="ltr">Chapter {on.join(", ")}</bdi> : "ما فيه، كله للمشتركين"}
-      </button>
-      {o && (
-        <Modal title="وش المفتوح لغير المشتركين؟" onClose={() => setO(false)}>
-          <form
-            className="form"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (await run(() => call("bankFree", { courseId, chs: v }), "انحفظ")) setO(false);
-            }}
-          >
-            <p className="mut sm" style={{ margin: 0 }}>
-              المشترك يفتح كل شيء. اللي تحدده هنا يحله أي طالب عنده حساب. والاختبارات الكاملة لكل واحد منها زر
-              «مجاني» لحاله.
-            </p>
-            {chapters.map((c) => (
-              <label key={c.n} className="row" style={{ cursor: "pointer", flexWrap: "nowrap" }}>
-                <input
-                  type="checkbox"
-                  className="cbx"
-                  checked={v.includes(c.n)}
-                  onChange={() => setV(v.includes(c.n) ? v.filter((x) => x !== c.n) : [...v, c.n])}
+    <form
+      className="stackg"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run(
+          () =>
+            call("bankCtl", {
+              courseId,
+              hide: v.hide,
+              order: v.list,
+              names: v.names,
+              off: v.off,
+              note: v.note,
+              free: v.free,
+            }),
+          "انحفظ، وصار عند الطلاب كذا",
+        );
+      }}
+    >
+      <div className="card">
+        <h2 style={{ fontSize: 18, marginTop: 0 }}>التشابترات</h2>
+        <p className="mut sm" style={{ marginTop: 0 }}>
+          رتبها، وغيّر اسمها عند الطالب، وحدد وش يطلع ووش المجاني. التشابتر المخفي ما تطلع أسئلته في أي تدريب.
+        </p>
+        <div className="bkl">
+          {v.list.map((n, i) => {
+            const c = chapters.find((x) => x.n === n)!,
+              hid = v.hide.includes(n);
+            return (
+              <div key={n} className={`bklr ${hid ? "hid" : ""}`}>
+                <Arrows
+                  i={i}
+                  n={v.list.length}
+                  name={`Chapter ${n}`}
+                  go={(by) => setV({ ...v, list: shift(v.list, i, by) })}
                 />
-                <Bd>{c.t ? `Chapter ${c.n}: ${c.t}` : `Chapter ${c.n}`}</Bd>
-              </label>
-            ))}
-            <div>
-              <button className={`btn pri ${busy ? "busy" : ""}`}>حفظ</button>
+                <span className="bkln">
+                  <b>
+                    <bdi dir="ltr">Chapter {n}</bdi>
+                  </b>
+                  <small className="mut">
+                    {(v.names[n] || c.t) && (
+                      <span>
+                        <Bd>{v.names[n] || c.t}</Bd>
+                      </span>
+                    )}
+                    <span>
+                      {c.q ? questionsN(c.q) : "بدون أسئلة"}
+                      {c.off > 0 && `، ${c.off} مخفية`}
+                    </span>
+                  </small>
+                  <span className="row" style={{ gap: 6 }}>
+                    <Link className="btn s" href={`/admin/bank?course=${slug}&ch=${n}`}>
+                      أسئلته
+                    </Link>
+                    <button
+                      type="button"
+                      className="btn s"
+                      onClick={() => {
+                        setTxt(v.names[n] ?? c.t);
+                        setName(n);
+                      }}
+                    >
+                      <Ic n="edit" /> الاسم
+                    </button>
+                  </span>
+                </span>
+                <span className="bkls">
+                  <span>
+                    ظاهر
+                    <Switch
+                      label={`Chapter ${n} ظاهر للطلاب`}
+                      on={!hid}
+                      set={() => setV({ ...v, hide: has(v.hide, n) })}
+                    />
+                  </span>
+                  <span>
+                    مجاني
+                    <Switch
+                      label={`Chapter ${n} مجاني`}
+                      on={v.free.includes(n)}
+                      set={() => setV({ ...v, free: has(v.free, n) })}
+                    />
+                  </span>
+                </span>
+              </div>
+            );
+          })}
+          {!v.list.length && <Empty>ما فيه تشابترات للحين.</Empty>}
+        </div>
+      </div>
+      <div className="card">
+        <h2 style={{ fontSize: 18, marginTop: 0 }}>أقسام الصفحة</h2>
+        {PARTS.map(([k, t, d]) => (
+          <div className="uline" key={k}>
+            <span style={{ flex: 1 }}>
+              <b>{t}</b>
+              {d && (
+                <small className="mut" style={{ display: "block" }}>
+                  {d}
+                </small>
+              )}
+            </span>
+            <Switch
+              label={t}
+              on={!v.off.includes(k)}
+              set={() =>
+                setV({ ...v, off: v.off.includes(k) ? v.off.filter((x) => x !== k) : [...v.off, k] })
+              }
+            />
+          </div>
+        ))}
+      </div>
+      <div className="card">
+        <label className="form">
+          كلام منك فوق الصفحة (اختياري)
+          <textarea
+            rows={3}
+            maxLength={1000}
+            value={v.note}
+            placeholder="مثل: ابدؤوا بتشابتر 5 لأنه أكثر شيء يجي في الكويز"
+            onChange={(e) => setV({ ...v, note: e.target.value })}
+          />
+        </label>
+      </div>
+      <div className={`row ${dirty ? "bksv" : ""}`}>
+        <button className={`btn pri ${busy ? "busy" : ""}`} disabled={!dirty}>
+          حفظ
+        </button>
+        {dirty && (
+          <button type="button" className="btn" onClick={() => setV(start)}>
+            إلغاء
+          </button>
+        )}
+        <span className="mut sm">{dirty ? "عندك تعديل ما انحفظ" : "كل شيء محفوظ"}</span>
+      </div>
+      {name !== null && (
+        <Modal title={`اسم Chapter ${name} عند الطالب`} onClose={() => setName(null)}>
+          <div className="stackg">
+            <input
+              value={txt}
+              maxLength={120}
+              dir="auto"
+              aria-label="الاسم"
+              onChange={(e) => setTxt(e.target.value)}
+            />
+            <div className="row">
+              <button
+                type="button"
+                className="btn pri"
+                onClick={() => {
+                  const base = chapters.find((x) => x.n === name)!.t,
+                    names = { ...v.names };
+                  if (txt.trim() && txt.trim() !== base) names[name] = txt.trim();
+                  else delete names[name];
+                  setV({ ...v, names });
+                  setName(null);
+                }}
+              >
+                تمام
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setTxt(chapters.find((x) => x.n === name)!.t)}
+              >
+                رجّع الأساسي
+              </button>
             </div>
-          </form>
+          </div>
         </Modal>
       )}
-    </>
+    </form>
   );
 }
 
@@ -598,6 +908,7 @@ export function BankExams({
     [t, setT] = useState(""),
     [k, setK] = useState<"mock" | "past">("mock"),
     [ek, setEk] = useState<string>("Final"),
+    [del, setDel] = useState<{ id: string; title: string } | null>(null),
     { busy, run } = useAct(),
     r = useRouter();
   return (
@@ -608,31 +919,105 @@ export function BankExams({
         </button>
       </div>
       <div className="card">
-        {list.map((e) => (
-          <div className="uline" key={e.id}>
-            <div style={{ flex: "1 1 220px" }}>
+        {list.map((e, i) => (
+          <div className="bklr" key={e.id}>
+            <Arrows
+              i={i}
+              n={list.length}
+              name={e.title}
+              go={(by) =>
+                void run(
+                  () =>
+                    call("bankExamOrder", {
+                      courseId,
+                      ids: shift(
+                        list.map((x) => x.id),
+                        i,
+                        by,
+                      ),
+                    }),
+                  "تغيّر الترتيب",
+                )
+              }
+            />
+            <span className="bkln">
               <b>
                 <Bd>{e.title}</Bd>
               </b>
-              <div className="xs mut">
-                {KIND[e.kind]} · {e.examKind} · {questionsN(e.n)} · {e.marks} درجة
-                {e.on && (
-                  <>
-                    {" "}
-                    · تحت <Bd>{e.on.title}</Bd>
-                  </>
-                )}
-              </div>
-            </div>
-            {e.isFree && <span className="chip ok">مجاني</span>}
-            <span className={`chip ${e.live ? "ok" : ""}`}>{e.live ? "منشور" : "مسودة"}</span>
-            <Link className="btn" href={`/admin/bank/exam/${e.id}`}>
-              فتح
-            </Link>
+              <small className="mut">
+                <span>
+                  {KIND[e.kind]}، {questionsN(e.n)}، {marks(e.marks)}
+                </span>
+                <span>
+                  في خانة <bdi dir="ltr">{e.examKind}</bdi>
+                </span>
+              </small>
+              <span className="row" style={{ gap: 6 }}>
+                <Link className="btn s" href={`/admin/bank/exam/${e.id}`}>
+                  <Ic n="edit" /> تعديل
+                </Link>
+                <button
+                  type="button"
+                  className={`btn s ${busy ? "busy" : ""}`}
+                  onClick={() => void run(() => call("bankExamCopy", { id: e.id }), "انعملت نسخة كمسودة")}
+                >
+                  <Ic n="copy" /> انسخه
+                </button>
+                <button
+                  type="button"
+                  className="btn s icon danger"
+                  aria-label={`حذف ${e.title}`}
+                  onClick={() => setDel(e)}
+                >
+                  <Ic n="trash" />
+                </button>
+              </span>
+            </span>
+            <span className="bkls">
+              <span>
+                منشور
+                <Switch
+                  label={`${e.title} منشور`}
+                  on={e.live}
+                  set={(live) =>
+                    void run(
+                      () => call("bankExamSet", { id: e.id, live }),
+                      live ? "صار ظاهر للطلاب" : "اختفى عن الطلاب",
+                    )
+                  }
+                />
+              </span>
+              <span>
+                مجاني
+                <Switch
+                  label={`${e.title} مجاني`}
+                  on={e.isFree}
+                  set={(isFree) =>
+                    void run(
+                      () => call("bankExamSet", { id: e.id, isFree }),
+                      isFree ? "صار مجاني" : "صار للمشتركين",
+                    )
+                  }
+                />
+              </span>
+            </span>
           </div>
         ))}
         {!list.length && <Empty>ما فيه اختبارات كاملة للحين.</Empty>}
       </div>
+      {del && (
+        <Confirm
+          title="حذف الاختبار"
+          text={`بينحذف «${del.title}» من صفحة الطلاب. أسئلته تبقى في البنك، وتقدر تتراجع من زر التراجع.`}
+          yes="احذف"
+          busy={busy}
+          onClose={() => setDel(null)}
+          onYes={async () => {
+            await run(() => call("bankExamDelete", { id: del.id }), "انحذف");
+            setDel(null);
+          }}
+        />
+      )}
       {o && (
         <Modal title="اختبار كامل جديد" onClose={() => setO(false)}>
           <form

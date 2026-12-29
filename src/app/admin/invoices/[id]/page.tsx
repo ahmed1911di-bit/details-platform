@@ -3,8 +3,8 @@ import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { RefundButton } from "@/components/admin/forms";
 import { Denied, guard } from "@/components/admin/guard";
-import { PrintButton } from "@/components/checkout";
 import { Invoice } from "@/components/invoice";
+import { InvoiceFile } from "@/components/invoice-file";
 import { Bd, Ic } from "@/components/ui";
 import { coupons, courses, db, groups, marketers, orders, refunds, terms, users } from "@/db";
 import { fdate, fdatetime, sar } from "@/lib/fmt";
@@ -73,7 +73,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         />
         <aside className="stackg noprint">
           <div className="row">
-            <PrintButton />
+            <InvoiceFile id={o.id} number={o.number} />
             {o.status === "paid" && (
               <RefundButton
                 orderId={o.id}

@@ -7,7 +7,7 @@ import { cheer } from "./cheer";
 import { call, toast, useAct } from "./client";
 import { playerNow, seekTo } from "./player";
 import { cascade } from "./grow";
-import { navStart } from "./nav";
+import { BackLink, navStart } from "./nav";
 import { Sheet } from "./sheet";
 import { Rich } from "./qx";
 import { Bd, Ic } from "./ui";
@@ -18,12 +18,15 @@ export function LessonActions({
   fav,
   canDone,
   course,
+  plan,
 }: {
   itemId: string;
   done: boolean;
   fav: boolean;
   canDone: boolean;
   course: string;
+  /** فاتح الدرس من خطة: يأشر عليه من هنا ويكمل للي بعده بدون ما يرجع لها */
+  plan?: { title: string; href: string; left: number; all: number; next: Near };
 }) {
   const [d, setD] = useState(done),
     [f, setF] = useState(fav),
@@ -47,9 +50,48 @@ export function LessonActions({
     window.addEventListener("player-ended", f);
     return () => window.removeEventListener("player-ended", f);
   }, [canDone, d, itemId, course, run]);
+  const { go } = useGo();
   return (
     <>
-      {canDone ? (
+      {plan && (
+        <div className={`pstrip ${d ? "ok" : ""}`}>
+          <BackLink cls="pst" href={plan.href}>
+            <Ic n="list" />
+            <span>
+              <b>
+                <Bd>{plan.title}</Bd>
+              </b>
+              <small>
+                {d ? "تأشر عليه في الخطة. " : ""}
+                خلصت {plan.all - plan.left - (d ? 0 : 1)} من {plan.all}
+              </small>
+            </span>
+          </BackLink>
+          {canDone && !d ? (
+            <button
+              type="button"
+              className={`btn pri ${busy ? "busy" : ""}`}
+              onClick={async (e) => {
+                const n = plan.next;
+                setD(true);
+                // التحديث يمسح المحفوظ من الصفحات، فالدرس اللي بعده والخطة يطلعون بالعدد الجديد
+                if (!(await run(() => call("done", { itemId, done: true })))) return setD(false);
+                cheer(itemId);
+                if (n) go(e, n.href, -1);
+              }}
+            >
+              <Ic n="check" /> {plan.next ? "خلصته، اللي بعده" : "خلصته"}
+            </button>
+          ) : (
+            plan.next && (
+              <Link className="btn pri" href={plan.next.href} onClick={(e) => go(e, plan.next!.href, -1)}>
+                اللي بعده <Ic n="next" />
+              </Link>
+            )
+          )}
+        </div>
+      )}
+      {canDone && plan && !d ? null : canDone ? (
         <button
           type="button"
           className={`btn ${d ? "soft" : "pri"} ${busy ? "busy" : ""}`}

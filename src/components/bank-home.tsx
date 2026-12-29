@@ -8,6 +8,7 @@ import {
   pastRuns,
   poolOf,
   savedOf,
+  sortChs,
   statsOf,
   type Lite,
 } from "@/lib/bank";
@@ -16,6 +17,7 @@ import type { Course } from "@/lib/content";
 import { fdateS, questionsN } from "@/lib/fmt";
 import { BankGo, BankSetup } from "./bank";
 import type { IconName } from "./icons";
+import { Prose } from "./prose";
 import { TabLinks } from "./tabs";
 import { Bd, Empty, Ic } from "./ui";
 
@@ -79,7 +81,7 @@ export async function BankHome({
   const u = v.user,
     [g, names, seen, run, past, saved] = await Promise.all([
       gate(u, c),
-      chapterNames(c.id),
+      chapterNames(c.id, c.bankCtl.names),
       u ? statsOf(u.id, c.id) : new Map<string, { seen: number; ok: boolean }>(),
       u ? openRun(u.id, c.id) : null,
       u ? pastRuns(u.id, c.id) : [],
@@ -93,8 +95,9 @@ export async function BankHome({
       const l = past.filter((r) => r.key === key && r.total);
       return l.length ? Math.max(...l.map((r) => r.score / r.total)) : undefined;
     },
-    chs = [...new Set(bank.flatMap((q) => (q.chapter === null ? [] : [q.chapter])))].sort((a, b) => a - b),
-    scn = mine.filter((q) => q.kind === "scn" && q.chapter !== null),
+    off = new Set<string>(c.bankCtl.off ?? []),
+    chs = sortChs([...new Set(bank.flatMap((q) => (q.chapter === null ? [] : [q.chapter])))], c),
+    scn = (off.has("scn") ? [] : mine).filter((q) => q.kind === "scn" && q.chapter !== null),
     done = (l: Lite[]) => l.filter((q) => seen.has(q.id)).length,
     answered = !!run && (Object.keys(run.ans).length > 0 || Object.keys(run.marks).length > 0);
   /** أسئلة يرجع لها: اللي حفظها، واللي غلط فيها. كلها، أو تشابتر لحاله */
@@ -153,6 +156,7 @@ export async function BankHome({
         cls="bktabs"
         list={TABS.filter(
           ([k]) =>
+            !off.has(k) &&
             (k !== "mock" || mocks) &&
             (k === "past" || k === "mock" || (k === "bad" ? hasBank : chs.length > 0)),
         ).map(([k, t, ic]) => ({
@@ -169,6 +173,14 @@ export async function BankHome({
           on: k === tab,
         }))}
       />
+      {c.bankCtl.note && (
+        <div className="card bksay">
+          <Ic n="note" />
+          <div>
+            <Prose>{c.bankCtl.note}</Prose>
+          </div>
+        </div>
+      )}
       {run && (
         <Link className="card bkres1" href={`${base}/run/${run.id}`}>
           <span>

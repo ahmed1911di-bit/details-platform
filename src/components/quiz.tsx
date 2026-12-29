@@ -499,17 +499,7 @@ export const LessonLinks = ({ list }: { list: Lk[] }) =>
     </div>
   );
 /** سؤال غلط فيه: مقفل على عنوانه، ويفتحه يحله مرة ثانية */
-export function MistakeCard({
-  q,
-  lesson,
-  quiz,
-  meta,
-}: {
-  q: PubQ;
-  lesson: Lk[];
-  quiz: { id: string; title: string };
-  meta: string;
-}) {
+export function MistakeCard({ q, lesson, meta }: { q: PubQ; lesson: Lk[]; meta: string }) {
   const [v, setV] = useState<AnswerValue | undefined>(),
     [bad, setBad] = useState<string | null>(null),
     [need, setNeed] = useState(false),
@@ -531,9 +521,6 @@ export function MistakeCard({
         </span>
       </summary>
       <div>
-        <p className="xs mut" style={{ margin: 0 }}>
-          من <Bd>{quiz.title}</Bd>
-        </p>
         <Head q={q} bare />
         <QInput
           q={q}

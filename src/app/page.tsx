@@ -207,7 +207,7 @@ export default async function Home() {
             <p>
               <Bd>{home.last.d || HOME_TEXT.last}</Bd>
             </p>
-            <a className="btn big" href={home.hero.to || "#courses"}>
+            <a className="btn pri big" href={home.hero.to || "#courses"}>
               {home.last.btn || home.hero.btn || HOME_TEXT.btn}
             </a>
           </div>

@@ -4113,30 +4113,20 @@ main > .hsec.abt {
   background: light-dark(#e6eeff, #15224a);
   border: 0;
 }
+/* الدعوة في آخر الرئيسية: كلام وزر بدون مربع ملون، عشان ما تشبه بطاقة مادة */
 .fin {
-  position: relative;
-  overflow: hidden;
-  background: #07825a;
-  color: #fff;
-  border-radius: 28px;
-  padding: clamp(40px, 6vw, 76px) 24px;
+  padding: 28px 0 8px;
+  border-top: 1px solid var(--line);
   text-align: center;
 }
 .fin h2 {
-  color: #fff;
   margin: 0 0 0.3em !important;
-  font-size: clamp(30px, 4.4vw, 50px) !important;
+  font-size: clamp(28px, 3.2vw, 36px) !important;
 }
 .fin p {
   margin: 0 0 24px;
   font-size: 18px;
-  color: #fff;
-}
-.fin .btn {
-  position: relative;
-  background: #fff;
-  border-color: #fff;
-  color: #0b1020;
+  color: var(--mut);
 }
 /* رقم التشابتر */
 .secn {

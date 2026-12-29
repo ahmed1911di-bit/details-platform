@@ -101,6 +101,7 @@ export function PreviewBar({ mode }: { mode: "member" | "visitor" }) {
           ] as const
         ).map(([m, l]) => (
           <button
+            type="button"
             key={m}
             aria-pressed={m === cur}
             onClick={() => {
@@ -113,7 +114,7 @@ export function PreviewBar({ mode }: { mode: "member" | "visitor" }) {
           </button>
         ))}
       </span>
-      <button className="btn" onClick={() => void go("off", read()?.url ?? "/admin")}>
+      <button type="button" className="btn" onClick={() => void go("off", read()?.url ?? "/admin")}>
         خروج
       </button>
     </div>

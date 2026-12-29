@@ -215,6 +215,7 @@ export function StartQuiz({ itemId, again }: { itemId: string; again?: boolean }
     r = useRouter();
   return (
     <button
+      type="button"
       className={`btn pri big ${busy ? "busy" : ""}`}
       onClick={() =>
         void run(async () => {
@@ -365,7 +366,6 @@ export function RunQuiz({
   const n = qs.filter((q) => !isBlank(q.type, a[q.id])).length;
   const move = (k: number) => {
     setAt(k);
-    toQuiz();
   };
   const card = (q: PubQ, i: number) => (
     <div className="card q bk" key={q.id}>
@@ -434,6 +434,7 @@ export function RunQuiz({
       )}
       {(!oneByOne || at === qs.length - 1 || n === qs.length) && (
         <button
+          type="button"
           className={`btn pri big ${busy ? "busy" : ""}`}
           style={{ width: "100%" }}
           onClick={() => void submit(false)}
@@ -451,6 +452,7 @@ export function RunQuiz({
           <p>{questionsN(blank)} بدون إجابة. تبي تسلّم الحين؟</p>
           <div className="row">
             <button
+              type="button"
               className="btn pri"
               onClick={() => {
                 setBlank(0);
@@ -460,6 +462,7 @@ export function RunQuiz({
               سلّم الحين
             </button>
             <button
+              type="button"
               className="btn"
               onClick={() => {
                 setBlank(0);
@@ -554,6 +557,7 @@ export function MistakeCard({
         )}
         <div className="row" style={{ marginTop: 12 }}>
           <button
+            type="button"
             className={`btn pri ${busy ? "busy" : ""}`}
             onClick={() => {
               if (isBlank(q.type, v)) return setNeed(true);

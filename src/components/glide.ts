@@ -10,8 +10,10 @@ export function useGlide(box: RefObject<HTMLElement | null>, to: string) {
       g = b?.querySelector<HTMLElement>(":scope>.glide");
     if (!b || !g) return;
     const put = (move: boolean) => {
-      const a = b.querySelector<HTMLElement>("a.on");
-      if (!a || !a.offsetHeight) {
+      const a = b.querySelector<HTMLElement>("a.on"),
+        d = a?.closest("details");
+      // قسمها مقفول أو قاعد ينفتح وينقفل: المتصفح يعطي الصفحة ارتفاع حتى وهي مخفية، فيبقى التظليل لحاله فوق الفراغ
+      if (!a || !a.offsetHeight || (d && (!d.open || d.classList.contains("moving")))) {
         g.style.opacity = "0";
         return;
       }
@@ -32,7 +34,12 @@ export function useGlide(box: RefObject<HTMLElement | null>, to: string) {
       else put(false);
     });
     b.querySelectorAll("section").forEach((s) => o.observe(s));
-    return () => o.disconnect();
+    const f = () => put(false);
+    b.addEventListener("folded", f);
+    return () => {
+      o.disconnect();
+      b.removeEventListener("folded", f);
+    };
   }, [box, to]);
   useEffect(
     () => () => {

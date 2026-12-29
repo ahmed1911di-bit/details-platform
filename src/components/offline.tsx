@@ -102,7 +102,7 @@ const Going = ({
         {text}
         {size > 0 && <span className="mut"> ({bytes(size)})</span>}
       </span>
-      <button className="btn s" onClick={stop}>
+      <button type="button" className="btn s" onClick={stop}>
         إيقاف
       </button>
     </div>
@@ -147,10 +147,11 @@ function useGate() {
         <li>افتح ديتيلز من الأيقونة، وسجّل دخولك، وارجع لنفس المكان.</li>
       </ol>
       <div className="row">
-        <button className="btn pri" onClick={() => setGo(null)}>
+        <button type="button" className="btn pri" onClick={() => setGo(null)}>
           تمام
         </button>
         <button
+          type="button"
           className="btn"
           onClick={() => {
             setGo(null);
@@ -184,7 +185,7 @@ export function SaveVideo({ id }: { id: string }) {
     );
   return (
     <>
-      <button className="btn" onClick={() => ask(() => void saveAll([id]))}>
+      <button type="button" className="btn" onClick={() => ask(() => void saveAll([id]))}>
         <Ic n="dl" /> {v ? "كمّل التحميل" : "تحميل للمشاهدة بدون نت"}
       </button>
       {job?.error && (
@@ -254,7 +255,7 @@ export function SaveSection({ list, name }: { list: Piece[]; name: string }) {
     </Link>
   ) : (
     <>
-      <button className="ofrow" onClick={() => ask(() => setSheet(true))}>
+      <button type="button" className="ofrow" onClick={() => ask(() => setSheet(true))}>
         <Ic n="dl" />
         <span className="oft">
           <b>{left.length < list.length ? "حمّل باقي المقاطع" : "حمّل المقاطع"}</b>
@@ -340,6 +341,7 @@ function Choose({
           </p>
         )}
         <button
+          type="button"
           className="btn pri big"
           disabled={!pick.length}
           onClick={() => {
@@ -449,7 +451,7 @@ export function Downloads() {
     return (
       <div className={`ofr ${cur?.id === v.id ? "on" : ""}`} key={v.id} data-vid={v.id}>
         <div className="ofl2">
-          <button className="ofo" disabled={!!why} onClick={() => play(v)}>
+          <button type="button" className="ofo" disabled={!!why} onClick={() => play(v)}>
             <span className="tic t-video">
               <Ic n={why && why !== "part" ? "lock" : why ? "dl" : "play"} />
             </span>
@@ -469,12 +471,13 @@ export function Downloads() {
             </span>
           </button>
           {why === "part" && !busy && (
-            <button className="btn s" onClick={() => void saveAll([v.id])}>
+            <button type="button" className="btn s" onClick={() => void saveAll([v.id])}>
               كمّل
             </button>
           )}
           {!busy && (
             <button
+              type="button"
               className="ofx"
               onClick={() => setDel([v])}
               aria-label={`حذف ${shortTitle(v.title)} من الجهاز`}
@@ -503,7 +506,7 @@ export function Downloads() {
               <Bd>{shortTitle(cur.title)}</Bd>
             </b>
             {next && (
-              <button className="btn s" onClick={() => play(next)}>
+              <button type="button" className="btn s" onClick={() => play(next)}>
                 المقطع التالي <Ic n="next" />
               </button>
             )}
@@ -513,7 +516,7 @@ export function Downloads() {
         last &&
         last.pos < last.duration - 5 &&
         list.length > 1 && (
-          <button className="card ofo ofgo" onClick={() => play(last)}>
+          <button type="button" className="card ofo ofgo" onClick={() => play(last)}>
             <span className="tic t-video">
               <Ic n="play" />
             </span>
@@ -533,6 +536,7 @@ export function Downloads() {
         <div className="ofcs" role="group" aria-label="المواد">
           {all.map(([k, l]) => (
             <button
+              type="button"
               key={k}
               aria-pressed={k === name}
               onClick={(e) => {
@@ -584,7 +588,7 @@ export function Downloads() {
                   </div>
                 ))}
                 {l.length > 1 && (
-                  <button className="ofall" onClick={() => setDel(l)}>
+                  <button type="button" className="ofall" onClick={() => setDel(l)}>
                     <Ic n="trash" /> حذف {pieces(l.length)} من الجهاز
                   </button>
                 )}

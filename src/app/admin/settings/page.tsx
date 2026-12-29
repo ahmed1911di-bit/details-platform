@@ -7,7 +7,9 @@ import { TabLinks } from "@/components/tabs";
 import { Empty, Ic } from "@/components/ui";
 import { db, testimonials } from "@/db";
 import { library } from "@/lib/library";
-import { getSettings } from "@/lib/settings";
+import { getSettings, homeEdit, homeExtra } from "@/lib/settings";
+import { coursesWithHidden } from "@/lib/content";
+import { HomeForm } from "@/components/admin/home-form";
 export const metadata = { title: "إعدادات الموقع" };
 const TABS = [
   ["me", "بياناتي والتواصل"],
@@ -21,6 +23,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   const sp = await searchParams,
     t = TABS.find(([k]) => k === sp.t)?.[0] ?? "me",
     st = await getSettings();
+  const [extra, cs, nSays] =
+    t === "home"
+      ? await Promise.all([homeExtra(), coursesWithHidden(), db.$count(testimonials)])
+      : [{ draft: null, past: [] }, [], 0];
   const says = t === "says" ? await db.select().from(testimonials).orderBy(desc(testimonials.createdAt)) : [],
     assets = t === "home" ? (await library()).map(({ createdAt: _a, error: _e, ...a }) => a) : [];
   return (
@@ -31,7 +37,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
         </Link>
       </Title>
       <TabLinks list={TABS.map(([k, l]) => ({ href: `/admin/settings?t=${k}`, label: l, on: k === t }))} />
-      {(t === "me" || t === "home") && <SiteForm key={t} part={t} site={st.site} assets={assets} />}
+      {t === "me" && <SiteForm site={st.site} />}
+      {t === "home" && (
+        <HomeForm
+          key={JSON.stringify(st.home).length + (extra.past[0]?.at ?? "")}
+          now={homeEdit(st)}
+          draft={extra.draft}
+          past={extra.past.map(({ at, by }) => ({ at, by }))}
+          assets={assets}
+          courses={cs.filter((c) => !c.hidden).map(({ id, name }) => ({ id, name }))}
+          counts={{ says: nSays, faq: st.faq.length }}
+        />
+      )}
       {t === "me" && <OfflineSwitch on={st.offline.on} />}
       {t === "says" && (
         <>

@@ -12,6 +12,7 @@ const IN_PREVIEW = new Set(
   ),
 );
 export async function POST(req: Request, { params }: { params: Promise<{ name: string }> }) {
+  const head: Record<string, string> = {};
   return respond(async () => {
     if (!sameOrigin(req)) throw new ApiError(403, "طلب من خارج الموقع");
     if (!req.headers.get("content-type")?.startsWith("application/json"))
@@ -27,9 +28,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ name: s
       run = () => op(body) as Promise<unknown>;
     const user = canUndo(name) ? await realUser() : null;
     try {
-      return await (user ? undoable(user.id, run) : run());
+      if (!user) return await run();
+      const { r, op: did } = await undoable(user.id, run);
+      // شريط «تراجع» يطلع بعد هذي العملية بس، وإذا فعلًا فيه شي ينرجع
+      if (did) head["x-undo"] = encodeURIComponent(JSON.stringify(did));
+      return r;
     } finally {
       if (op.staff) freshTrees();
     }
-  });
+  }, head);
 }

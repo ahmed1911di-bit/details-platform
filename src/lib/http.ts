@@ -14,9 +14,10 @@ export function sameOrigin(req: Request) {
     return false;
   }
 }
-export async function respond(run: () => Promise<unknown>) {
+export async function respond(run: () => Promise<unknown>, head: Record<string, string> = {}) {
   try {
-    return Response.json(await run(), { headers: { "cache-control": "no-store" } });
+    const r = await run();
+    return Response.json(r, { headers: { "cache-control": "no-store", ...head } });
   } catch (e) {
     if (e instanceof ApiError) return Response.json({ error: e.message, ...e.data }, { status: e.status });
     console.error(e);

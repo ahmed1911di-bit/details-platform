@@ -4,13 +4,13 @@ import { BankExams, BankFree, BankTools, BankList, type Row } from "@/components
 import { Denied, guard, Title } from "@/components/admin/guard";
 import { Filters } from "@/components/course-client";
 import { TabLinks } from "@/components/tabs";
-import { Bd, Empty, Ic } from "@/components/ui";
+import { Bar, Bd, Empty, Ic } from "@/components/ui";
 import { bankStats, db, items, questions, quizzes, pastExams } from "@/db";
 import { chapterNames, examsOf, examSize } from "@/lib/bank";
 import { coursesWithHidden } from "@/lib/content";
 import { questionsN, results } from "@/lib/fmt";
 import { javaOn } from "@/lib/jgrade";
-import { DIFF_KEYS, DIFFS, LEVEL_KEYS, LEVELS, QKIND, QKINDS } from "@/lib/labels";
+import { DIFF_KEYS, DIFFS, kindOf, LEVEL_KEYS, LEVELS, QKIND, QKINDS } from "@/lib/labels";
 import { library } from "@/lib/library";
 import { contentOf } from "@/lib/question";
 
@@ -70,6 +70,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       .select({
         ch: questions.chapter,
         n: sql<number>`count(*)::int`,
+        off: sql<number>`count(*) filter (where not live)::int`,
+        noex: sql<number>`count(*) filter (where explanation = '')::int`,
+        nohint: sql<number>`count(*) filter (where hint = '')::int`,
+        easy: sql<number>`count(*) filter (where diff = 'easy')::int`,
+        mid: sql<number>`count(*) filter (where diff = 'mid')::int`,
+        hard: sql<number>`count(*) filter (where diff = 'hard')::int`,
       })
       .from(questions)
       .where(base)
@@ -90,7 +96,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       .where(eq(items.courseId, c.id))
       .orderBy(desc(items.createdAt)),
   ]);
-  const all = sum.reduce((n, x) => n + x.n, 0),
+  const tot = (k: "n" | "off" | "noex" | "nohint" | "easy" | "mid" | "hard") =>
+      sum.reduce((n, x) => n + x[k], 0),
+    all = tot("n"),
     chapters = [...new Set([...names.keys(), ...sum.flatMap((x) => (x.ch === null ? [] : [x.ch]))])]
       .sort((a, b) => a - b)
       .map((n) => ({ n, t: names.get(n) ?? "" })),
@@ -186,7 +194,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
     .from(bankStats)
     .groupBy(bankStats.questionId)
     .as("st");
-  const [rows, [{ n }], lib, lessons] = await Promise.all([
+  const [rows, [{ n }], lib, lessons, kinds, wrong] = await Promise.all([
     db
       .select({
         q: questions,
@@ -220,7 +228,30 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       .from(items)
       .where(and(eq(items.courseId, c.id), inArray(items.type, ["video", "text"])))
       .orderBy(asc(items.title)),
+    db
+      .select({ type: questions.type, look: questions.look, n: sql<number>`count(*)::int` })
+      .from(questions)
+      .where(base)
+      .groupBy(questions.type, questions.look),
+    // أغلب الطلاب يغلطون فيها: انحلت 3 مرات على الأقل والصح أقل من النص
+    db.execute<{ n: number }>(sql`select count(*)::int as n from (
+      select s.question_id from bank_stats s join questions q on q.id = s.question_id
+      where q.course_id = ${c.id} and q.deleted_at is null
+      group by 1 having sum(s.seen) >= 3 and sum(s.sum) / sum(s.seen) < 0.5) x`),
   ]);
+  const byKind = QKINDS.map((k) => ({
+      k,
+      n: kinds.filter((x) => kindOf(x) === k).reduce((a, x) => a + x.n, 0),
+    })).filter((x) => x.n),
+    todo = (
+      [
+        [wrong[0]?.n ?? 0, "سؤال أغلب الطلاب يغلطون فيه", { sort: "hard" }],
+        [tot("noex"), "بدون توضيح", { show: "noex" }],
+        [tot("nohint"), "بدون تلميح", { show: "nohint" }],
+        [tot("off"), "مخفي عن الطلاب", { show: "off" }],
+        [sum.find((x) => x.ch === null)?.n ?? 0, "بدون تشابتر", { ch: "none" }],
+      ] as [number, string, SP][]
+    ).filter(([k]) => k);
   const keep = { quiz: f.quiz, exam: f.exam, sec: f.sec },
     pages = Math.ceil(n / PER),
     list: Row[] = rows.map(({ q, n, p, used, exams }) => ({
@@ -240,6 +271,51 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   return (
     <>
       {head}
+      {!picking && all > 0 && (
+        <details className="card fold1">
+          <summary>
+            <Ic n="chart" />
+            <b>وش في البنك، ووش يحتاج منك</b>
+            <span className="chev">
+              <Ic n="chev" />
+            </span>
+          </summary>
+          <div className="bkov">
+            {todo.length > 0 && (
+              <div>
+                <h3>يحتاج منك</h3>
+                {todo.map(([k, t, to]) => (
+                  <Link key={t} className="ivr" href={link(to)}>
+                    <span>{t}</span>
+                    <b>{k}</b>
+                    <Ic n="next" />
+                  </Link>
+                ))}
+              </div>
+            )}
+            <div>
+              <h3>أنواع الأسئلة</h3>
+              {byKind.map((x) => (
+                <Link key={x.k} className="bkb" href={link({ kind: x.k })}>
+                  <span>{QKIND[x.k]}</span>
+                  <b>{x.n}</b>
+                  <Bar p={Math.round((x.n / Math.max(...byKind.map((y) => y.n))) * 100)} />
+                </Link>
+              ))}
+            </div>
+            <div>
+              <h3>الصعوبة</h3>
+              {DIFF_KEYS.map((k) => (
+                <Link key={k} className="bkb" href={link({ diff: k })}>
+                  <span>{DIFFS[k].label}</span>
+                  <b>{tot(k)}</b>
+                  <Bar p={Math.round((tot(k) / all) * 100)} />
+                </Link>
+              ))}
+            </div>
+          </div>
+        </details>
+      )}
       {!picking && (
         <div className="row">
           <BankFree courseId={c.id} chapters={chapters} on={c.bankFree} />
@@ -257,7 +333,25 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         ch={f.ch && f.ch !== "none" ? +f.ch : null}
         picking={!!target}
       />
-      <details className="bkfil" open={[f.ch, kind, level, diff, f.src, f.show, f.sort].some(Boolean)}>
+      {chapters.length > 0 && (
+        <TabLinks
+          cls="fchips"
+          label="التشابتر"
+          list={[
+            { href: link({ ...f, ch: "", page: "" }), label: <>كل التشابترز</>, on: !f.ch },
+            ...chapters.map((x) => ({
+              href: link({ ...f, ch: String(x.n), page: "" }),
+              label: (
+                <>
+                  <bdi dir="ltr">CH {x.n}</bdi> <b>{sum.find((s) => s.ch === x.n)?.n ?? 0}</b>
+                </>
+              ),
+              on: f.ch === String(x.n),
+            })),
+          ]}
+        />
+      )}
+      <details className="bkfil" open={[kind, level, diff, f.src, f.show, f.sort].some(Boolean)}>
         <summary>
           <Ic n="list" /> فلترة الأسئلة
           <span className="chev">

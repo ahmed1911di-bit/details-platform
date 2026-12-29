@@ -4898,10 +4898,6 @@ main p > a:not(.btn) {
   border-top-color: var(--pri);
 }
 /* الانتقال بين الأسئلة */
-.slide.sliding {
-  overflow: clip;
-  overflow-clip-margin: 14px;
-}
 .slide,
 .slide > div,
 .ppanels {
@@ -4914,16 +4910,6 @@ main p > a:not(.btn) {
 /* الأقسام القصيرة ما تخلي الصفحة تنط لفوق */
 .ppanels {
   min-height: 50svh;
-}
-.going {
-  position: absolute;
-  inset-inline: 0;
-  top: 0;
-  pointer-events: none;
-}
-.going * {
-  animation: none !important;
-  transition: none !important;
 }
 .slide > div > .card {
   margin-bottom: 0;
@@ -5495,7 +5481,7 @@ button.pck:active {
   background: var(--pri2);
   font-weight: 700;
 }
-.mnb a.on svg.i {
+.mnb a.on > svg.i {
   color: var(--prit);
 }
 .mnb > .btn {
@@ -6315,6 +6301,7 @@ main {
 }
 .side section > a,
 .mnb section > a,
+.mnb section > button,
 .mgr a {
   position: relative;
   transition: color 0.2s;
@@ -7418,43 +7405,52 @@ summary.pexh {
   justify-content: center;
 }
 /* السطر الطويل ينزل لسطر ثاني تحت بدايته، بدل ما يختفي على جنب */
+/* الكود ما يتكسر: السطر الطويل يبقى سطر واحد، والمربع نفسه ينسحب يمين ويسار، ورقم السطر ثابت.
+   الظل على اليمين يطلع بس إذا باقي كود ما بان */
 .cb {
-  overflow-x: hidden;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  background:
+    linear-gradient(to left, var(--cbg) 40%, transparent) right / 48px 100% no-repeat local,
+    linear-gradient(to left, light-dark(rgba(20, 24, 60, 0.2), rgba(0, 0, 0, 0.75)), transparent) right / 16px
+      100% no-repeat scroll,
+    var(--cbg);
 }
 .cb .cbl,
 .bk .cb .cbl {
-  min-width: 0;
+  min-width: 100%;
   line-height: 1.75;
   align-items: flex-start;
   padding-block: 1px;
 }
 .cb .cbn {
+  position: sticky;
+  left: 0;
+  z-index: 1;
   width: 44px;
+  background: var(--cbg);
 }
 .cb .cbt {
-  flex: 1;
-  min-width: 0;
-  padding-right: 8px;
-  padding-left: calc((var(--in, 0) + 2) * 1ch);
-  text-indent: calc((var(--in, 0) + 2) * -1ch);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  flex: 1 0 auto;
+  padding-inline: 8px 20px;
+  white-space: pre;
   tab-size: 4;
 }
 .cb .cbt .cbt {
   padding: 0;
-  text-indent: inherit;
 }
 .cb textarea {
-  max-width: 100%;
+  max-width: 78vw;
 }
 .cb .cbl:has(textarea) .cbn,
 .cb .cbl:has(.blk) .cbn {
   padding-top: 7px;
 }
 .cb .blk {
-  text-indent: 0;
-  max-width: 100%;
+  max-width: 78vw;
   margin-block: 2px;
 }
 @media (max-width: 760px) {
@@ -7462,8 +7458,13 @@ summary.pexh {
     font-size: 13px;
   }
   .cb .cbn {
-    width: 38px;
-    padding-right: 10px;
+    width: 32px;
+    padding-right: 8px;
+  }
+}
+@media (max-width: 430px) {
+  .cb {
+    font-size: 12.5px;
   }
 }
 
@@ -7572,3 +7573,823 @@ body:has([data-done]) .lnear .nx {
 .empty.nw {
   animation: rise 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }
+
+/* ---------- نافذة «أضف للخطة» ---------- */
+.kindg {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 10px;
+}
+.kindg button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.kindg button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (hover: hover) {
+  .kindg button:not(:disabled):hover {
+    border-color: var(--acct);
+  }
+}
+.kindg b,
+.kindg small {
+  display: block;
+}
+.kindg small {
+  color: var(--mut);
+  font-size: 14px;
+}
+.tpk {
+  display: grid;
+  gap: 12px;
+}
+.tpl {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  max-height: 46dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.tpl > p {
+  margin: 0;
+  padding: 18px;
+}
+.tpl details + details {
+  border-top: 1px solid var(--line);
+}
+.tpl summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 14px;
+  list-style: none;
+  cursor: pointer;
+}
+.tpl summary::-webkit-details-marker {
+  display: none;
+}
+.tpl summary b {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.tpg {
+  padding: 4px 14px 12px;
+}
+.tpg .chkrow > span:last-child {
+  overflow-wrap: anywhere;
+}
+.tpg small,
+.stpi small {
+  display: block;
+  color: var(--mut);
+  font-size: 13px;
+}
+.tpg .tic,
+.stpi .tic {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+.tpf {
+  display: grid;
+  gap: 4px;
+}
+.stpi {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+}
+.stpi > span:not(.tic) {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.stpi + .btn {
+  margin-top: 8px;
+}
+/* الخطوة اللي وصلها، والمقفلة */
+.pstep .here {
+  display: inline-block;
+  margin-bottom: 2px;
+  padding: 0 10px;
+  border-radius: 99px;
+  background: var(--ks, var(--pri2));
+  color: var(--kt, var(--prit));
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+}
+.pstep.lk > details {
+  background: var(--card2);
+  box-shadow: none;
+}
+.pstep.lk summary b {
+  color: var(--mut);
+}
+.pstep.lk summary {
+  cursor: default;
+}
+.pstep.lk .pck {
+  background: var(--card2);
+  color: var(--mut);
+  cursor: default;
+}
+.pck svg.i {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- تفاصيل: اسم وقيمته (الأجهزة، روابط المجموعات، الفواتير) ---------- */
+.kv {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
+  gap: 0 24px;
+  margin: 0;
+}
+.kv > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.kv dt {
+  color: var(--mut);
+  font-size: 14px;
+  flex: none;
+}
+.kv dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+.devc + .devc,
+.devc {
+  border-top: 1px solid var(--line);
+}
+.devc > summary,
+.glk > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  list-style: none;
+  cursor: pointer;
+}
+.devc > summary::-webkit-details-marker,
+.glk > summary::-webkit-details-marker {
+  display: none;
+}
+.devt,
+.glt {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.devt b,
+.devt small,
+.glt b,
+.glt small {
+  display: block;
+}
+.devt small,
+.glt small {
+  color: var(--mut);
+  font-size: 14px;
+}
+.devb {
+  padding: 2px 0 16px;
+}
+.glc {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.glb {
+  display: grid;
+  gap: 14px;
+  padding-top: 12px;
+}
+.glb p {
+  margin: 0;
+}
+.glu {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card2);
+}
+.glu a {
+  flex: 1;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+/* وقت «تراجع» الباقي */
+.abar.tmp {
+  overflow: hidden;
+}
+.abar .left {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--pri);
+  transform-origin: right;
+  animation: left12 12s linear forwards;
+}
+.abar:has(:focus-visible) .left,
+.abar .left.hold {
+  animation-play-state: paused;
+}
+@media (hover: hover) {
+  .abar:hover .left {
+    animation-play-state: paused;
+  }
+}
+@keyframes left12 {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* ---------- الرئيسية القابلة للتعديل ---------- */
+.hpic {
+  width: 100%;
+  max-height: 460px;
+  object-fit: cover;
+  border-radius: 22px;
+  display: block;
+}
+.hstat {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 24px;
+  margin: 0;
+}
+.hstat > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+.hstat dd {
+  margin: 0;
+  font-size: clamp(34px, 5vw, 52px);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--prit);
+}
+.hstat dt {
+  color: var(--mut);
+}
+.topbar {
+  position: relative;
+  z-index: 3;
+  background: light-dark(#067a52, #0b5f42);
+  color: #fff;
+}
+.topbar .wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+}
+.topbar span {
+  flex: 1;
+  text-align: center;
+  padding: 8px 0;
+}
+.topbar a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+  padding: 10px 6px;
+}
+.topbar button {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  display: grid;
+  place-items: center;
+}
+.pvbar.dfb > b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+/* أسهم الترتيب */
+.arw {
+  display: inline-flex;
+  flex: none;
+}
+.arw button {
+  width: 40px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--mut);
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+}
+.arw button:hover:not(:disabled) {
+  background: var(--card2);
+  color: var(--ink);
+}
+.arw button:disabled {
+  opacity: 0.25;
+}
+.hs {
+  border-bottom: 1px solid var(--line);
+}
+.hs:last-child {
+  border: 0;
+}
+.hsr {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+}
+.hsn {
+  flex: 1;
+  min-width: 0;
+}
+button.hsn {
+  position: relative;
+  text-align: start;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  padding: 8px 0;
+  padding-inline-end: 34px;
+  min-height: 52px;
+}
+button.hsn > svg.i {
+  position: absolute;
+  inset-inline-end: 8px;
+  top: calc(50% - 9px);
+  width: 18px;
+  height: 18px;
+  color: var(--mut);
+}
+.hsn small {
+  display: block;
+  font-size: 13.5px;
+}
+.hs.no .hsn b,
+.hs.no .hsn small {
+  opacity: 0.55;
+}
+.warnt {
+  color: var(--warn);
+}
+.hse {
+  padding: 4px 0 18px;
+}
+.hl {
+  display: grid;
+  gap: 14px;
+}
+.hlr {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.hlr textarea {
+  min-height: 0;
+}
+.hpv {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  border-radius: 14px;
+  margin-bottom: 10px;
+}
+.gpv {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card2);
+}
+.gpv b {
+  color: var(--acct);
+  font-size: 18px;
+}
+.gpv span {
+  color: var(--mut);
+  font-size: 14.5px;
+}
+
+/* ---------- مجلدات مكتبة الوسائط ---------- */
+.fgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(170px, 46%), 1fr));
+  gap: 12px;
+}
+.fcard {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  text-align: start;
+  padding: 14px;
+  min-height: 112px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+}
+.fcard:hover {
+  background: var(--card2);
+}
+.fcard > svg.i {
+  width: 28px;
+  height: 28px;
+  color: var(--prit);
+  margin-bottom: 4px;
+}
+.fcard b {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.fcard small {
+  font-size: 13.5px;
+}
+.fcard small > span {
+  display: block;
+}
+.fcard.new {
+  border-style: dashed;
+  background: none;
+  color: var(--mut);
+}
+.mpath {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mpath nav {
+  gap: 6px;
+  min-width: 0;
+}
+.mpath nav > svg.i {
+  width: 14px;
+  height: 14px;
+  color: var(--mut);
+}
+.mpath nav button {
+  border: 0;
+  background: none;
+  color: var(--acct);
+  font: inherit;
+  min-height: 44px;
+  padding: 0 2px;
+}
+.mdb {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  padding: 0;
+}
+.mdb .nm > .xs {
+  display: block;
+}
+.mdb .nm > .xs svg.i {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+.mdb > svg.go {
+  align-self: center;
+  color: var(--mut);
+  width: 18px;
+  height: 18px;
+}
+.mvl {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  max-height: 46dvh;
+  overflow-y: auto;
+}
+.mvl button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.mvl button:last-child {
+  border-bottom: 0;
+}
+.mvl button.in {
+  padding-inline-start: 40px;
+}
+.mvl button:hover:not(:disabled) {
+  background: var(--card2);
+}
+.mvl button > svg.i {
+  color: var(--prit);
+  flex: none;
+}
+.uses {
+  margin: 4px 0 0;
+  padding-inline-start: 20px;
+}
+.mpv {
+  width: 100%;
+  height: 62dvh;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+/* ---------- الفواتير ---------- */
+.inv {
+  padding: clamp(18px, 3vw, 34px);
+}
+.inv > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding-bottom: 18px;
+  border-bottom: 2px solid var(--ink);
+}
+.inv > header > div:first-child {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.ino {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  font-size: 14px;
+}
+.ino b {
+  font-size: 24px;
+  line-height: 1.3;
+}
+.iwho {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 16px 24px;
+  margin: 18px 0 22px;
+}
+.iwho dt {
+  color: var(--mut);
+  font-size: 14px;
+}
+.iwho dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.iwho dd.mut {
+  font-weight: 400;
+}
+.inv table {
+  width: 100%;
+}
+.inv td small {
+  display: block;
+}
+.inv th.num,
+.inv td.num {
+  text-align: end;
+  white-space: nowrap;
+}
+.inv .tot td {
+  font-size: 19px;
+  font-weight: 700;
+  border-top: 2px solid var(--ink);
+  border-bottom: 0;
+}
+.inv .bck td {
+  color: var(--warn);
+  border-bottom: 0;
+}
+.invw {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .invw {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ivl {
+  padding: 4px 18px 8px;
+}
+.ivl h3 {
+  margin: 14px 0 2px;
+  font-size: 15px;
+  color: var(--mut);
+}
+.ivr {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  color: inherit;
+}
+.ivl > div:last-child .ivr,
+.ivr:last-child:not(.ivl .ivr) {
+  border-bottom: 0;
+}
+.ivr:hover b {
+  color: var(--acct);
+}
+.ivr > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ivr small {
+  display: block;
+  font-size: 14px;
+}
+.ivs {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  flex: none;
+}
+.ivs .off {
+  text-decoration: line-through;
+  color: var(--mut);
+}
+.ivr > svg.i {
+  width: 18px;
+  height: 18px;
+  color: var(--mut);
+  flex: none;
+}
+.ivf {
+  display: grid;
+  gap: 14px;
+  padding-top: 14px;
+}
+.ivf .card.filters {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+}
+@media print {
+  .adm > :not(.stackg),
+  .side,
+  .crumbs {
+    display: none !important;
+  }
+  .adm,
+  .invw {
+    display: block;
+  }
+  .inv {
+    padding: 0;
+    color: #000;
+  }
+  body {
+    color-scheme: light;
+  }
+  @page {
+    size: A4;
+    margin: 18mm;
+  }
+}
+.bkov {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 22px 32px;
+  padding-top: 16px;
+}
+.bkov h3 {
+  margin: 0 0 6px;
+}
+.bkov .ivr {
+  min-height: 48px;
+}
+.bkb {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 7px 0;
+  color: inherit;
+}
+.bkb > :last-child {
+  grid-column: 1 / -1;
+}
+.qtx > img {
+  width: 56px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  flex: none;
+}
+.hln {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--pri2);
+  color: var(--prit);
+}
+@media (max-width: 560px) {
+  .abar.sel > b {
+    flex: 1 0 60%;
+  }
+  .abar.sel .btn {
+    flex: 1 1 40%;
+    padding-inline: 10px;
+  }
+}
+.phere {
+  display: block;
+  width: fit-content;
+  padding: 1px 10px;
+  margin-bottom: 4px;
+  border-radius: 99px;
+  background: var(--pri2);
+  color: var(--prit);
+  font-size: 13.5px;
+  font-weight: 700;
+  font-style: normal;
+}
+/* جدول أعمدته كثيرة: بين الجوال والشاشة العريضة كل صف يصير شبكة بدل ما ينقص آخره */
+@media (min-width: 601px) and (max-width: 1240px) {
+  .stack.wide thead {
+    display: none;
+  }
+  .stack.wide tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 6px 20px;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--line);
+    align-items: center;
+  }
+  .stack.wide td {
+    border: 0;
+    padding: 0;
+    text-align: start;
+  }
+  .stack.wide td[data-l]::before {
+    content: attr(data-l);
+    display: block;
+    color: var(--mut);
+    font-size: 13.5px;
+  }
+}
+.badge { font-style: normal; }

@@ -58,7 +58,8 @@ export function Player({
   track,
   duration = 0,
 }: {
-  source: { itemId: string; mediaId?: string } | { introId: string } | { savedId: string };
+  source:
+    { itemId: string; mediaId?: string } | { introId: string } | { savedId: string } | { assetId: string };
   title: string;
   stamps?: Stamp[];
   start?: number;
@@ -89,7 +90,9 @@ export function Player({
       ? source.introId
       : "savedId" in source
         ? source.savedId
-        : `${source.itemId}/${source.mediaId ?? ""}`;
+        : "assetId" in source
+          ? source.assetId
+          : `${source.itemId}/${source.mediaId ?? ""}`;
   const speed = useRef(1);
   useEffect(() => {
     speed.current = keptRate();
@@ -141,7 +144,9 @@ export function Player({
           ? { url: localUrl(mine.id), duration: mine.duration }
           : "introId" in source
             ? await call("introVideo", { mediaId: source.introId })
-            : await call("video", source as { itemId: string; mediaId?: string });
+            : "assetId" in source
+              ? await call("mediaOpen", { id: source.assetId })
+              : await call("video", source as { itemId: string; mediaId?: string });
         const v = vid.current;
         if (!v) return;
         const { default: H } = await import("hls.js");
@@ -401,13 +406,14 @@ export function Player({
       />
       {(state === "loading" || (wait && on)) && <span className="spin" />}
       {(state === "idle" || (state === "ready" && !on)) && (
-        <button className="big" onClick={toggle} aria-label="تشغيل">
+        <button type="button" className="big" onClick={toggle} aria-label="تشغيل">
           <Ic n="play" />
         </button>
       )}
       {state === "ready" &&
         [-step, step].map((d) => (
           <button
+            type="button"
             key={d < 0 ? "bk" : "fw"}
             className={`jump ${d < 0 ? "bk" : "fw"}`}
             onClick={() => jump(d)}
@@ -439,7 +445,7 @@ export function Player({
           </div>
         </div>
         <div className="row">
-          <button onClick={toggle} aria-label={on ? "إيقاف مؤقت" : "تشغيل"}>
+          <button type="button" onClick={toggle} aria-label={on ? "إيقاف مؤقت" : "تشغيل"}>
             <Ic n={on ? "pause" : "play"} />
           </button>
           <span className="tm">
@@ -507,7 +513,11 @@ export function Player({
               ))}
             </select>
           )}
-          <button onClick={() => void fullscreen()} aria-label={full ? "خروج من ملء الشاشة" : "ملء الشاشة"}>
+          <button
+            type="button"
+            onClick={() => void fullscreen()}
+            aria-label={full ? "خروج من ملء الشاشة" : "ملء الشاشة"}
+          >
             <svg className="i" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "none" }}>
               <path
                 d={full ? "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" : "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"}
@@ -532,6 +542,7 @@ export function Stamps({ list, files }: { list: Stamp[]; files: string[] }) {
     <div className="stamps">
       {list.map((s, i) => (
         <button
+          type="button"
           key={s.sec}
           className={i === cur && t > 0 ? "on" : ""}
           onClick={() => {

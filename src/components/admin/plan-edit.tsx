@@ -2,18 +2,22 @@
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { PlanStep } from "@/db/schema";
-import { count } from "@/lib/fmt";
-import { PRI } from "@/lib/labels";
+import { elements, minutesN } from "@/lib/fmt";
+import { PRI, shortTitle, STEP_KINDS } from "@/lib/labels";
+import { chapterIn, isHead } from "@/lib/plan";
 import { call, Confirm, useAct } from "../client";
 import { swap } from "../motion";
 import { PreviewBtn } from "../preview";
-import { Bd, Ic } from "../ui";
+import type { IconName } from "../icons";
+import { Bd, Ic, TypeIcon } from "../ui";
 import { useClose } from "./forms";
-import { LessonPick } from "./quiz-options";
+import { BankPick, fromTemplate, PlanAdd, TEMPLATES, TreePick, type PickSec, type Tpl } from "./plan-pick";
 import { RichArea } from "./text-tools";
 
-export function PlanNew({ courseId }: { courseId: string }) {
+type Banks = { ch: number; n: number }[];
+export function PlanNew({ courseId, secs, banks }: { courseId: string; secs: PickSec[]; banks: Banks }) {
   const [t, setT] = useState(""),
+    [tpl, setTpl] = useState<Tpl>("blank"),
     { busy, run } = useAct(),
     r = useRouter(),
     close = useClose();
@@ -22,7 +26,11 @@ export function PlanNew({ courseId }: { courseId: string }) {
       className="form"
       onSubmit={async (e) => {
         e.preventDefault();
-        const x = await run(() => call("planSave", { courseId, title: t }), undefined, false);
+        const x = await run(
+          () => call("planSave", { courseId, title: t, steps: fromTemplate(tpl, secs, banks) }),
+          undefined,
+          false,
+        );
         if (x) {
           close?.();
           r.push(`/admin/plans/${x.id}`);
@@ -41,8 +49,33 @@ export function PlanNew({ courseId }: { courseId: string }) {
           autoFocus
         />
       </label>
+      <fieldset className="svq">
+        <legend>ابدأ من</legend>
+        {(Object.keys(TEMPLATES) as Tpl[]).map((k) => {
+          const n = fromTemplate(k, secs, banks).filter((s) => !isHead(s)).length;
+          return (
+            <label className="chkrow" key={k}>
+              <input
+                type="radio"
+                name="tpl"
+                checked={tpl === k}
+                disabled={k !== "blank" && n < 2}
+                onChange={() => setTpl(k)}
+              />
+              <span>
+                <b>{TEMPLATES[k].label}</b>
+                <small className="mut" style={{ display: "block" }}>
+                  {TEMPLATES[k].d}
+                </small>
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
       <div>
-        <button className={`btn pri ${busy ? "busy" : ""}`}>التالي: اكتب الخطوات</button>
+        <button className={`btn pri ${busy ? "busy" : ""}`}>
+          {tpl === "blank" ? "التالي: أضف الخطوات" : "سوّ الخطة وأعدلها"}
+        </button>
       </div>
     </form>
   );
@@ -54,24 +87,46 @@ type P = {
   intro: string;
   steps: PlanStep[];
   sectionId: string | null;
+  ordered: boolean;
 };
 /** محرر الخطة: مقدمة، ثم خطوات كل وحدة لها عنوان وشرح ودروس */
 export function PlanEditor({
   p,
   sections,
-  lessons,
+  secs,
+  banks,
 }: {
   p: P;
   sections: { id: string; title: string }[];
-  lessons: { id: string; title: string }[];
+  secs: PickSec[];
+  banks: Banks;
 }) {
   const [v, setV] = useState(p),
     [open, setOpen] = useState<number | null>(null),
     [del, setDel] = useState(false),
+    [pick, setPick] = useState<number | null>(null),
     { busy, run } = useAct(),
     r = useRouter(),
     list = useRef<HTMLFormElement>(null),
     way = useRef<[number, number] | null>(null);
+  const all = new Map(secs.flatMap((s) => s.groups.flatMap((g) => g.items.map((i) => [i.id, i] as const))));
+  const about = (s: PlanStep) => {
+    const sec = s.itemIds.reduce((a, x) => a + (all.get(x)?.sec ?? 0), 0),
+      min = s.min ?? Math.round(sec / 60);
+    return [
+      s.pri && PRI[s.pri],
+      s.itemIds.length > 0 && elements(s.itemIds.length),
+      s.bank && `${s.bank.n} من بنك Chapter ${s.bank.ch}`,
+      min > 0 && minutesN(min),
+      s.text && "فيها شرح",
+    ]
+      .filter(Boolean)
+      .join("، ");
+  };
+  const kind = (s: PlanStep) =>
+    s.kind ??
+    (isHead(s) ? "head" : s.itemIds.length ? "lessons" : chapterIn(s.title) !== null ? "chapter" : "task");
+  let no = 0;
   const put = (k: number, x: Partial<PlanStep>) =>
     setV({ ...v, steps: v.steps.map((s, i) => (i === k ? { ...s, ...x } : s)) });
   const move = (k: number, d: number) => {
@@ -102,6 +157,7 @@ export function PlanEditor({
               body: v.intro,
               steps: v.steps,
               sectionId: v.sectionId,
+              ordered: v.ordered,
             }),
           "تم حفظ الخطة",
         );
@@ -156,21 +212,15 @@ export function PlanEditor({
               aria-expanded={open === k}
               onClick={() => setOpen(open === k ? null : k)}
             >
-              <span className="secn">{k + 1}</span>
+              <span className="tic" title={STEP_KINDS[kind(s)].label}>
+                <Ic n={STEP_KINDS[kind(s)].icon as IconName} />
+              </span>
               <span>
                 <b>
-                  <Bd>{s.title || "خطوة بدون عنوان"}</Bd>
+                  {kind(s) !== "head" && `${++no}. `}
+                  <Bd>{s.title || "بدون عنوان"}</Bd>
                 </b>
-                <small>
-                  {[
-                    s.pri && PRI[s.pri],
-                    s.text && "فيها شرح",
-                    s.itemIds.length > 0 &&
-                      `${count(s.itemIds.length, "درس مرتبط", "درسان", "دروس مرتبطة", "درسًا مرتبطًا")}`,
-                  ]
-                    .filter(Boolean)
-                    .join("، ") || "فاضية، تطلع كعنوان يجمع اللي تحته"}
-                </small>
+                <small>{[STEP_KINDS[kind(s)].label, about(s)].filter(Boolean).join("، ")}</small>
               </span>
               <span className="chev">
                 <Ic n="chev" />
@@ -212,66 +262,136 @@ export function PlanEditor({
           {open === k && (
             <div className="form" data-grow="" style={{ padding: "4px 16px 18px" }}>
               <label>
-                عنوان الخطوة
+                {kind(s) === "head" ? "العنوان" : "عنوان الخطوة"}
                 <input
                   value={s.title}
                   onChange={(e) => put(k, { title: e.target.value })}
                   maxLength={200}
                   dir="auto"
-                  placeholder="Chapter 3"
+                  placeholder={
+                    kind(s) === "head" ? "اليوم الأول" : kind(s) === "task" ? "لخّص التشابتر" : "Chapter 3"
+                  }
                 />
-                <span className="xs mut">إذا كتبت رقم التشابتر يطلع له زر يفتحه ومعه نسبة إنجازه.</span>
+                {kind(s) === "chapter" && (
+                  <span className="xs mut">
+                    رقم التشابتر في العنوان يطلع له زر يفتحه، ومعه نسبة إنجاز الطالب.
+                  </span>
+                )}
               </label>
-              <div>
-                <span style={{ display: "block", marginBottom: 6, fontWeight: 500 }}>أولويتها</span>
-                <div className="row" style={{ gap: 6 }}>
-                  {([1, 2, 3] as const).map((n) => (
-                    <button
-                      type="button"
-                      key={n}
-                      className="btn pick"
-                      data-dirty="1"
-                      aria-pressed={s.pri === n}
-                      onClick={() => put(k, { pri: s.pri === n ? undefined : n })}
-                    >
-                      {PRI[n]}
+              {kind(s) !== "head" && (
+                <>
+                  {s.bank && <BankPick banks={banks} v={s.bank} set={(bank) => put(k, { bank })} />}
+                  <fieldset className="svq">
+                    <legend>المحتوى</legend>
+                    {s.itemIds.map((x) => {
+                      const i = all.get(x);
+                      return (
+                        <div className="stpi" key={x}>
+                          {i ? <TypeIcon t={i.type} /> : <Ic n="x" />}
+                          <span>
+                            <Bd>{i ? shortTitle(i.title) : "عنصر محذوف"}</Bd>
+                            {i?.soon && <small>ما نزل للحين، يطلع للطالب «قريبًا»</small>}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn icon"
+                            data-dirty="1"
+                            aria-label={`شيل ${i?.title ?? "العنصر"}`}
+                            onClick={() => put(k, { itemIds: s.itemIds.filter((y) => y !== x) })}
+                          >
+                            <Ic n="x" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                    <button type="button" className="btn" onClick={() => setPick(k)}>
+                      <Ic n="plus" /> {s.itemIds.length ? "غيّر المحتوى" : "اختر مقاطع أو لابات أو كويزات"}
                     </button>
-                  ))}
-                </div>
-                <span className="xs mut">
-                  ليلة الاختبار يطلع للطالب الأساسي بس، و3 أيام الأساسي والمهم، وأسبوع كل شيء.
-                </span>
-              </div>
-              <RichArea
-                label="شرح الخطوة"
-                value={s.text}
-                set={(text) => put(k, { text })}
-                rows={6}
-                hint="وش يذاكر، ووش يترك، وكم ياخذ وقت"
-              />
-              <LessonPick
-                list={lessons}
-                on={s.itemIds}
-                set={(itemIds) => put(k, { itemIds })}
-                title="دروس الخطوة (اختياري)"
-              />
+                  </fieldset>
+                  <RichArea
+                    label="شرح الخطوة"
+                    value={s.text}
+                    set={(text) => put(k, { text })}
+                    rows={5}
+                    hint="وش يذاكر، ووش يترك"
+                  />
+                  <div>
+                    <span style={{ display: "block", marginBottom: 6, fontWeight: 500 }}>أولويتها</span>
+                    <div className="row" style={{ gap: 6 }}>
+                      {([1, 2, 3] as const).map((n) => (
+                        <button
+                          type="button"
+                          key={n}
+                          className="btn pick"
+                          data-dirty="1"
+                          aria-pressed={s.pri === n}
+                          onClick={() => put(k, { pri: s.pri === n ? undefined : n })}
+                        >
+                          {PRI[n]}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="xs mut">
+                      ليلة الاختبار يطلع للطالب الأساسي بس، و3 أيام الأساسي والمهم، وأسبوع كل شيء.
+                    </span>
+                  </div>
+                  <label>
+                    كم تاخذ بالدقايق؟ (اختياري)
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={1000}
+                      value={s.min ?? ""}
+                      placeholder="من مدة المقاطع"
+                      onChange={(e) =>
+                        put(k, { min: Math.min(1000, Math.max(0, Math.round(+e.target.value))) || undefined })
+                      }
+                    />
+                  </label>
+                </>
+              )}
             </div>
           )}
         </div>
       ))}
+      {!v.steps.length && <div className="card empty">الخطة فاضية. اضغط «أضف للخطة» واختر وش أول خطوة.</div>}
       <div>
-        <button
-          type="button"
-          data-dirty="1"
-          className="btn"
-          onClick={() => {
-            setV({ ...v, steps: [...v.steps, { title: "", text: "", itemIds: [] }] });
-            setOpen(v.steps.length);
+        <PlanAdd
+          secs={secs}
+          banks={banks}
+          onAdd={(l, show) => {
+            setV({ ...v, steps: [...v.steps, ...l].slice(0, 60) });
+            setOpen(show ? v.steps.length : null);
           }}
-        >
-          <Ic n="plus" /> خطوة جديدة
-        </button>
+        />
       </div>
+      {pick !== null && (
+        <TreePick
+          title="محتوى الخطوة"
+          secs={secs}
+          on={v.steps[pick].itemIds}
+          yes={(n) => `حط ${elements(n)} في الخطوة`}
+          onClose={() => setPick(null)}
+          onDone={(itemIds) => {
+            put(pick, { itemIds });
+            setPick(null);
+          }}
+        />
+      )}
+      <label className="card chkrow">
+        <input
+          type="checkbox"
+          checked={v.ordered}
+          onChange={(e) => setV({ ...v, ordered: e.target.checked })}
+        />
+        <span>
+          <b>بالترتيب</b>
+          <small className="mut" style={{ display: "block" }}>
+            كل خطوة مقفلة لين يأشر على اللي قبلها. بدونها يفتح أي خطوة يبيها.
+          </small>
+        </span>
+      </label>
       <div className="row">
         <button className={`btn pri ${busy ? "busy" : ""}`}>حفظ الخطة</button>
         <PreviewBtn to={`/plan/${v.id}`}>شوفها كطالب</PreviewBtn>

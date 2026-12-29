@@ -9,6 +9,7 @@ export function ContactActs({ id, done }: { id: string; done: boolean }) {
   return (
     <>
       <button
+        type="button"
         className={`btn ${done ? "" : "pri"} ${busy ? "busy" : ""}`}
         onClick={() =>
           void run(() => call("contactDone", { id, done: !done }), done ? "رجعت للانتظار" : "تم الرد عليها")
@@ -16,7 +17,7 @@ export function ContactActs({ id, done }: { id: string; done: boolean }) {
       >
         <Ic n={done ? "undo" : "check"} /> {done ? "رجّعها للانتظار" : "تم الرد"}
       </button>
-      <button className="btn icon" aria-label="حذف الرسالة" onClick={() => setDel(true)}>
+      <button type="button" className="btn icon" aria-label="حذف الرسالة" onClick={() => setDel(true)}>
         <Ic n="trash" />
       </button>
       {del && (
@@ -38,6 +39,7 @@ export function WaitRemove({ id }: { id: string }) {
   const { run } = useAct();
   return (
     <button
+      type="button"
       className="btn icon"
       aria-label="شيله من القائمة"
       onClick={() => void run(() => call("waitlistRemove", { id }), "انشال من القائمة")}

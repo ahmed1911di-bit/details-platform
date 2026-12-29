@@ -54,6 +54,17 @@ export const DIFFS = {
 } as const;
 export type Diff = keyof typeof DIFFS;
 export const DIFF_KEYS = Object.keys(DIFFS) as [Diff, ...Diff[]];
+/** وش ينحط في الخطة. icon من icons.ts */
+export const STEP_KINDS = {
+  chapter: { label: "تشابتر كامل", st: "", icon: "layers", d: "كل دروسه مع نسبة إنجاز الطالب" },
+  lessons: { label: "مقاطع ودروس تختارها", st: "شرح", icon: "video", d: "مقطع واحد أو أكثر من أي تشابتر" },
+  lab: { label: "لاب", st: "لاب", icon: "code", d: "أسئلة اللاب أو حله أو الاثنين" },
+  quiz: { label: "كويز أو اختبار", st: "اختبار", icon: "quiz", d: "اختبار قصير أو اختبار سابق" },
+  bank: { label: "أسئلة من البنك", st: "أسئلة", icon: "exam", d: "تحدد التشابتر وكم سؤال" },
+  review: { label: "جلسة مراجعة", st: "مراجعة", icon: "repeat", d: "أخطاؤه وملاحظاته قبل ما يكمل" },
+  task: { label: "مهمة تكتبها", st: "مهمة", icon: "check", d: "أي شي: لخّص، حل ورقة، ارتاح" },
+  head: { label: "عنوان يجمع اللي تحته", st: "", icon: "cal", d: "مثل: اليوم الأول" },
+} as const;
 /** أولوية الخطوة في خطط الوقت القصير */
 export const PRI = { 1: "أساسي", 2: "مهم", 3: "إذا فيه وقت" } as const;
 /** مكان الفراغ داخل كود سؤال «أكمل الكود» */

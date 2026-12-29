@@ -96,6 +96,7 @@ export function Parts({
       >
         {list.map((x, k) => (
           <button
+            type="button"
             key={k}
             id={`pt${k}`}
             role="tab"

@@ -14,7 +14,7 @@ import { courseById, coursePlans, percent, planById, publicTree, viewer } from "
 import { bankList, examsOf } from "@/lib/bank";
 import { daysUntil } from "@/lib/fmt";
 import { chaptersOf } from "@/lib/pace";
-import { autoKey, chapterIn, planOf, stepKey, WAY, WAYS } from "@/lib/plan";
+import { autoKey, chapterIn, isHead, planOf, stepKey, WAY, WAYS } from "@/lib/plan";
 
 type P = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: P): Promise<Metadata> {
@@ -47,7 +47,7 @@ export default async function PlanPage({ params }: P) {
   steps.forEach((s, i) => {
     const n = chapterIn(s.title),
       ch = n === null ? undefined : t.sections.find((y) => y.kind === "chapter" && y.number === n);
-    if (!s.text && !s.itemIds.length && !ch) {
+    if (isHead(s)) {
       phases.push({ title: s.title, steps: [] });
       return;
     }
@@ -70,6 +70,15 @@ export default async function PlanPage({ params }: P) {
             p: percent(ch.items, v.done),
           }
         : null,
+      kind: s.kind,
+      min: s.min ?? Math.round(s.itemIds.reduce((a, k) => a + (byId.get(k)?.durationSec ?? 0), 0) / 60),
+      ask: s.bank
+        ? {
+            href: `/exams/${c.slug}/start?ch=${s.bank.ch}&n=${s.bank.n}${s.bank.from === "all" ? "" : `&from=${s.bank.from}`}`,
+            ch: s.bank.ch,
+            n: s.bank.n,
+          }
+        : undefined,
       items: s.itemIds
         .map((k) => byId.get(k))
         .filter((k) => !!k)
@@ -164,6 +173,7 @@ export default async function PlanPage({ params }: P) {
         ) : list.length ? (
           <PlanView
             planId={x.p.id}
+            ordered={x.p.ordered}
             intro={intro ? <Prose>{intro}</Prose> : null}
             phases={list}
             on={ticks.map((k) => k.step)}

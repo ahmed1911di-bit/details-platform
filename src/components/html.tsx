@@ -188,7 +188,7 @@ export function HtmlView({
     return (
       <div className="card empty">
         <p>تعذّر عرض الصفحة.</p>
-        <button className="btn" onClick={() => again(n + 1)}>
+        <button type="button" className="btn" onClick={() => again(n + 1)}>
           حاول مرة ثانية
         </button>
       </div>
@@ -198,16 +198,16 @@ export function HtmlView({
       <div className="hbar">
         <b className="sm ttl">{full ? <bdi>{title}</bdi> : null}</b>
         {some && (
-          <button className="btn s" onClick={() => setAsk(true)}>
+          <button type="button" className="btn s" onClick={() => setAsk(true)}>
             <Ic n="repeat" /> ابدأ من جديد
           </button>
         )}
         {download && (
-          <button className="btn s" onClick={save}>
+          <button type="button" className="btn s" onClick={save}>
             <Ic n="dl" /> تحميل
           </button>
         )}
-        <button className="btn s" onClick={() => setFull(!full)}>
+        <button type="button" className="btn s" onClick={() => setFull(!full)}>
           {full ? (
             <>
               <Ic n="x" /> إغلاق

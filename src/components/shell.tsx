@@ -62,6 +62,7 @@ function Menu({
   me,
   admin,
   courses,
+  mine: owned,
   bank,
   path,
   onClose,
@@ -69,6 +70,7 @@ function Menu({
   me: Me;
   admin: AdminNav | null;
   courses: { slug: string; name: string; tone: number }[];
+  mine: boolean;
   bank: string;
   path: string;
   onClose: () => void;
@@ -177,16 +179,16 @@ function Menu({
         <div className="mnh">
           <Logo sm />
           <span className="sp" />
-          <button className="btn icon" onClick={() => shut()} aria-label="إغلاق" autoFocus>
+          <button type="button" className="btn icon" onClick={() => shut()} aria-label="إغلاق" autoFocus>
             <Ic n="x" />
           </button>
         </div>
         {admin && (
           <div className="seg" role="group" aria-label="القائمة المعروضة">
-            <button aria-pressed={adm} onClick={() => setAdm(true)}>
+            <button type="button" aria-pressed={adm} onClick={() => setAdm(true)}>
               لوحة التحكم
             </button>
-            <button aria-pressed={!adm} onClick={() => setAdm(false)}>
+            <button type="button" aria-pressed={!adm} onClick={() => setAdm(false)}>
               الموقع
             </button>
           </div>
@@ -243,7 +245,7 @@ function Menu({
               {group("", link(["/", "home", "الرئيسية"]))}
               {me?.role === "student" && group("مذاكرتي", mine.map(link))}
               {group(
-                me?.role === "student" ? "موادي" : "المواد",
+                owned ? "موادي" : "المواد",
                 courses.map((c) => (
                   <Link key={c.slug} {...row(`/courses/${c.slug}`)}>
                     <i className={`mdot cv${c.tone}`}>
@@ -261,7 +263,7 @@ function Menu({
                   "حسابي",
                   <>
                     {link(["/account", "user", "بيانات حسابي"])}
-                    <button onClick={() => void out()}>
+                    <button type="button" onClick={() => void out()}>
                       <Ic n="logout" />
                       <span>تسجيل خروج</span>
                     </button>
@@ -297,12 +299,15 @@ export function Header({
   unread,
   notifs,
   courses,
+  mine,
 }: {
   admin: AdminNav | null;
   me: Me;
   unread: number;
   notifs: Notif[];
   courses: { slug: string; name: string; tone: number }[];
+  /** المواد المعروضة هي مواد الطالب نفسه، مو كل المواد */
+  mine: boolean;
 }) {
   const path = usePathname(),
     [open, setOpen] = useState(false),
@@ -399,6 +404,7 @@ export function Header({
       <header className="hd">
         <div className="wrap">
           <button
+            type="button"
             className="btn icon mb bell"
             onClick={() => setOpen(true)}
             aria-label={`القائمة${news ? `، ${news} بانتظارك في لوحة التحكم` : ""}`}
@@ -420,6 +426,7 @@ export function Header({
           <div className="hact">
             {me && (
               <button
+                type="button"
                 className="btn icon bell"
                 onClick={openBell}
                 aria-label={`الإشعارات${fresh ? `، ${fresh} جديدة` : ""}`}
@@ -429,7 +436,12 @@ export function Header({
                 {fresh > 0 && <em>{fresh > 99 ? "99+" : fresh}</em>}
               </button>
             )}
-            <button className="btn icon thm" onClick={theme} aria-label="تبديل الوضع الفاتح والداكن">
+            <button
+              type="button"
+              className="btn icon thm"
+              onClick={theme}
+              aria-label="تبديل الوضع الفاتح والداكن"
+            >
               <Ic n="moon" c="tm" />
               <Ic n="sun" c="ts" />
             </button>
@@ -443,6 +455,7 @@ export function Header({
                   <Ic n="layers" /> {staff ? "لوحة التحكم" : "لوحتي"}
                 </Link>
                 <button
+                  type="button"
                   className="btn soft bell"
                   onClick={() => {
                     setAcc(!acc);
@@ -489,6 +502,7 @@ export function Header({
               </Link>
             ))}
             <button
+              type="button"
               className="it"
               style={{ alignItems: "center", color: "var(--bad)" }}
               onClick={() => void out()}
@@ -518,6 +532,7 @@ export function Header({
           me={me}
           admin={admin}
           courses={courses}
+          mine={mine}
           bank={`/exams/${first}`}
           path={path}
           onClose={() => setOpen(false)}

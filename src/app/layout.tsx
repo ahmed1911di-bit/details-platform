@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { cookies } from "next/headers";
@@ -10,15 +11,19 @@ import { SavedMarks } from "@/components/offline";
 import { NavProgress } from "@/components/nav";
 import { Header } from "@/components/shell";
 import { Reveal } from "@/components/reveal";
-import { Ic, Logo } from "@/components/ui";
+import { Bd, Ic, Logo } from "@/components/ui";
+import { today } from "@/lib/fmt";
 import { adminNav } from "@/lib/admin-nav";
 import { currentUser, previewMode } from "@/lib/auth";
 import { coverOf } from "@/components/cover";
 import { PreviewBar } from "@/components/preview";
-import { coursesFor } from "@/lib/content";
+import { menuCourses } from "@/lib/content";
 import { notifsOf, unreadOf } from "@/lib/notifs";
 import { siteUrl } from "@/lib/env";
-import { getSettings } from "@/lib/settings";
+import { siteNow } from "@/lib/home-now";
+import { HOME_TEXT } from "@/lib/home";
+import { DraftBar } from "@/components/home-bits";
+import { TopBar } from "@/components/topbar";
 import "./globals.css";
 import "./bank.css";
 
@@ -80,12 +85,8 @@ const riyal = localFont({
   ],
 });
 
-/** قصير، لأنه يطلع تحت الرابط في الواتساب وفي نتائج البحث */
-const DESC = "شروحات Java لطلاب جامعة الإمام";
-export const metadata: Metadata = {
+const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: { default: "ديتيلز", template: "%s — ديتيلز" },
-  description: DESC,
   applicationName: "ديتيلز",
   openGraph: {
     siteName: "ديتيلز",
@@ -100,6 +101,14 @@ export const metadata: Metadata = {
   // Next يكتب الاسم الجديد بس، وسفاري يقرأ القديم
   other: { "apple-mobile-web-app-capable": "yes" },
 };
+export async function generateMetadata(): Promise<Metadata> {
+  const { seo } = (await siteNow()).home;
+  return {
+    ...metadata,
+    title: { default: seo.title || HOME_TEXT.seo.title, template: "%s — ديتيلز" },
+    description: seo.desc || HOME_TEXT.seo.desc,
+  };
+}
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
@@ -112,14 +121,19 @@ export const viewport: Viewport = {
 
 export default async function Root({ children }: { children: ReactNode }) {
   const user = await currentUser(),
-    [courses, { site }, jar, admin, mode] = await Promise.all([
-      coursesFor(user),
-      getSettings(),
+    [{ courses, mine }, { site, home, draft }, jar, admin, mode] = await Promise.all([
+      menuCourses(user),
+      siteNow(),
       cookies(),
       adminNav(),
       previewMode(),
     ]);
-  const theme = jar.get("theme")?.value;
+  const theme = jar.get("theme")?.value,
+    // إذا تغير كلام الشريط يرجع يطلع حتى للي قفله
+    barKey = createHash("sha1")
+      .update(home.bar.text + home.bar.url)
+      .digest("hex")
+      .slice(0, 10);
   const [list, n] = user ? await Promise.all([notifsOf(user.id, 6), unreadOf(user.id)]) : [[], 0];
   return (
     <html
@@ -140,6 +154,7 @@ export default async function Root({ children }: { children: ReactNode }) {
           }
           unread={n}
           courses={courses.map((c) => ({ slug: c.slug, name: c.name, tone: coverOf(c) }))}
+          mine={mine}
           notifs={list.map((x) => ({
             id: x.id,
             type: x.type,
@@ -149,15 +164,22 @@ export default async function Root({ children }: { children: ReactNode }) {
             at: x.createdAt.toISOString(),
           }))}
         />
+        {home.bar.on &&
+          home.bar.text &&
+          (!home.bar.until || home.bar.until >= today()) &&
+          jar.get("bar-off")?.value !== barKey && (
+            <TopBar text={home.bar.text} url={home.bar.url} label={home.bar.label} k={barKey} />
+          )}
         <main id="main">{children}</main>
         {mode && <PreviewBar mode={mode} />}
+        {draft && !mode && <DraftBar />}
         <footer className="foot">
           <div className="wrap">
             <div className="row" style={{ alignItems: "flex-start" }}>
               <div style={{ maxWidth: 420 }}>
                 <Logo sm />
                 <p style={{ marginTop: 10 }}>
-                  شروحات مواد Java لطلاب كلية الحاسب في جامعة الإمام محمد بن سعود الإسلامية.
+                  <Bd>{home.foot.text || HOME_TEXT.foot}</Bd>
                 </p>
               </div>
               <span className="sp" />
@@ -177,6 +199,27 @@ export default async function Root({ children }: { children: ReactNode }) {
                     {l}
                   </Link>
                 ))}
+                {[
+                  ...home.foot.links.map((x) => [x.u, x.t]),
+                  ...(home.foot.social
+                    ? [
+                        [site.telegram, "تيليجرام"],
+                        [site.x, "حساب إكس"],
+                        [site.email && `mailto:${site.email}`, "البريد"],
+                      ]
+                    : []),
+                ]
+                  .filter(([u]) => u)
+                  .map(([u, l]) => (
+                    <a
+                      key={u + l}
+                      href={u}
+                      {...(u.startsWith("https:") ? { target: "_blank", rel: "noopener" } : {})}
+                      style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}
+                    >
+                      {l}
+                    </a>
+                  ))}
               </nav>
             </div>
           </div>

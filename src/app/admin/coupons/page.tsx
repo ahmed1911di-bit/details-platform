@@ -28,7 +28,7 @@ export default async function Page() {
       </Title>
       {l.length ? (
         <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-          <table className="stack">
+          <table className="stack wide">
             <thead>
               <tr>
                 <th>الكود</th>

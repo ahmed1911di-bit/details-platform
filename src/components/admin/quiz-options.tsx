@@ -208,7 +208,7 @@ export function QuizImport({ itemId, courseId }: { itemId?: string; courseId?: s
   };
   return (
     <>
-      <button className="btn" onClick={() => setOpen(true)}>
+      <button type="button" className="btn" onClick={() => setOpen(true)}>
         <Ic n="upload" /> رفع أسئلة من Excel
       </button>
       {open && (
@@ -261,6 +261,7 @@ export function QuizImport({ itemId, courseId }: { itemId?: string; courseId?: s
               </div>
               <div className="row">
                 <button
+                  type="button"
                   className={`btn pri ${busy ? "busy" : ""}`}
                   disabled={!f.good}
                   onClick={async () => {
@@ -275,7 +276,7 @@ export function QuizImport({ itemId, courseId }: { itemId?: string; courseId?: s
                 >
                   أضف {questionsN(f.good)}
                 </button>
-                <button className="btn" onClick={() => setF(null)}>
+                <button type="button" className="btn" onClick={() => setF(null)}>
                   ملف ثاني
                 </button>
               </div>

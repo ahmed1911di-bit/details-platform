@@ -99,6 +99,8 @@ export const devices = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     keyHash: text("key_hash").notNull(),
     name: text("name").notNull(),
+    /** وش يعرّف المتصفح نفسه، عشان نطلع نوع الجهاز والنظام والمتصفح */
+    ua: text("ua"),
     city: text("city"),
     createdAt: created(),
     lastSeenAt: at("last_seen_at").notNull().defaultNow(),
@@ -159,6 +161,13 @@ export const rateLimits = pgTable("rate_limits", {
 });
 
 /* ---------- المحتوى ---------- */
+/** مجلدات مكتبة الوسائط، مستويين. ترتيب للمدرس بس، ومكان الملف فيها ما يأثر على الدروس */
+export const mediaFolders = pgTable("media_folders", {
+  id: id(),
+  name: text("name").notNull(),
+  parentId: uuid("parent_id").references((): AnyPgColumn => mediaFolders.id, { onDelete: "set null" }),
+  createdAt: created(),
+});
 export const mediaAssets = pgTable("media_assets", {
   id: id(),
   kind: text("kind").$type<"video" | "pdf" | "html">().notNull(),
@@ -173,6 +182,8 @@ export const mediaAssets = pgTable("media_assets", {
   durationSec: integer("duration_sec").notNull().default(0),
   /** المواد اللي حطه المدير لها في المكتبة */
   courseIds: jsonb("course_ids").$type<string[]>().notNull().default([]),
+  /** مجلده في المكتبة. فاضي = برا المجلدات */
+  folderId: uuid("folder_id").references(() => mediaFolders.id, { onDelete: "set null" }),
   error: text("error"),
   createdAt: created(),
 });
@@ -709,7 +720,11 @@ export const groups = pgTable(
     activatedAt: at("activated_at"),
     /** بعد هذا الوقت ما ينضم أحد جديد */
     closedAt: at("closed_at"),
+    /** اسم وملاحظة يكتبها أحمد عشان يميز الرابط. الطالب ما يشوفها */
+    title: text("title").notNull().default(""),
+    note: text("note").notNull().default(""),
     createdAt: created(),
+    updatedAt: at("updated_at"),
   },
   (t) => [index("groups_owner").on(t.ownerId)],
 );
@@ -948,7 +963,21 @@ export const lessonQuestions = pgTable(
 );
 
 /** pri: 1 أساسي حتى ليلة الاختبار، 2 مهم، 3 إذا فيه وقت. فاضي = ما تحدد */
-export type PlanStep = { title: string; text: string; itemIds: string[]; pri?: 1 | 2 | 3 };
+export type PlanStep = {
+  title: string;
+  text: string;
+  itemIds: string[];
+  pri?: 1 | 2 | 3;
+  /** نوعها (STEP_KINDS). الخطوات القديمة بدونه */
+  kind?: StepKind;
+  /** مفتاحها الثابت. القديمة مفتاحها عنوانها */
+  k?: string;
+  /** كم تاخذ بالدقايق، إذا كتبها أحمد */
+  min?: number;
+  /** أسئلة من البنك: التشابتر، وكم سؤال، ومن وين */
+  bank?: { ch: number; n: number; from: "all" | "top" | "final" };
+};
+export type StepKind = "chapter" | "lessons" | "lab" | "quiz" | "bank" | "review" | "task" | "head";
 export const studyPlans = pgTable("study_plans", {
   id: id(),
   courseId: uuid("course_id")
@@ -966,6 +995,8 @@ export const studyPlans = pgTable("study_plans", {
   createdAt: created(),
   /** مخفية عن الطلاب */
   hidden: boolean("hidden").notNull().default(false),
+  /** بالترتيب: كل خطوة تنفتح بعد ما يأشر على اللي قبلها */
+  ordered: boolean("ordered").notNull().default(false),
 });
 
 /** خطوات الخطة اللي أشّر عليها الطالب */

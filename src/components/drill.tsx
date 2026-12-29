@@ -43,6 +43,7 @@ export function DrillAgain({ itemId }: { itemId: string }) {
     r = useRouter();
   return (
     <button
+      type="button"
       className={`btn soft ${busy ? "busy" : ""}`}
       onClick={() =>
         void run(async () => {
@@ -105,6 +106,7 @@ export function DrillRun({ minutes, oneByOne, ...p }: Props & { minutes: number 
           المؤقت للتدريب بس: إذا خلص تقدر تكمل. وإذا غلطت يطلع لك تلميح وتحاول مرة ثانية.
         </p>
         <button
+          type="button"
           className="btn pri big"
           onClick={() => {
             const n = Date.now();
@@ -162,6 +164,7 @@ function DrillAll(p: Props) {
         <Drill key={q.id} {...p} qs={[q]} no={i + 1} onDone={() => setN(left())} />
       ))}
       <button
+        type="button"
         className="btn pri big"
         style={{ width: "100%" }}
         disabled={n > 0}
@@ -217,10 +220,7 @@ export function Drill({ itemId, uid, qs, state, no, onDone }: Props & { no?: num
         }),
       80,
     );
-  const go = (k: number) => {
-    setAt(k);
-    toQuiz();
-  };
+  const go = (k: number) => setAt(k);
   const forward = () =>
     !last
       ? go(at + 1)
@@ -434,18 +434,26 @@ export function Drill({ itemId, uid, qs, state, no, onDone }: Props & { no?: num
             {!done && (!mcq || tries >= 2) && (
               <div className="row" style={{ marginTop: 14 }}>
                 {manual(q.type) ? (
-                  <button className={`btn soft ${busy ? "busy" : ""}`} onClick={() => void show()}>
+                  <button
+                    type="button"
+                    className={`btn soft ${busy ? "busy" : ""}`}
+                    onClick={() => void show()}
+                  >
                     {q.type === "essay" ? "قارن بالإجابة" : "قارن بالحل"}
                   </button>
                 ) : (
                   !mcq && (
-                    <button className={`btn soft ${busy ? "busy" : ""}`} onClick={() => void check(v)}>
+                    <button
+                      type="button"
+                      className={`btn soft ${busy ? "busy" : ""}`}
+                      onClick={() => void check(v)}
+                    >
                       تحقق
                     </button>
                   )
                 )}
                 {!manual(q.type) && tries >= 2 && (
-                  <button className="btn" onClick={() => void show()}>
+                  <button type="button" className="btn" onClick={() => void show()}>
                     ورني الحل
                   </button>
                 )}
@@ -453,10 +461,10 @@ export function Drill({ itemId, uid, qs, state, no, onDone }: Props & { no?: num
             )}
             {!no && (
               <div className="dnav">
-                <button className="btn" disabled={!at || busy} onClick={() => go(at - 1)}>
+                <button type="button" className="btn" disabled={!at || busy} onClick={() => go(at - 1)}>
                   السؤال السابق
                 </button>
-                <button className="btn pri" disabled={!done || busy} onClick={forward}>
+                <button type="button" className="btn pri" disabled={!done || busy} onClick={forward}>
                   {!last ? "السؤال التالي" : left > (done ? 0 : 1) ? "كمّل الباقي" : "شوف الملخص"}
                 </button>
               </div>

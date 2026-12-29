@@ -169,6 +169,20 @@
       "when": 1798506846444,
       "tag": "0023_hide",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798562538519,
+      "tag": "0024_plan_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798563389113,
+      "tag": "0025_control_details",
+      "breakpoints": true
     }
   ]
 }

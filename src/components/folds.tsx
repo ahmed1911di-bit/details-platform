@@ -135,6 +135,7 @@ export function slideTo(d: HTMLDetailsElement, open: boolean) {
   if (calm() || !d.offsetParent) {
     d.open = open;
     if (!open) inner();
+    d.dispatchEvent(new Event("folded", { bubbles: true }));
     return;
   }
   let from = tall(d);
@@ -143,6 +144,7 @@ export function slideTo(d: HTMLDetailsElement, open: boolean) {
     foot0 = foot && pageTop(foot);
   LIVE.get(d)?.();
   d.classList.toggle("closing", !open);
+  d.classList.add("moving");
   if (open) {
     d.open = true;
     settle(d);
@@ -169,10 +171,11 @@ export function slideTo(d: HTMLDetailsElement, open: boolean) {
         d.open = false;
         inner();
       }
-      d.classList.remove("closing");
+      d.classList.remove("closing", "moving");
       d.style.overflow = "";
       d.style.boxSizing = "";
       LIVE.delete(d);
+      d.dispatchEvent(new Event("folded", { bubbles: true }));
     }),
   );
 }

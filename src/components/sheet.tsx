@@ -76,7 +76,7 @@ export function Sheet({
         >
           <i />
           <b>{label}</b>
-          <button className="btn icon" onClick={close} aria-label="إغلاق" autoFocus>
+          <button type="button" className="btn icon" onClick={close} aria-label="إغلاق" autoFocus>
             <Ic n="x" />
           </button>
         </div>

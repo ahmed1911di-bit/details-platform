@@ -7,16 +7,19 @@ import { PlanNew } from "@/components/admin/plan-edit";
 import { TabLinks } from "@/components/tabs";
 import { Bd, Empty, Ic } from "@/components/ui";
 import { db, examDates, sections, studyPlans } from "@/db";
-import { allCourses } from "@/lib/content";
+import { allCourses, loadTree } from "@/lib/content";
 import { count, examLeft, examWhen, today } from "@/lib/fmt";
-import { chapterIn, planOf } from "@/lib/plan";
+import { isHead, planOf } from "@/lib/plan";
+import { bankCounts, pickSecs } from "@/lib/plan-pick";
 export const metadata = { title: "خطط المذاكرة والمواعيد" };
 export default async function Page({ searchParams }: { searchParams: Promise<{ course?: string }> }) {
   if (!(await guard("plans"))) return <Denied />;
   const [{ course }, cs] = await Promise.all([searchParams, allCourses()]),
     c = cs.find((x) => x.slug === course) ?? cs[0];
   if (!c) return <Empty>ما فيه مواد للحين.</Empty>;
-  const [dates, plans] = await Promise.all([
+  const [secs, banks, dates, plans] = await Promise.all([
+    loadTree(c, { drafts: true }).then(pickSecs),
+    bankCounts(c.id),
     db
       .select()
       .from(examDates)
@@ -119,7 +122,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
           <span className="sp" />
           <Pop
             key={c.id}
-            wide={false}
             label="خطة جديدة"
             title={
               <>
@@ -127,7 +129,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
               </>
             }
           >
-            <PlanNew courseId={c.id} />
+            <PlanNew courseId={c.id} secs={secs} banks={banks} />
           </Pop>
         </div>
         {plans.map(({ p, section }) => {
@@ -153,7 +155,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
               <span className={`chip ${steps.length || intro ? "ok" : ""}`}>
                 {steps.length
                   ? count(
-                      steps.filter((s) => s.text || s.itemIds.length || chapterIn(s.title)).length || 1,
+                      steps.filter((s) => !isHead(s)).length || 1,
                       "خطوة واحدة",
                       "خطوتان",
                       "خطوات",

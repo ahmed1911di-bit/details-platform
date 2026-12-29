@@ -7,18 +7,22 @@ import { PreviewReturn } from "../preview";
 import { Bd, Ic } from "../ui";
 
 type Op = { id: string; label: string } | null;
-/** شريط يطلع وقت الحاجة بس: إذا عندك تعديل ما انحفظ، أو بعد عملية تقدر تتراجع عنها أو تعيدها */
-export function AdminBody({
-  ops,
-  pv,
-  children,
-}: {
-  pv: boolean;
-  ops: { undo: Op; redo: Op };
-  children: ReactNode;
-}) {
+/** قيم النموذج كنص واحد، عشان نعرف إذا رجع مثل ما كان */
+const state = (f: HTMLFormElement) =>
+  [...f.elements]
+    .map((e) =>
+      e instanceof HTMLInputElement && (e.type === "checkbox" || e.type === "radio")
+        ? +e.checked
+        : ((e as HTMLInputElement).value ?? ""),
+    )
+    .join("\u0001");
+/** شريط يطلع وقت الحاجة بس: إذا عندك تعديل ما انحفظ، أو بعد عملية سويتها الحين وتقدر تتراجع عنها */
+export function AdminBody({ pv, children }: { pv: boolean; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null),
     dirty = useRef(new Set<HTMLFormElement>()),
+    // شكل كل نموذج قبل ما يلمسه، واللي تغير بزر مو بحقل
+    was = useRef(new WeakMap<HTMLFormElement, string>()),
+    byBtn = useRef(new WeakSet<HTMLFormElement>()),
     sent = useRef<HTMLFormElement[]>([]),
     r = useRouter(),
     path = usePathname();
@@ -27,26 +31,13 @@ export function AdminBody({
     [leave, setLeave] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [wait, go] = useTransition();
-  const sig = `${ops.undo?.id ?? ""}/${ops.redo?.id ?? ""}`,
-    seen = useRef(sig),
-    [show, setShow] = useState(false),
-    hold = useRef(false);
-  // عملية جديدة: يطلع الشريط ثواني ثم يختفي لحاله
+  // آخر عملية سواها الحين: تتراجع عنها، أو تعيدها إذا تراجعت. تختفي لحالها بعد 12 ثانية أو إذا طلع من الصفحة
+  const [op, setOp] = useState<{ way: "undo" | "redo"; id: string; label: string } | null>(null);
   useEffect(() => {
-    if (seen.current === sig) return;
-    seen.current = sig;
-    setShow(true);
-  }, [sig]);
-  useEffect(() => {
-    if (!show || busy || wait) return;
-    const t = setInterval(() => {
-      if (!hold.current) setShow(false);
-    }, 9000);
-    return () => clearInterval(t);
-  }, [show, sig, busy, wait]);
-  useEffect(() => {
-    setShow(false);
-  }, [path]);
+    const on = (e: Event) => setOp({ way: "undo", ...(e as CustomEvent<NonNullable<Op>>).detail });
+    window.addEventListener("undo-op", on);
+    return () => window.removeEventListener("undo-op", on);
+  }, []);
   // رجع للوحة بزر المتصفح وهو لسا في معاينة الطالب: نطلعه منها لحاله
   useEffect(() => {
     if (pv)
@@ -55,7 +46,9 @@ export function AdminBody({
         .catch(() => {});
   }, [pv, r]);
   const live = () => {
-    for (const f of dirty.current) if (!f.isConnected) dirty.current.delete(f);
+    for (const f of dirty.current)
+      if (!f.isConnected || (!byBtn.current.has(f) && was.current.get(f) === state(f)))
+        dirty.current.delete(f);
     return dirty.current;
   };
   const count = () => setN(live().size);
@@ -69,6 +62,10 @@ export function AdminBody({
       const f = (t as Element | null)?.closest?.("form");
       return f && !f.closest("dialog") ? f : null;
     };
+    const touch = (e: Event) => {
+      const f = formOf(e.target);
+      if (f && !dirty.current.has(f)) was.current.set(f, state(f));
+    };
     const change = (e: Event) => {
       const f = formOf(e.target);
       if (f) {
@@ -77,12 +74,19 @@ export function AdminBody({
       }
     };
     const click = (e: Event) => {
-      if ((e.target as Element).closest("[data-dirty]")) change(e);
+      if (!(e.target as Element).closest("[data-dirty]")) return;
+      const f = formOf(e.target);
+      if (f) byBtn.current.add(f);
+      change(e);
     };
+    // انحذف النموذج نفسه من الصفحة (زي حذف سؤال طالب): ما عاد فيه شي ينحفظ
+    const gone = new MutationObserver(() => dirty.current.size && count());
+    gone.observe(el, { childList: true, subtree: true });
     const submit = (e: Event) => {
       const f = formOf(e.target);
       if (f) {
         dirty.current.delete(f);
+        byBtn.current.delete(f);
         sent.current = [...sent.current.slice(-4), f];
         count();
       }
@@ -90,7 +94,14 @@ export function AdminBody({
     // العملية ما نجحت: التعديل باقي بدون حفظ
     const fail = () => {
       const f = sent.current.pop();
-      if (f?.isConnected) dirty.current.add(f);
+      if (f?.isConnected) {
+        byBtn.current.add(f);
+        dirty.current.add(f);
+      }
+      count();
+    };
+    const drafted = () => {
+      dirty.current.clear();
       count();
     };
     const out = (e: BeforeUnloadEvent) => {
@@ -104,19 +115,26 @@ export function AdminBody({
       window.dispatchEvent(new Event("menu-close"));
       setLeave(a.pathname + a.search);
     };
+    el.addEventListener("focusin", touch);
+    el.addEventListener("pointerdown", touch, true);
     el.addEventListener("input", change);
     el.addEventListener("change", change);
     el.addEventListener("click", click);
     el.addEventListener("submit", submit, true);
     window.addEventListener("act-fail", fail);
+    window.addEventListener("drafted", drafted);
     window.addEventListener("beforeunload", out);
     document.addEventListener("click", link, true);
     return () => {
+      gone.disconnect();
+      el.removeEventListener("focusin", touch);
+      el.removeEventListener("pointerdown", touch, true);
       el.removeEventListener("input", change);
       el.removeEventListener("change", change);
       el.removeEventListener("click", click);
       el.removeEventListener("submit", submit, true);
       window.removeEventListener("act-fail", fail);
+      window.removeEventListener("drafted", drafted);
       window.removeEventListener("beforeunload", out);
       document.removeEventListener("click", link, true);
     };
@@ -131,30 +149,43 @@ export function AdminBody({
     setN(0);
     setKey((k) => k + 1);
   };
-  const step = async (way: "undo" | "redo") => {
-    if (way === "undo" && n) {
-      reset();
-      return toast("رجعت البيانات مثل آخر حفظ");
-    }
-    const op = ops[way];
+  const step = async () => {
     if (!op) return;
+    const { way } = op;
     setBusy(true);
     try {
       await call(way, { id: op.id });
-      toast(way === "undo" ? `تراجعنا عن: ${op.label}` : `أعدنا: ${op.label}`);
       const up = /^(\/admin\/(content|quizzes))\/[0-9a-f-]{36}/.exec(path);
-      if (way === "undo" && up && /^أضاف (عنصر|اختبارًا قصير)/.test(op.label)) return r.push(up[1]);
+      if (way === "undo" && up && /^أضاف (عنصر|اختبارًا قصير)/.test(op.label)) {
+        toast("تم التراجع");
+        return r.push(up[1]);
+      }
+      setOp({ ...op, way: way === "undo" ? "redo" : "undo" });
       go(() => {
         r.refresh();
         setKey((k) => k + 1);
       });
     } catch (e) {
       toast((e as Error).message, true);
+      setOp(null);
       r.refresh();
     } finally {
       setBusy(false);
     }
   };
+  // مع «تقليل الحركة» ما فيه خط ينقص، فالوقت لحاله
+  useEffect(() => {
+    if (!op || !matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setTimeout(() => setOp(null), 12000);
+    return () => clearTimeout(t);
+  }, [op]);
+  // انتقل لصفحة ثانية: ما عاد لها علاقة
+  const at = useRef(path);
+  useEffect(() => {
+    if (at.current === path) return;
+    at.current = path;
+    setOp(null);
+  }, [path]);
   const cls = busy || wait ? "busy" : "";
   return (
     <>
@@ -167,7 +198,14 @@ export function AdminBody({
           <b className="sm" aria-live="polite">
             عندك تعديلات ما انحفظت
           </b>
-          <button type="button" className="btn" onClick={() => void step("undo")}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              reset();
+              toast("رجعت البيانات مثل آخر حفظ");
+            }}
+          >
             إلغاء التعديل
           </button>
           <button type="button" className={`btn pri ${cls}`} onClick={save}>
@@ -175,53 +213,21 @@ export function AdminBody({
           </button>
         </div>
       ) : (
-        show &&
-        (ops.undo || ops.redo) && (
-          <div
-            className="abar tmp"
-            role="region"
-            aria-label="التراجع والإعادة"
-            onPointerEnter={() => {
-              hold.current = true;
-            }}
-            onPointerLeave={() => {
-              hold.current = false;
-            }}
-          >
+        op && (
+          <div className="abar tmp" role="region" aria-label="التراجع" key={op.way + op.id}>
             <span className="sm" aria-live="polite">
-              {ops.redo ? (
-                <>
-                  تراجعت عن: <Bd>{ops.redo.label}</Bd>
-                </>
-              ) : (
-                <>
-                  انحفظ: <Bd>{ops.undo!.label}</Bd>
-                </>
-              )}
+              {op.way === "redo" ? "تراجعنا عن: " : "تم: "}
+              <Bd>{op.label}</Bd>
             </span>
-            {ops.undo && (
-              <button
-                type="button"
-                className={`btn ${cls}`}
-                title={ops.undo.label}
-                onClick={() => void step("undo")}
-              >
-                <Ic n="undo" /> تراجع
-              </button>
-            )}
-            {ops.redo && (
-              <button
-                type="button"
-                className={`btn ${cls}`}
-                title={ops.redo.label}
-                onClick={() => void step("redo")}
-              >
-                <Ic n="undo" c="flip" /> إعادة
-              </button>
-            )}
-            <button type="button" className="btn icon" onClick={() => setShow(false)} aria-label="إخفاء">
+            <button type="button" className={`btn ${cls}`} onClick={() => void step()}>
+              <Ic n="undo" c={op.way === "redo" ? "flip" : undefined} />{" "}
+              {op.way === "redo" ? "إعادة" : "تراجع"}
+            </button>
+            <button type="button" className="btn icon" onClick={() => setOp(null)} aria-label="إخفاء">
               <Ic n="x" />
             </button>
+            {/* الخط ينقص مع الوقت، ويوقف إذا حط يده على الشريط */}
+            <i className={`left ${cls ? "hold" : ""}`} onAnimationEnd={() => setOp(null)} aria-hidden />
           </div>
         )
       )}

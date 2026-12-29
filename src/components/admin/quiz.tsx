@@ -94,7 +94,7 @@ export function QuizBuilder({
         </p>
         <div className="row">
           {QKINDS.map((t) => (
-            <button key={t} className="btn" onClick={() => setEdit(blankQ(t))}>
+            <button type="button" key={t} className="btn" onClick={() => setEdit(blankQ(t))}>
               <Ic n="plus" /> {QKIND[t]}
             </button>
           ))}
@@ -113,10 +113,17 @@ export function QuizBuilder({
             {q.bankId && <span className="chip pri">من البنك</span>}
             <span className="chip">{marks(q.points)}</span>
             <span className="sp" />
-            <button className="btn icon" disabled={!k} onClick={() => move(k, -1)} aria-label="أعلى">
+            <button
+              type="button"
+              className="btn icon"
+              disabled={!k}
+              onClick={() => move(k, -1)}
+              aria-label="أعلى"
+            >
               <Ic n="up" />
             </button>
             <button
+              type="button"
               className="btn icon"
               disabled={k === qs.length - 1}
               onClick={() => move(k, 1)}
@@ -124,15 +131,20 @@ export function QuizBuilder({
             >
               <Ic n="down" />
             </button>
-            <button className="btn" onClick={() => setEdit(q)}>
+            <button type="button" className="btn" onClick={() => setEdit(q)}>
               <Ic n="edit" /> تعديل
             </button>
             {bank && !q.bankId && (
-              <button className="btn" onClick={() => setKeep(q)}>
+              <button type="button" className="btn" onClick={() => setKeep(q)}>
                 <Ic n="layers" /> للبنك
               </button>
             )}
-            <button className="btn icon danger" onClick={() => setDel(q)} aria-label="حذف السؤال">
+            <button
+              type="button"
+              className="btn icon danger"
+              onClick={() => setDel(q)}
+              aria-label="حذف السؤال"
+            >
               <Ic n="trash" />
             </button>
           </div>

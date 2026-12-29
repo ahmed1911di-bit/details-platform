@@ -90,7 +90,7 @@ export function BankTools({
         </form>
         {!picking && (
           <>
-            <button className="btn pri" onClick={() => setMenu(true)}>
+            <button type="button" className="btn pri" onClick={() => setMenu(true)}>
               <Ic n="plus" /> سؤال جديد
             </button>
             <QuizImport courseId={c.courseId} />
@@ -102,6 +102,7 @@ export function BankTools({
           <div className="qkinds">
             {QKINDS.map((k: QKind) => (
               <button
+                type="button"
                 key={k}
                 className="btn"
                 onClick={() => {
@@ -204,6 +205,21 @@ export function BankList({
               />
             </label>
             <div className="qmain">
+              <button
+                type="button"
+                className="qtx"
+                aria-expanded={open.includes(q.id)}
+                onClick={() =>
+                  setOpen(open.includes(q.id) ? open.filter((x) => x !== q.id) : [...open, q.id])
+                }
+              >
+                <span dir="auto">{q.prompt.replace(/`/g, "") || "سؤال بصورة"}</span>
+                {q.x.img?.q?.[0] && !open.includes(q.id) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={`/api/pic/${q.x.img.q[0]}`} alt="" loading="lazy" />
+                )}
+                <Ic n="chev" />
+              </button>
               <div className="row" style={{ gap: 6 }}>
                 <span className="chip">{QKIND[kindOf(q)]}</span>
                 {q.chapter !== null && q.chapter !== undefined && (
@@ -217,17 +233,6 @@ export function BankList({
                 {q.x.grp && <span className="chip">جزء {q.x.gi}</span>}
                 {!q.live && <span className="chip bad">مخفي</span>}
               </div>
-              <button
-                type="button"
-                className="qtx"
-                aria-expanded={open.includes(q.id)}
-                onClick={() =>
-                  setOpen(open.includes(q.id) ? open.filter((x) => x !== q.id) : [...open, q.id])
-                }
-              >
-                <span dir="auto">{q.prompt.replace(/`/g, "") || "سؤال بصورة"}</span>
-                <Ic n="chev" />
-              </button>
               {(q.sources.length > 0 || q.stat || q.used > 0 || q.exams > 0) && (
                 <p className="xs mut" style={{ margin: "4px 0 0" }}>
                   {[
@@ -249,12 +254,13 @@ export function BankList({
                   <Solved q={q} />
                 </div>
               )}
-              {!target && (
-                <div className="row" style={{ marginTop: 10, gap: 8 }}>
-                  <button className="btn s" onClick={() => setEdit({ q })}>
+              {!target && open.includes(q.id) && (
+                <div className="row" style={{ marginTop: 14, gap: 8 }}>
+                  <button type="button" className="btn s" onClick={() => setEdit({ q })}>
                     <Ic n="edit" /> تعديل
                   </button>
                   <button
+                    type="button"
                     className="btn s"
                     onClick={() =>
                       setEdit({
@@ -272,6 +278,45 @@ export function BankList({
                   >
                     <Ic n="plus" /> جزء بعده
                   </button>
+                  <button
+                    type="button"
+                    className={`btn s ${busy ? "busy" : ""}`}
+                    onClick={async () => {
+                      const r = await run(
+                        () => call("bankQCopy", { courseId: c.courseId, id: q.id }),
+                        "انعملت نسخة مخفية. عدّلها وأظهرها",
+                      );
+                      if (r)
+                        setEdit({
+                          q: { ...q, id: r.id, live: false, x: { ...q.x, grp: undefined, gi: undefined } },
+                        });
+                    }}
+                  >
+                    <Ic n="copy" /> انسخه
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn s ${busy ? "busy" : ""}`}
+                    onClick={() =>
+                      void run(
+                        () => call("bankQBulk", { courseId: c.courseId, ids: [q.id], live: !q.live }),
+                        q.live ? "اختفى عن الطلاب" : "صار ظاهر للطلاب",
+                      )
+                    }
+                  >
+                    <Ic n={q.live ? "eyeoff" : "eye"} /> {q.live ? "أخفِه" : "أظهره"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn s icon danger"
+                    aria-label="حذف السؤال"
+                    onClick={() => {
+                      setOn([q.id]);
+                      setAsk("del");
+                    }}
+                  >
+                    <Ic n="trash" />
+                  </button>
                 </div>
               )}
             </div>
@@ -282,12 +327,16 @@ export function BankList({
         <div className="bkbar" role="region" aria-label="الأسئلة المحددة">
           <div className="row">
             <b>{questionsN(on.length)}</b>
-            <button className="btn s" onClick={() => setOn([])}>
+            <button type="button" className="btn s" onClick={() => setOn([])}>
               إلغاء التحديد
             </button>
             <span className="sp" />
             {target ? (
-              <button className={`btn pri ${busy ? "busy" : ""}`} onClick={() => void add(target)}>
+              <button
+                type="button"
+                className={`btn pri ${busy ? "busy" : ""}`}
+                onClick={() => void add(target)}
+              >
                 <Ic n="plus" /> أضف
               </button>
             ) : (
@@ -326,13 +375,13 @@ export function BankList({
                     </option>
                   ))}
                 </select>
-                <button className="btn s" onClick={() => setAsk("use")}>
+                <button type="button" className="btn s" onClick={() => setAsk("use")}>
                   أضفها لاختبار
                 </button>
-                <button className="btn s" onClick={() => setAsk("ch")}>
+                <button type="button" className="btn s" onClick={() => setAsk("ch")}>
                   تعديلات ثانية
                 </button>
-                <button className="btn s danger" onClick={() => setAsk("del")}>
+                <button type="button" className="btn s danger" onClick={() => setAsk("del")}>
                   حذف
                 </button>
               </>
@@ -389,6 +438,7 @@ export function BankList({
                 ] as const
               ).map(([v, t, d]) => (
                 <button
+                  type="button"
                   key={t}
                   className="btn"
                   disabled={busy}
@@ -481,6 +531,7 @@ export function BankFree({
   return (
     <>
       <button
+        type="button"
         className="btn s"
         onClick={() => {
           setV(on);
@@ -552,7 +603,7 @@ export function BankExams({
   return (
     <>
       <div className="row">
-        <button className="btn pri" onClick={() => setO(true)}>
+        <button type="button" className="btn pri" onClick={() => setO(true)}>
           <Ic n="plus" /> اختبار جديد
         </button>
       </div>

@@ -1,12 +1,13 @@
 import { PageTop } from "@/components/pagetop";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
-import { AccountForms, DeviceList, LogoutButton, DeleteAccount, PushToggle } from "@/components/account";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { AccountForms, LogoutButton, DeleteAccount, PushToggle } from "@/components/account";
+import { DeviceCard } from "@/components/device";
 import { Bd, NeedLogin } from "@/components/ui";
 import { courses, db, devices, orders, passwords } from "@/db";
 import { currentUser, MAX_DEVICES } from "@/lib/auth";
-import { ago, fdate, sar } from "@/lib/fmt";
+import { fdate, sar } from "@/lib/fmt";
 export const metadata: Metadata = { title: "حسابي", robots: { index: false } };
 export default async function Account() {
   const u = await currentUser();
@@ -19,7 +20,10 @@ export default async function Account() {
       .where(and(eq(orders.userId, u.id), inArray(orders.status, ["paid", "refunded"])))
       .orderBy(desc(orders.paidAt)),
     db
-      .select()
+      .select({
+        d: devices,
+        live: sql<boolean>`exists(select 1 from sessions s where s.device_id = ${devices.id} and s.expires_at > now())`,
+      })
       .from(devices)
       .where(and(eq(devices.userId, u.id), isNull(devices.revokedAt)))
       .orderBy(desc(devices.lastSeenAt)),
@@ -116,14 +120,21 @@ export default async function Account() {
               </span>
             </h2>
             <p className="sm mut">الحد الأقصى جهازان. الدخول من جهاز ثالث يطلّع أقدم جهاز، وننبهك قبلها.</p>
-            <DeviceList
-              list={dev.map((d) => ({
-                id: d.id,
-                name: d.name,
-                sub: [d.city, `آخر استخدام ${ago(d.lastSeenAt)}`].filter(Boolean).join(" · "),
-                cur: d.id === u.deviceId,
-              }))}
-            />
+            {dev.map(({ d, live }) => (
+              <DeviceCard
+                key={d.id}
+                d={{
+                  id: d.id,
+                  name: d.name,
+                  ua: d.ua,
+                  city: d.city,
+                  first: d.createdAt.toISOString(),
+                  last: d.lastSeenAt.toISOString(),
+                  live,
+                  cur: d.id === u.deviceId,
+                }}
+              />
+            ))}
           </div>
           {student && <DeleteAccount />}
         </div>

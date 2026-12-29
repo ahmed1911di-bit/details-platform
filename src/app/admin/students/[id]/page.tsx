@@ -1,15 +1,18 @@
 import Link from "next/link";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { Do, GrantForm } from "@/components/admin/forms";
 import { Denied, guard } from "@/components/admin/guard";
+import { DeviceCard } from "@/components/device";
 import { Bar, Bd, Ic } from "@/components/ui";
-import { courses, db, devices, enrollments, loginEvents, users } from "@/db";
+import { courses, db, devices, enrollments, loginEvents, orders, users } from "@/db";
 import { completed, currentTerm, percent, publicTree } from "@/lib/content";
-import { addDays, ago, fdate, fdatetime, today } from "@/lib/fmt";
+import { can } from "@/lib/perms";
+import { addDays, fdate, fdatetime, sar, today } from "@/lib/fmt";
 export const metadata = { title: "بيانات الطالب" };
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  if (!(await guard("students"))) return <Denied />;
+  const me = await guard("students");
+  if (!me) return <Denied />;
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [u] = await db
@@ -17,16 +20,34 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     .from(users)
     .where(and(eq(users.id, id), eq(users.role, "student"), isNull(users.deletedAt)));
   if (!u) notFound();
-  const [enr, dev, logs, done, cs, term] = await Promise.all([
+  const [enr, dev, gone, bills, logs, done, cs, term] = await Promise.all([
     db
       .select()
       .from(enrollments)
       .where(and(eq(enrollments.userId, id), isNull(enrollments.revokedAt))),
     db
-      .select()
+      .select({
+        d: devices,
+        live: sql<boolean>`exists(select 1 from sessions s where s.device_id = ${devices.id} and s.expires_at > now())`,
+      })
       .from(devices)
       .where(and(eq(devices.userId, id), isNull(devices.revokedAt)))
       .orderBy(desc(devices.lastSeenAt)),
+    db
+      .select()
+      .from(devices)
+      .where(and(eq(devices.userId, id), isNotNull(devices.revokedAt)))
+      .orderBy(desc(devices.revokedAt))
+      .limit(10),
+    // الفواتير للمدير، أو اللي عنده صلاحية المبيعات
+    can(me, "sales")
+      ? db
+          .select({ o: orders, c: courses.name })
+          .from(orders)
+          .innerJoin(courses, eq(courses.id, orders.courseId))
+          .where(and(eq(orders.userId, id), inArray(orders.status, ["paid", "refunded"])))
+          .orderBy(desc(orders.paidAt))
+      : [],
     db
       .select({ at: loginEvents.createdAt, city: loginEvents.city, dev: devices.name })
       .from(loginEvents)
@@ -58,7 +79,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           <h1>{u.name ?? "بدون اسم"}</h1>
           <div className="sm mut">
             {[u.phone, u.email].filter(Boolean).map((x) => (
-              <bdi dir="ltr" key={x} style={{ marginInlineEnd: 12 }}>
+              <bdi dir="ltr" key={x} style={{ display: "block" }}>
                 {x}
               </bdi>
             ))}{" "}
@@ -114,6 +135,28 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             </div>
           ))}
           {!mine.length && <p className="mut sm">ما عنده مواد.</p>}
+          {bills.length > 0 && (
+            <div style={{ margin: "16px 0" }}>
+              <h3 style={{ margin: "0 0 4px" }}>فواتيره</h3>
+              {bills.map((y) => (
+                <Link className="ivr" key={y.o.id} href={`/admin/invoices/${y.o.id}`}>
+                  <span>
+                    <b>
+                      <Bd>{y.c}</Bd>
+                    </b>
+                    <small className="mut">
+                      رقم {y.o.number}، {fdate(y.o.paidAt!)}
+                    </small>
+                  </span>
+                  <span className="ivs">
+                    <b>{sar(y.o.total)}</b>
+                    {y.o.status === "refunded" && <span className="chip warn">مستردة</span>}
+                  </span>
+                  <Ic n="next" />
+                </Link>
+              ))}
+            </div>
+          )}
           <GrantForm
             userId={id}
             courses={cs.filter((c) => !c.hidden).map((c) => ({ id: c.id, name: c.name }))}
@@ -122,11 +165,20 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         </div>
         <div className="card">
           <h2 style={{ fontSize: 18 }}>الأجهزة</h2>
-          {dev.map((d) => (
-            <div className="uline sm" key={d.id}>
-              <bdi style={{ flex: 1 }}>{d.name}</bdi>
-              <span className="mut">{[d.city, ago(d.lastSeenAt)].filter(Boolean).join(" · ")}</span>
-            </div>
+          {dev.map(({ d, live }) => (
+            <DeviceCard
+              key={d.id}
+              userId={id}
+              d={{
+                id: d.id,
+                name: d.name,
+                ua: d.ua,
+                city: d.city,
+                first: d.createdAt.toISOString(),
+                last: d.lastSeenAt.toISOString(),
+                live,
+              }}
+            />
           ))}
           {!dev.length && <p className="mut sm">ما فيه أجهزة مسجلة.</p>}
           <div className="row" style={{ marginTop: 12 }}>
@@ -152,6 +204,21 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               {u.suspendedAt ? "إلغاء الإيقاف" : "إيقاف الحساب"}
             </Do>
           </div>
+          {gone.length > 0 && (
+            <details style={{ marginTop: 14 }}>
+              <summary style={{ cursor: "pointer", minHeight: 40 }}>
+                أجهزة طلعت من الحساب ({gone.length})
+              </summary>
+              {gone.map((d) => (
+                <div className="uline xs" key={d.id}>
+                  <bdi style={{ flex: 1 }}>{d.name}</bdi>
+                  <span className="mut">
+                    من {fdate(d.createdAt)} لين {fdate(d.revokedAt!)}
+                  </span>
+                </div>
+              ))}
+            </details>
+          )}
           {logs.length > 0 && (
             <details style={{ marginTop: 14 }}>
               <summary style={{ cursor: "pointer", minHeight: 40 }}>آخر عمليات الدخول</summary>

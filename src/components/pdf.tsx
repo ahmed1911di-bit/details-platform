@@ -39,7 +39,8 @@ function PdfPages({
     setDoc(null);
     (async () => {
       const [{ url }, pdf] = await Promise.all([
-        call("file", { itemId, mediaId, download: false }),
+        // بدون درس: من مكتبة الوسائط في لوحة التحكم
+        itemId ? call("file", { itemId, mediaId, download: false }) : call("mediaOpen", { id: mediaId }),
         import("pdfjs-dist"),
       ]);
       if (dead) return;
@@ -162,7 +163,7 @@ function PdfPages({
       {err && (
         <div className="card empty">
           <p>تعذّر عرض الملف. حاول مرة ثانية، أو حمّله على جهازك.</p>
-          <button className="btn" onClick={() => again(n + 1)}>
+          <button type="button" className="btn" onClick={() => again(n + 1)}>
             حاول مرة ثانية
           </button>
         </div>
@@ -207,13 +208,20 @@ export function PdfView({ itemId, mediaId, title }: { itemId: string; mediaId: s
           {at ? `صفحة ${at[0]} من ${at[1]}` : "جاري فتح الملف…"}
         </span>
         <span className="sp" />
-        <button className="btn icon" onClick={() => setZ(z - 1)} disabled={!at || z === 0} aria-label="تصغير">
+        <button
+          type="button"
+          className="btn icon"
+          onClick={() => setZ(z - 1)}
+          disabled={!at || z === 0}
+          aria-label="تصغير"
+        >
           −
         </button>
         <span className="sm" style={{ minWidth: 48, textAlign: "center" }}>
           {ZOOMS[z] * 100}%
         </span>
         <button
+          type="button"
           className="btn icon"
           onClick={() => setZ(z + 1)}
           disabled={!at || z === ZOOMS.length - 1}
@@ -317,6 +325,7 @@ export function FileButton({
   if (!open)
     return (
       <button
+        type="button"
         className="file"
         style={{ width: "100%", cursor: "pointer" }}
         onClick={() => toast("اشترك في المادة لفتح الملفات")}
@@ -331,6 +340,7 @@ export function FileButton({
       <span className="acts">
         {!shown && (
           <button
+            type="button"
             className="btn soft s"
             onClick={() => (show ? hide() : setShow(true))}
             aria-expanded={show && !closing}
@@ -340,7 +350,12 @@ export function FileButton({
             <Ic n={show && !closing ? "x" : "eye"} /> {show && !closing ? "إخفاء" : "عرض"}
           </button>
         )}
-        <button className="btn s" onClick={() => downloadFile(itemId, mediaId)} aria-label={`تحميل ${label}`}>
+        <button
+          type="button"
+          className="btn s"
+          onClick={() => downloadFile(itemId, mediaId)}
+          aria-label={`تحميل ${label}`}
+        >
           <Ic n="dl" /> تحميل
         </button>
       </span>

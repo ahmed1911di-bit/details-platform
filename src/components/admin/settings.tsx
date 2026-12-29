@@ -2,12 +2,11 @@
 import { useState } from "react";
 import type { Faq, Legal, Site } from "@/lib/settings";
 import { call, Switch, useAct } from "../client";
-import { HERO } from "@/lib/labels";
 import { Ic } from "../ui";
-import { MediaPicker, type AssetLite } from "./upload";
+import { Arrows } from "./home-form";
 
-/** نفس البيانات في تبويبين: بياناتك والتواصل، والصفحة الرئيسية */
-export function SiteForm({ site, assets, part }: { site: Site; assets: AssetLite[]; part: "me" | "home" }) {
+/** بياناتك والتواصل. الصفحة الرئيسية لها نموذج لحالها */
+export function SiteForm({ site }: { site: Site }) {
   const [v, setV] = useState({
       ...site,
       whatsapp: site.whatsapp ? "0" + site.whatsapp.slice(3) : "",
@@ -39,126 +38,49 @@ export function SiteForm({ site, assets, part }: { site: Site; assets: AssetLite
         void run(() => call("siteSave", v), "تم الحفظ");
       }}
     >
-      {part === "me" ? (
+      {box(
+        "من أنا",
+        "",
         <>
-          {box(
-            "من أنا",
-            "",
-            <>
-              <label>
-                الاسم كما يظهر للطلاب
-                <input {...f("teacher")} maxLength={80} />
-              </label>
-              <label>
-                نص صفحة «من أنا»
-                <textarea {...f("bio")} rows={7} maxLength={5000} />
-              </label>
-            </>,
-          )}
-          {box(
-            "واتساب أسئلة الدروس",
-            "يوصل للطلاب اللي الدرس مفتوح لهم فقط.",
-            <label>
-              الرقم
-              <input {...f("askWhatsapp")} dir="ltr" type="tel" placeholder="05XXXXXXXX" />
-            </label>,
-          )}
-          {box(
-            "تواصل لكل الزوار",
-            "تطلع في صفحة «تواصل». أي حقل فاضي ما يظهر.",
-            <div className="grid g2" style={{ gap: 12 }}>
-              <label>
-                واتساب عام
-                <input {...f("whatsapp")} dir="ltr" type="tel" placeholder="05XXXXXXXX" />
-              </label>
-              <label>
-                البريد
-                <input {...f("email")} dir="ltr" type="email" />
-              </label>
-              <label>
-                رابط تيليجرام
-                <input {...f("telegram")} dir="ltr" type="url" placeholder="https://t.me/" />
-              </label>
-              <label>
-                رابط حساب إكس
-                <input {...f("x")} dir="ltr" type="url" placeholder="https://x.com/" />
-              </label>
-            </div>,
-          )}
-        </>
-      ) : (
-        <>
-          {box(
-            "أول الصفحة",
-            "اتركها فاضية ويبقى الكلام الأساسي.",
-            <>
-              <label>
-                العنوان الكبير (السطر الثاني يطلع ملوّن)
-                <textarea
-                  {...f("heroTitle")}
-                  rows={2}
-                  style={{ minHeight: 0 }}
-                  maxLength={80}
-                  placeholder={HERO.title}
-                />
-              </label>
-              <label>
-                الكلام اللي تحته
-                <textarea {...f("heroText")} rows={2} maxLength={300} placeholder={HERO.text} />
-              </label>
-              <MediaPicker
-                kind="video"
-                label="المقطع التعريفي"
-                value={v.introMediaId}
-                onChange={(introMediaId) => setV({ ...v, introMediaId })}
-                assets={assets}
-              />
-              {v.introMediaId && (
-                <div>
-                  <b style={{ display: "block", marginBottom: 8 }}>وين يطلع؟</b>
-                  <div className="opts2" role="radiogroup" aria-label="مكان المقطع">
-                    {(
-                      [
-                        ["top", "مكان الصورة", "أول الصفحة بدل الصورة الزرقا"],
-                        ["own", "قسم لحاله", "تبقى الصورة، والمقطع تحتها قبل المواد"],
-                      ] as const
-                    ).map(([k, t, d]) => (
-                      <button
-                        type="button"
-                        role="radio"
-                        data-dirty="1"
-                        key={k}
-                        aria-checked={v.introAt === k}
-                        onClick={() => setV({ ...v, introAt: k })}
-                      >
-                        <b>{t}</b>
-                        <small>{d}</small>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>,
-          )}
-          {box(
-            "أقسام الصفحة",
-            "",
-            <>
-              <div className="row">
-                <Switch
-                  on={v.showPath}
-                  set={(showPath) => setV({ ...v, showPath })}
-                  label="إظهار قسم وش تلقى في المواد"
-                />{" "}
-                إظهار قسم «وش تلقى في المواد»
-              </div>
-              <label>
-                نبذة قصيرة عنك
-                <textarea {...f("aboutShort")} rows={2} maxLength={500} />
-              </label>
-            </>,
-          )}
-        </>
+          <label>
+            الاسم كما يظهر للطلاب
+            <input {...f("teacher")} maxLength={80} />
+          </label>
+          <label>
+            نص صفحة «من أنا»
+            <textarea {...f("bio")} rows={7} maxLength={5000} />
+          </label>
+        </>,
+      )}
+      {box(
+        "واتساب أسئلة الدروس",
+        "يوصل للطلاب اللي الدرس مفتوح لهم فقط.",
+        <label>
+          الرقم
+          <input {...f("askWhatsapp")} dir="ltr" type="tel" placeholder="05XXXXXXXX" />
+        </label>,
+      )}
+      {box(
+        "تواصل لكل الزوار",
+        "تطلع في صفحة «تواصل». أي حقل فاضي ما يظهر.",
+        <div className="grid g2" style={{ gap: 12 }}>
+          <label>
+            واتساب عام
+            <input {...f("whatsapp")} dir="ltr" type="tel" placeholder="05XXXXXXXX" />
+          </label>
+          <label>
+            البريد
+            <input {...f("email")} dir="ltr" type="email" />
+          </label>
+          <label>
+            رابط تيليجرام
+            <input {...f("telegram")} dir="ltr" type="url" placeholder="https://t.me/" />
+          </label>
+          <label>
+            رابط حساب إكس
+            <input {...f("x")} dir="ltr" type="url" placeholder="https://x.com/" />
+          </label>
+        </div>,
       )}
       <div>
         <button className={`btn pri ${busy ? "busy" : ""}`}>حفظ</button>
@@ -191,7 +113,18 @@ export function FaqForm({ faq }: { faq: Faq }) {
               rows={2}
               aria-label="الجواب"
             />
-            <div>
+            <div className="row">
+              <Arrows
+                i={i}
+                n={l.length}
+                name={`سؤال ${i + 1}`}
+                go={(by) => {
+                  const n = [...l],
+                    [y] = n.splice(i, 1);
+                  n.splice(i + by, 0, y);
+                  setL(n);
+                }}
+              />
               <button
                 type="button"
                 className="btn danger"

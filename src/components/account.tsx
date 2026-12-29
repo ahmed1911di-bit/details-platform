@@ -9,6 +9,7 @@ import { Ic } from "./ui";
 export function LogoutButton() {
   return (
     <button
+      type="button"
       className="btn danger"
       onClick={async () => {
         await call("logout");
@@ -85,7 +86,7 @@ export function AccountForms({
               <b className="sm">{l}</b>
               <div className="sm mut">{v ? <bdi dir="ltr">{v}</bdi> : "غير مضاف"}</div>
             </div>
-            <button className="btn" onClick={() => setLink(k)}>
+            <button type="button" className="btn" onClick={() => setLink(k)}>
               {v ? "تغيير" : "إضافة"}
             </button>
           </div>
@@ -132,7 +133,7 @@ function PasswordRow({ has }: { has: boolean }) {
         <b className="sm">كلمة المرور</b>
         <div className="sm mut">{has ? "تغييرها يطلّع حسابك من الأجهزة الثانية" : "غير معيّنة"}</div>
       </div>
-      <button className="btn" onClick={() => setOpen(true)}>
+      <button type="button" className="btn" onClick={() => setOpen(true)}>
         {has ? "تغيير" : "تعيين"}
       </button>
       {open && (
@@ -216,36 +217,6 @@ function LinkContact({ via, onClose }: { via: "phone" | "email"; onClose: () => 
     </Modal>
   );
 }
-export function DeviceList({ list }: { list: { id: string; name: string; sub: string; cur: boolean }[] }) {
-  const { busy, run } = useAct();
-  return (
-    <>
-      {list.map((d) => (
-        <div className="uline" key={d.id}>
-          <span className="tic t-video">
-            <Ic n={/iPhone|Android/.test(d.name) ? "phone" : "media"} />
-          </span>
-          <div style={{ flex: 1 }}>
-            <b className="sm">
-              <bdi>{d.name}</bdi>
-            </b>
-            <div className="xs mut">{d.sub}</div>
-          </div>
-          {d.cur ? (
-            <span className="chip ok">هذا الجهاز</span>
-          ) : (
-            <button
-              className={`btn danger ${busy ? "busy" : ""}`}
-              onClick={() => void run(() => call("deviceRemove", { id: d.id }), "تمت إزالة الجهاز")}
-            >
-              إزالة
-            </button>
-          )}
-        </div>
-      ))}
-    </>
-  );
-}
 export function DeleteAccount() {
   const [open, setOpen] = useState(false),
     [t, setT] = useState(""),
@@ -257,7 +228,7 @@ export function DeleteAccount() {
         ينحذف اسمك وجوالك وبريدك وملاحظاتك وتقدّمك نهائيًا، وتنتهي صلاحية موادك بدون استرداد. سجل الفواتير يبقى
         بدون بياناتك.
       </p>
-      <button className="btn danger" onClick={() => setOpen(true)}>
+      <button type="button" className="btn danger" onClick={() => setOpen(true)}>
         حذف حسابي
       </button>
       {open && (

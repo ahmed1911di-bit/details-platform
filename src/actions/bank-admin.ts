@@ -32,6 +32,7 @@ const nextPos = async (courseId: string) =>
       .where(eq(questions.courseId, courseId))
   )[0].m ?? -1) + 1;
 
+const ids = z.array(id).min(1, "حدد سؤال واحد على الأقل").max(500);
 /** إضافة سؤال للبنك أو تعديله. after: جزء جديد يكمل على سؤال موجود */
 export const bankQSave = action(
   bank,
@@ -96,7 +97,6 @@ export const bankQSave = action(
     return { id: q.id, note, ok, copies: 0 };
   },
 );
-const ids = z.array(id).min(1, "حدد سؤال واحد على الأقل").max(500);
 const mine = async (courseId: string, list: string[]) => {
   const l = await db
     .select()
@@ -149,6 +149,18 @@ export const bankQBulk = action(
     return { n: l.length };
   },
 );
+/** نسخة من سؤال، يغيرها ويصير سؤال جديد. تنزل مخفية لين يخلص منها */
+export const bankQCopy = action(bank, z.object({ courseId: id, id }), async ({ courseId, id }, user) => {
+  const [q] = await mine(courseId, [id]),
+    { id: _i, createdAt: _c, ref: _r, bankId: _b, ...v } = q,
+    { grp: _g, gi: _n, ...x } = q.x;
+  const [n] = await db
+    .insert(questions)
+    .values({ ...v, x, live: false })
+    .returning({ id: questions.id });
+  await audit(user, "نسخ سؤالًا في البنك", q.prompt.slice(0, 80) || "سؤال بصورة");
+  return { id: n.id };
+});
 export const bankQDelete = action(bank, z.object({ courseId: id, ids }), async ({ courseId, ids }, user) => {
   const l = await mine(courseId, ids);
   await db

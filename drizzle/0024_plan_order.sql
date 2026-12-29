@@ -1,0 +1,1 @@
+ALTER TABLE "study_plans" ADD COLUMN "ordered" boolean DEFAULT false NOT NULL;

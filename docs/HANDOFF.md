@@ -95,6 +95,16 @@ The interface shows access states. It does not protect anything by itself.
 - `contact_messages` holds messages from the contact page. If the site has an email in settings, a copy goes there too.
 - Limits per IP: 20 waiting list requests and 6 messages an hour. Rows are deleted with the student's account, 30 days after the waiting list message is sent, and a year after a contact message is answered.
 
+### Admin control, group links, devices, invoices, media folders
+
+- **Home page.** Content lives in the `home` setting (`src/lib/home.ts`), plus five older fields in `site` (hero title and text, short bio, intro video and its place). `homeSave` publishes. `homePreview` stores `homeDraft` and sets a cookie; `siteNow()` merges the draft only for a user who can edit settings, so the cookie alone shows nothing. The last 8 versions are kept in `homePast`.
+- **Group links.** Every link is listed with its owner, URL, dates, payments and unfinished checkouts. A link that anyone paid through cannot be deleted, only closed. There is no "visits" number because visits are not recorded.
+- **Devices.** `devices.ua` stores the user agent at sign-in and refreshes with `last_seen_at`. `src/lib/device.ts` turns it into type, system and browser. Browsers do not report the iPhone model, Windows 10 and 11 look the same, and iPad can look like a Mac, so the page says so. Older rows fill in on the next visit.
+- **Invoices.** `/admin/sales` lists and filters them, `/admin/invoices/[id]` is one invoice with print. Both need the `sales` permission. PDF is made by the browser's print dialog.
+- **Media folders.** `media_folders`, two levels. A folder is only a place in the library: moving or deleting it never changes a lesson, and deleting it moves its files up.
+- **Undo.** The server sends `x-undo` only when the action changed rows that can be put back. The bar shows for 12 seconds after that action, and nowhere else. A new table needs the `undo_log` trigger, and its actions must be listed in `UNDOABLE`.
+- **Study plan steps** have a `kind` (chapter, lessons, lab, quiz, bank, review, task, head). `ordered` locks a step until the previous one is ticked. This guides the student. It is not access control: lesson access still depends on the subscription only.
+
 ### 2.6 Operations
 
 - Daily database backup and one tested restore. Back up uploaded media too.

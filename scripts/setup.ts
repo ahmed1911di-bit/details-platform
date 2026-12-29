@@ -13,6 +13,7 @@ import {
   applyWords,
   applyHeads,
   applyExamLinks,
+  applyPrivacyDevice,
   applyFaqOffline,
   applyPrivacyInbox,
   applyPrivacyTrim,
@@ -147,6 +148,7 @@ await applyPlanModel();
 await applyFaqOffline();
 await applyPrivacyInbox();
 await applyPrivacyTrim();
+await applyPrivacyDevice();
 // الفيديو النموذج كماليات: لو تعذّر ما يوقف تشغيل الموقع
 await applyIntros().catch((e) => console.error("تعذّر فيديو التعريف النموذج", e));
 

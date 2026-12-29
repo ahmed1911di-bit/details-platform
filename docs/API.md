@@ -123,6 +123,12 @@ Shared shapes:
 | `mediaPlace` | perm: media | `{ files: array({ id, title: string.trim.max(200).default("") })).min(1).max(50), courseIds: array(id).max(50), spots: array({ sectionId: id, folderId: id.nullable.default(null) })).max(20).default([]) }` |
 | `assetStatus` | perm: media | `{ ids: array(id).max(50) }` |
 | `mediaRename` | perm: media | `{ id, name: title }` |
+| `mediaFolderAdd` | perm: media | `{ name: mfName, parentId: id.nullable.default(null), ids: array(id).max(200).default([]) }` |
+| `mediaFolderSave` | perm: media | `{ id, name: mfName }` |
+| `mediaFolderDelete` | perm: media | `{ id }` |
+| `mediaMove` | perm: media | `{ ids: array(id).min(1).max(200), folderId: id.nullable }` |
+| `mediaSort` | perm: media | `{}` |
+| `mediaOpen` | perm: media | `{ id }` |
 | `mediaDelete` | perm: media | `{ id }` |
 | `bulkPreview` | perm: bulk | `{ b64: string.max(14_000_000) }` |
 | `bulkImport` | perm: bulk | `{ rows: array(array(string.max(5000)).length(BULK_COLS.length)).min(1).max(2000) }` |
@@ -143,6 +149,7 @@ Shared shapes:
 - `fname`: `string.trim.min(1).max(60)`
 - `dname`: `string.trim.min(1).max(120)`
 - `exName`: `string.trim.min(1).max(40)`
+- `mfName`: `string.trim.min(1).max(80)`
 - `how`: `{ interactive: boolean.default(false), timed: boolean.default(true), minutes: number.int.min(1).max(240).default(10), oneByOne: boolean.default(false) }`
 
 ## Admin: people, sales, settings
@@ -154,12 +161,14 @@ Shared shapes:
 | `annDelete` | perm: announcements | `{ id }` |
 | `examDateSave` | perm: plans | `{ id: id.optional, courseId: id, name: line(, 80), day, time: hour, planId: id.nullable.default(null) }` |
 | `examDateDelete` | perm: plans | `{ id }` |
-| `planSave` | perm: plans | `{ id: id.optional, courseId: id, title: line, body: string.trim.max(10_000).default(""), steps: array(step).max(60).default([]), sectionId: id.nullable.default(null) }` |
+| `planSave` | perm: plans | `{ id: id.optional, courseId: id, title: line, body: string.trim.max(10_000).default(""), steps: array(step).max(60).default([]), sectionId: id.nullable.default(null), ordered: boolean.default(false) }` |
 | `planDelete` | perm: plans | `{ id }` |
 | `askSave` | perm: questions | `{ id, body: line(, 1500), answer: string.trim.max(5000), status: enum(["new", "published", "archived"]) }` |
 | `askDelete` | perm: questions | `{ id }` |
 | `groupActivate` | perm: groups | `{ id }` |
 | `groupOpen` | perm: groups | `{ id, open: boolean }` |
+| `groupEdit` | perm: groups | `{ id, title: string.trim.max(80), note: string.trim.max(500) }` |
+| `groupDelete` | perm: groups | `{ id }` |
 | `answerAccept` | perm: answers | `{ id }` |
 | `answerReject` | perm: answers | `{ id }` |
 | `answerAdd` | perm: answers | `{ questionId: id, text: string.min(1).max(5000) }` |
@@ -176,6 +185,7 @@ Shared shapes:
 | `revoke` | perm: students | `{ userId: id, courseId: id }` |
 | `suspend` | perm: students | `{ userId: id, on: boolean }` |
 | `logoutAll` | perm: students | `{ userId: id }` |
+| `deviceDrop` | perm: students | `{ userId: id, id }` |
 | `clearFlag` | perm: students | `{ userId: id }` |
 | `termAdd` | perm: terms | `{ name: line(, 80), startsOn: day, endsOn: day }` |
 | `termSave` | perm: terms | `{ id, name: line(, 80), startsOn: day, endsOn: day }` |
@@ -191,6 +201,10 @@ Shared shapes:
 | `assistantPerms` | perm: assistants | `{ userId: id, perms }` |
 | `assistantRemove` | perm: assistants | `{ userId: id }` |
 | `siteSave` | cfg | `{ heroTitle: opt(80).default(""), heroText: opt(300).default(""), showPath: boolean.default(true), teacher: opt(80), bio: opt(5000), aboutShort: opt(500), introMediaId: id.nullable, introAt: enum(["top", "own"]).default("top"), whatsapp: union([literal(""), phone]), askWhatsapp: union([literal(""), phone]).default(""), email: union([literal(""), email]), telegram: http, x: http }` |
+| `homeSave` | cfg | `homeZ` |
+| `homePreview` | cfg | `homeZ` |
+| `homeDraft` | cfg | `{ to: enum(["save", "edit", "drop"]) }` |
+| `homeRestore` | cfg | `{ at: string.max(40) }` |
 | `offlineSet` | cfg | `{ on: boolean }` |
 | `courseAdd` | cfg | `{...courseBits, price: number.min(0).max(10_000), chapters: array(string.trim.min(1).max(150)).max(40).default([]) }` |
 | `courseShow` | cfg | `{ id, hidden: boolean }` |
@@ -209,6 +223,10 @@ Shared shapes:
 - `id`: `uuid`
 - `day`: `iso.date`
 - `hour`: `string.regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable.default(null)`
-- `step`: `object({ title: string.trim.max(200), text: string.trim.max(10_000), itemIds: array(id).max(60), pri: union([literal(1), literal(2), literal(3)]).optional })`
+- `step`: `object({ title: string.trim.max(200), text: string.trim.max(10_000), itemIds: array(id).max(60), pri: union([literal(1), literal(2), literal(3)]).optional, kind: enum(["chapter", "lessons", "lab", "quiz", "bank", "review", "task", "head"]).optional, k: string.`
 - `perms`: `array(enum(ASSIGNABLE.map((a) => a.key) as [string,...string[]])).max(20)`
 - `http`: `union([ literal(""), url.refine((u) => /^https:\/\//.test(u)), ])`
+- `link`: `string.trim.max(300).refine(okLink)`
+- `lines`: `array(object({ t: line(, 60), d: opt(200) })).max(8)`
+- `sec`: `enum(HOME_KEYS)`
+- `homeZ`: `object({ site: object({ heroTitle: opt(80), heroText: opt(300), aboutShort: opt(500), introMediaId: id.nullable, introAt: enum(["top", "own"]) }), home: object({ bar: object({ on: boolean, text: opt(160), url: link, label: opt(30), until: union([literal(""), d`

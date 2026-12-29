@@ -45,6 +45,8 @@ import {
   bankRuns,
   bankStats,
   answers,
+  mediaFolders,
+  sessions,
 } from "../src/db";
 import { hmac } from "../src/lib/crypto";
 import { hashPassword } from "../src/lib/password";
@@ -1447,7 +1449,7 @@ test("الاختبار من صفحة الاختبارات: مكانه ونشره
   assert.equal((await put({ status: "published", sectionId: B.id })).status, 200);
   const [i] = await db.select().from(items).where(eq(items.id, id));
   assert.deepEqual([i.status, i.sectionId], ["published", B.id]);
-  assert.ok((await admin.text("/admin/quizzes?course=java-2")).includes(T));
+  assert.ok((await see(admin, "/admin/quizzes?course=java-2")).includes(T));
   const get = (c: Client, mediaId = m.id) => c.call("file", { itemId: id, mediaId }).then((r) => r.status);
   assert.equal(await get(st), 403, "بدون اشتراك");
   assert.equal(await get(visitor), 403);
@@ -2183,7 +2185,10 @@ test("معاينة كطالب: للإدارة بس، وما تشتري ولا ت
     );
     assert.equal((await admin.call("coupon", { courseId: c2.id, code: "TEST20" })).status, 400);
     assert.equal((await admin.call("ask", { itemId: free.id, sec: null, body: "سؤال تجربة" })).status, 400);
-    assert.ok((await admin.text("/admin/sales")).includes("إجمالي المبيعات"), "لوحة التحكم تبقى مفتوحة له");
+    assert.ok(
+      (await admin.text("/admin/sales?t=sum")).includes("إجمالي المبيعات"),
+      "لوحة التحكم تبقى مفتوحة له",
+    );
     assert.equal((await admin.call("preview", { mode: "visitor" })).status, 200);
     assert.ok((await admin.text(`/lesson/${paid.id}`)).includes("للمشتركين"));
   } finally {
@@ -2271,8 +2276,8 @@ test("المسوّقون والتقارير: بيعة بالكوبون تنحس�
   const page = (await admin.text("/admin/marketers")).replace(/<!--.*?-->/g, "");
   assert.ok(page.includes(`مسوق-${m}`) && page.includes(`\u20C1\u00a0${total / 1000}`), "العمولة 10%");
   assert.equal((await admin.call("marketerDelete", { id })).status, 400);
-  assert.ok((await admin.text(`/admin/sales?marketer=${id}`)).includes(`/invoice/${oid}`));
-  assert.ok(!(await admin.text(`/admin/sales?marketer=${id}&kind=group`)).includes(`/invoice/${oid}`));
+  assert.ok((await admin.text(`/admin/sales?marketer=${id}`)).includes(`/admin/invoices/${oid}`));
+  assert.ok(!(await admin.text(`/admin/sales?marketer=${id}&kind=group`)).includes(`/admin/invoices/${oid}`));
   for (const t of ["students", "content", "quizzes", "sales"])
     assert.equal((await admin.fetch(`/admin/reports?t=${t}`)).status, 200, t);
   assert.equal((await st.fetch("/api/export/students")).status, 403);
@@ -3367,4 +3372,364 @@ test("الإخفاء: تبويب وقسم ومجلد ودرس وخطة، ما ي
     await db.delete(items).where(eq(items.id, it));
     await db.delete(sections).where(inArray(sections.id, [sec, head]));
   }
+});
+
+/* ---------- ملاحظات 29 ديسمبر ---------- */
+test("ملكية المواد: كل حساب يشوف ويفتح اللي اشترك فيه بس، والمنع من الخادم", async () => {
+  const [c1] = await db.select().from(courses).where(eq(courses.slug, "java-1"));
+  const a = new Client(),
+    b = new Client(),
+    none = new Client(),
+    pa = rnd(),
+    pn = rnd();
+  await a.login(pa);
+  await b.login(rnd());
+  await none.login(pn);
+  // وش يوصل للقائمة الجانبية: المواد، وهل هي مواده
+  const menu = async (c: Client) => {
+    const h = (await c.text("/account")).replace(/\\"/g, '"'),
+      l = JSON.parse(/"courses":(\[[^\]]*\])/.exec(h)?.[1] ?? "[]") as { slug: string }[];
+    return { mine: /"mine":true/.test(h), l: l.map((x) => x.slug) };
+  };
+  assert.ok(!(await menu(none)).mine, "ما اشترك في شي: القائمة ما تقول «موادي»");
+  assert.equal((await none.call("video", { itemId: paid.id })).status, 403);
+  // a يشتري Java 2 بس
+  const o = await buy(a);
+  assert.equal((await hook(o.raw, o.sig)).status, 200);
+  const [ua] = await db.select().from(users).where(eq(users.phone, pa)),
+    own = await db.select().from(enrollments).where(eq(enrollments.userId, ua.id));
+  assert.deepEqual(
+    own.map((x) => x.courseId),
+    [c2.id],
+    "صار له اشتراك واحد بس",
+  );
+  const m = await menu(a);
+  assert.ok(m.mine, "بعد الاشتراك يطلع «موادي»");
+  assert.deepEqual(m.l, ["java-2"], "وفيها مادته بس");
+  const my = await see(a, "/my");
+  assert.ok(my.includes(c2.name) && !/إنجاز Java 1/.test(my));
+  assert.equal((await a.call("video", { itemId: paid.id })).status, 200);
+  // درس مدفوع من مادة ثانية: مقفل عليه حتى لو عرف رابطه
+  const [sec] = await db.select().from(sections).where(eq(sections.courseId, c1.id)).limit(1),
+    [vid] = await db.select().from(items).where(eq(items.id, paid.id));
+  const [other] = await db
+    .insert(items)
+    .values({
+      ...vid,
+      id: undefined,
+      courseId: c1.id,
+      sectionId: sec.id,
+      title: "درس مدفوع في Java 1",
+      isFree: false,
+    })
+    .returning();
+  try {
+    assert.equal(
+      (await a.call("video", { itemId: other.id })).status,
+      403,
+      "اشتراكه في Java 2 ما يفتح Java 1",
+    );
+    assert.equal((await b.call("video", { itemId: other.id })).status, 403);
+    assert.equal((await visitor.call("video", { itemId: other.id })).status, 403);
+    assert.equal((await b.call("video", { itemId: paid.id })).status, 403, "حساب ثاني ما ياخذ اشتراك غيره");
+    // الفاتورة لصاحبها بس
+    assert.ok((await a.text(`/invoice/${o.id}`)).includes("فاتورة رقم"));
+    assert.ok(await b.gone(`/invoice/${o.id}`));
+    assert.ok(!(await b.text(`/admin/invoices/${o.id}`)).includes("تفاصيل العملية"));
+  } finally {
+    await db.delete(items).where(eq(items.id, other.id));
+  }
+});
+
+test("الأجهزة: النوع والنظام والمتصفح، وتطليع جهاز واحد بدون الباقي", async () => {
+  const p = rnd(),
+    phoneC = new Client(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+    ),
+    pc = new Client(
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+    );
+  await phoneC.login(p);
+  await pc.login(p);
+  const [u] = await db.select().from(users).where(eq(users.phone, p)),
+    page = await see(admin, `/admin/students/${u.id}`);
+  for (const t of ["iOS 18.5", "Safari 18.5", "Windows 10 أو 11", "Chrome 142", "أول دخول", "داخل الحين"])
+    assert.ok(page.includes(t), t);
+  const l = await db.select().from(devices).where(eq(devices.userId, u.id)),
+    win = l.find((d) => d.name.includes("Windows"))!;
+  assert.ok(win.ua?.includes("Chrome/142"));
+  assert.ok(!page.includes(win.keyHash), "مفتاح الجهاز ما يطلع في الصفحة");
+  assert.equal((await phoneC.call("deviceDrop", { userId: u.id, id: win.id })).status, 403, "للإدارة بس");
+  const [ot] = await db.select().from(users).where(eq(users.phone, phone));
+  if (ot)
+    assert.equal(
+      (await admin.call("deviceDrop", { userId: ot.id, id: win.id })).status,
+      404,
+      "جهاز طالب ثاني",
+    );
+  assert.equal((await admin.call("deviceDrop", { userId: u.id, id: win.id })).status, 200);
+  assert.equal((await pc.call("notifsRead", {})).status, 401, "طلع من الكمبيوتر");
+  assert.equal((await phoneC.call("notifsRead", {})).status, 200, "والجوال ما تأثر");
+});
+
+test("روابط المجموعات: كل رابط يطلع بصاحبه، ويتعدل، وما ينحذف إذا دفع فيه أحد", async () => {
+  const p = rnd(),
+    c = new Client();
+  await c.login(p);
+  const [u] = await db.select().from(users).where(eq(users.phone, p)),
+    [t] = await db.select().from(terms).limit(1),
+    mk = async (code: string) =>
+      (
+        await db
+          .insert(groups)
+          .values({ code, courseId: c2.id, termId: t.id, ownerId: u.id, price: 14900, min: 5 })
+          .returning()
+      )[0];
+  const a = await mk(`ga${Date.now()}`),
+    b = await mk(`gb${Date.now()}`);
+  const page = await admin.text("/admin/groups");
+  assert.ok(
+    page.includes(a.code) && page.includes(b.code) && page.includes(p),
+    "تطلع حتى لو ما دفع فيها أحد",
+  );
+  assert.equal((await c.call("groupEdit", { id: a.id, title: "x", note: "" })).status, 403);
+  assert.equal((await admin.call("groupEdit", { id: a.id, title: "شعبة 372", note: "ملاحظة" })).status, 200);
+  assert.ok((await see(admin, "/admin/groups?q=372")).includes("شعبة 372"));
+  assert.ok(!(await c.text(`/group/${a.code}`)).includes("شعبة 372"), "الاسم لأحمد بس");
+  assert.equal((await admin.call("groupDelete", { id: b.id })).status, 200);
+  assert.equal((await db.select().from(groups).where(eq(groups.id, b.id))).length, 0);
+  const o = await buy(c);
+  await hook(o.raw, o.sig);
+  await db.update(orders).set({ groupId: a.id }).where(eq(orders.id, o.id));
+  assert.equal((await admin.call("groupDelete", { id: a.id })).status, 400, "دفع فيه أحد");
+  assert.equal((await admin.call("groupOpen", { id: a.id, open: false })).status, 200);
+  await db.update(orders).set({ groupId: null }).where(eq(orders.id, o.id));
+  await db.delete(groups).where(eq(groups.id, a.id));
+});
+
+test("الفواتير: بحث وفلترة وترتيب، وصفحة لكل فاتورة، والمساعد ما يشوفها", async () => {
+  const p = rnd(),
+    c = new Client();
+  await c.login(p);
+  await db.update(users).set({ name: "سعد الفواتير" }).where(eq(users.phone, p));
+  const o = await buy(c, "", "Apple Pay");
+  await hook(o.raw, o.sig);
+  const [row] = await db.select().from(orders).where(eq(orders.id, o.id)),
+    has = async (q: string) => (await admin.text(`/admin/sales?${q}`)).includes(`/admin/invoices/${o.id}`);
+  assert.ok(await has(`q=${encodeURIComponent("سعد الفواتير")}`));
+  assert.ok(await has(`q=${row.number}`));
+  assert.ok(await has(`q=${p}&method=${encodeURIComponent("Apple Pay")}&from=${today()}&to=${today()}`));
+  assert.ok(!(await has(`q=${p}&method=${encodeURIComponent("مدى")}`)));
+  assert.ok(!(await has(`q=${p}&status=refunded`)));
+  assert.ok(!(await has(`q=${p}&to=${addDays(today(), -1)}`)));
+  assert.ok(await has(`t=who&q=${p}`), "حسب الطالب");
+  assert.equal((await admin.fetch("/admin/sales?from=xx&to=2026-99-99&page=-3&sort=zz")).status, 200);
+  const page = await see(admin, `/admin/invoices/${o.id}`);
+  for (const x of ["سعد الفواتير", p, "Apple Pay", "تفاصيل العملية", String(row.number)])
+    assert.ok(page.includes(x), x);
+  assert.ok(!(await see(c, `/admin/invoices/${o.id}`)).includes("تفاصيل العملية"));
+  assert.equal((await admin.call("refund", { orderId: o.id, reason: "سبب آخر" })).status, 200);
+  const after = await see(admin, `/admin/invoices/${o.id}`);
+  assert.ok(after.includes("مستردة") && after.includes("سبب آخر") && after.includes("رجع للطالب"));
+  assert.ok((await see(c, `/invoice/${o.id}`)).includes("مستردة"));
+});
+
+test("الصفحة الرئيسية: الترتيب والإظهار والكلام، والمعاينة لصاحبها بس، والرجوع لنسخة سابقة", async () => {
+  const was = await db.select().from(settings),
+    m = crypto.randomUUID().slice(0, 8);
+  const { DEFAULTS, homeEdit } = await import("../src/lib/settings"),
+    base = homeEdit(DEFAULTS),
+    v = {
+      site: { ...base.site, heroTitle: `كبير-${m}` },
+      home: {
+        ...base.home,
+        order: ["last", "steps", "courses", "says", "stats", "path", "about", "join", "faq", "more"],
+        off: ["path"],
+        titles: { steps: `طريقتنا-${m}` },
+        steps: [{ t: `خطوة-${m}`, d: "شرح" }],
+        bar: { on: true, text: `شريط-${m}`, url: "/about", label: "", until: "" },
+        hero: { ...base.home.hero, btn: `زر-${m}`, line: "" },
+        foot: { text: `آخر-${m}`, social: false, links: [{ t: `رابط-${m}`, u: "https://example.com/x" }] },
+        seo: { title: `اسم-${m}`, desc: `وصف-${m}` },
+      },
+    };
+  try {
+    await admin.call("homeDraft", { to: "drop" });
+    // المعاينة: المدير يشوفها، والزائر لا
+    assert.equal((await admin.call("homePreview", v)).status, 200);
+    assert.ok((await see(admin, "/")).includes(`كبير-${m}`));
+    assert.ok(!(await see(visitor, "/")).includes(`كبير-${m}`), "الزائر يشوف القديمة");
+    const spy = new Client();
+    spy.jar.set("home-draft", "1");
+    assert.ok(!(await see(spy, "/")).includes(`كبير-${m}`), "الكوكي لحالها ما تفتح المسودة");
+    assert.equal((await visitor.call("homeSave", v)).status, 401);
+    const st = new Client();
+    await st.login(rnd());
+    assert.equal((await st.call("homeSave", v)).status, 403);
+    // الحفظ من المعاينة
+    assert.equal((await admin.call("homeDraft", { to: "save" })).status, 200);
+    const h = await visitor.text("/"),
+      t = await see(visitor, "/");
+    for (const x of ["كبير", "طريقتنا", "خطوة", "شريط", "زر", "آخر", "رابط"])
+      assert.ok(t.includes(`${x}-${m}`), x);
+    assert.ok(h.includes(`<title>اسم-${m}</title>`) && h.includes(`وصف-${m}`));
+    assert.ok(!t.includes("وش تلقى في المواد"), "القسم المخفي ما يطلع");
+    assert.ok(t.indexOf("جاهز تبدأ؟") < t.indexOf(`طريقتنا-${m}`), "الترتيب الجديد");
+    assert.ok(!(await see(visitor, "/about")).includes(`شريط-${m}`), "الشريط في الرئيسية بس");
+    // رابط خطير أو شريط فاضي
+    const bad = (x: object) => admin.call("homeSave", { ...v, home: { ...v.home, ...x } });
+    assert.equal((await bad({ bar: { ...v.home.bar, url: "javascript:alert(1)" } })).status, 400);
+    assert.equal((await bad({ bar: { ...v.home.bar, url: "//evil.com" } })).status, 400);
+    assert.equal((await bad({ bar: { ...v.home.bar, text: "" } })).status, 400);
+    // الرجوع لنسخة سابقة ثم للأساسي
+    assert.equal(
+      (await admin.call("homeSave", { ...v, site: { ...v.site, heroTitle: `ثاني-${m}` } })).status,
+      200,
+    );
+    const [past] = await db.select().from(settings).where(eq(settings.key, "homePast")),
+      list = past.value as { at: string; site: { heroTitle: string } }[];
+    assert.equal(list[0].site.heroTitle, `كبير-${m}`);
+    assert.equal((await admin.call("homeRestore", { at: list[0].at })).status, 200);
+    assert.ok((await see(visitor, "/")).includes(`كبير-${m}`));
+    assert.equal((await admin.call("homeRestore", { at: "" })).status, 200);
+    const back = await see(visitor, "/");
+    assert.ok(back.includes("وش تلقى في المواد") && !back.includes(m));
+  } finally {
+    for (const k of ["site", "home", "homePast", "homeDraft"]) {
+      const o = was.find((x) => x.key === k);
+      if (o) await db.update(settings).set({ value: o.value }).where(eq(settings.key, k));
+      else await db.delete(settings).where(eq(settings.key, k));
+    }
+  }
+});
+
+test("مجلدات المكتبة: إضافة ونقل وحذف بدون ما يضيع ملف، والتراجع يرجعها", async () => {
+  const m = crypto.randomUUID().slice(0, 6),
+    ok = async (n: string, x: unknown) => {
+      const r = await admin.call(n, x);
+      assert.equal(r.status, 200, `${n}: ${JSON.stringify(r.body)}`);
+      return r.body;
+    };
+  const [f] = await db
+    .insert(mediaAssets)
+    .values({
+      kind: "pdf",
+      name: `ملف-${m}.pdf`,
+      size: 10,
+      status: "ready",
+      provider: "local",
+      ref: `x/${m}`,
+    })
+    .returning();
+  const where = async () => (await db.select().from(mediaAssets).where(eq(mediaAssets.id, f.id)))[0].folderId;
+  const top = (await ok("mediaFolderAdd", { name: `أب-${m}` })).id,
+    sub = (await ok("mediaFolderAdd", { name: `ابن-${m}`, parentId: top })).id;
+  assert.equal((await admin.call("mediaFolderAdd", { name: `أب-${m}` })).status, 400, "الاسم ما يتكرر");
+  assert.equal(
+    (await admin.call("mediaFolderAdd", { name: "ثالث", parentId: sub })).status,
+    400,
+    "مستويين بس",
+  );
+  const st = new Client();
+  await st.login(rnd());
+  assert.equal((await st.call("mediaFolderAdd", { name: "x" })).status, 403);
+  assert.equal((await st.call("mediaOpen", { id: f.id })).status, 403);
+  await ok("mediaMove", { ids: [f.id], folderId: sub });
+  assert.equal(await where(), sub);
+  assert.ok((await admin.text(`/admin/media?f=${sub}`)).includes(`ملف-${m}`));
+  await ok("mediaFolderSave", { id: sub, name: `جديد-${m}` });
+  const del = await admin.fetch("/api/a/mediaFolderDelete", {
+    method: "POST",
+    body: JSON.stringify({ id: sub }),
+    headers: { "content-type": "application/json", origin: URL_ },
+  });
+  assert.equal(await where(), top, "الملف طلع للمجلد اللي فوقه");
+  const op = JSON.parse(decodeURIComponent(del.headers.get("x-undo")!));
+  assert.ok(op.label.includes(`جديد-${m}`), "التراجع يقول وش بيرجع");
+  await ok("undo", { id: op.id });
+  assert.equal(await where(), sub, "رجع المجلد وملفه فيه");
+  assert.equal((await ok("mediaOpen", { id: f.id })).kind, "pdf");
+  await ok("mediaFolderDelete", { id: top });
+  await ok("mediaFolderDelete", { id: sub });
+  assert.equal(await where(), null);
+  await db.delete(mediaAssets).where(eq(mediaAssets.id, f.id));
+  await db.delete(mediaFolders).where(inArray(mediaFolders.id, [top, sub]));
+});
+
+test("زر التراجع: يطلع بعد عملية ترجع فعلًا بس، وحذف سؤال الطالب يرجع", async () => {
+  const st = new Client(),
+    p = rnd(),
+    post = (n: string, x: unknown) =>
+      admin.fetch(`/api/a/${n}`, {
+        method: "POST",
+        body: JSON.stringify(x),
+        headers: { "content-type": "application/json", origin: URL_ },
+      });
+  await st.login(p);
+  const [u] = await db.select().from(users).where(eq(users.phone, p)),
+    [q] = await db
+      .insert(lessonQuestions)
+      .values({ itemId: free.id, userId: u.id, body: "سؤال للحذف" })
+      .returning();
+  assert.equal((await post("logoutAll", { userId: u.id })).headers.get("x-undo"), null, "ما ينرجع");
+  const r = await post("askDelete", { id: q.id }),
+    op = JSON.parse(decodeURIComponent(r.headers.get("x-undo") ?? "null"));
+  assert.ok(op?.id, "الحذف ينرجع");
+  assert.equal((await db.select().from(lessonQuestions).where(eq(lessonQuestions.id, q.id))).length, 0);
+  assert.equal((await admin.call("undo", { id: op.id })).status, 200);
+  assert.equal((await db.select().from(lessonQuestions).where(eq(lessonQuestions.id, q.id))).length, 1);
+  await db.delete(lessonQuestions).where(eq(lessonQuestions.id, q.id));
+});
+
+test("بنك الأسئلة: نسخ السؤال ينزل مخفي ومستقل عن الأصل", async () => {
+  const add = await admin.call("bankQSave", {
+    courseId: c2.id,
+    chapter: 1,
+    type: "essay",
+    prompt: "سؤال للنسخ",
+    options: [],
+    answer: "",
+    points: 1,
+  });
+  assert.equal(add.status, 200, JSON.stringify(add.body));
+  const cp = await admin.call("bankQCopy", { courseId: c2.id, id: add.body.id });
+  assert.equal(cp.status, 200, JSON.stringify(cp.body));
+  const [n] = await db.select().from(questions).where(eq(questions.id, cp.body.id));
+  assert.ok(n.prompt === "سؤال للنسخ" && !n.live && n.courseId === c2.id && n.chapter === 1);
+  const st = new Client();
+  await st.login(rnd());
+  assert.equal((await st.call("bankQCopy", { courseId: c2.id, id: add.body.id })).status, 403);
+  assert.ok((await see(admin, "/admin/bank?course=java-2")).includes("وش في البنك"));
+  await admin.call("bankQDelete", { courseId: c2.id, ids: [add.body.id, n.id] });
+});
+
+test("الخطة بالترتيب: مقاطع ولاب وبنك ومراجعة، والخطوة الجاية بس مفتوحة", async () => {
+  const r = await admin.call("planSave", {
+    courseId: c2.id,
+    title: `خطة-${Date.now()}`,
+    ordered: true,
+    steps: [
+      { title: "اليوم 1", text: "", itemIds: [], kind: "head", k: "a1" },
+      { title: "أول مقطع", text: "", itemIds: [paid.id], kind: "lessons", k: "a2" },
+      {
+        title: "خمسة أسئلة",
+        text: "",
+        itemIds: [],
+        kind: "bank",
+        k: "a3",
+        bank: { ch: 1, n: 5, from: "all" },
+      },
+      { title: "مراجعة", text: "", itemIds: [], kind: "review", k: "a4", min: 20 },
+    ],
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const [pl] = await db.select().from(studyPlans).where(eq(studyPlans.ordered, true)).limit(1),
+    c = new Client();
+  await c.login(rnd());
+  const o = await buy(c);
+  await hook(o.raw, o.sig);
+  const h = await c.text(`/plan/${pl.id}`);
+  assert.ok(h.includes("ابدأ من هنا") && h.includes("اليوم 1") && h.includes("n=5"));
+  assert.equal((h.match(/class="pstep[^"]*\blk\b/g) ?? []).length, 2, "الثنتين اللي بعدها مقفلة");
+  await db.delete(studyPlans).where(eq(studyPlans.id, pl.id));
 });

@@ -86,6 +86,11 @@ export const coursesFor = async (user: Pick<User, "id" | "role"> | null) => {
   const mine = new Set((await activeEnrollments(user.id)).map((e) => e.courseId));
   return mine.size ? (await everyCourse()).filter((c) => mine.has(c.id)) : allCourses();
 };
+/** مواد القائمة. mine: المعروض هي مواده هو، وإلا كل المواد عشان يختار منها */
+export const menuCourses = async (user: Pick<User, "id" | "role"> | null) => ({
+  courses: await coursesFor(user),
+  mine: user?.role === "student" && (await activeEnrollments(user.id)).length > 0,
+});
 /** كل المواد مع نسخ الفصل القادم والنسخ السابقة (للوحة التحكم ولمشتركيها) */
 export const coursesWithHidden = everyCourse;
 export const courseBySlug = async (slug: string) =>

@@ -10,6 +10,7 @@ import {
   itemFiles,
   items,
   javaFiles,
+  mediaFolders,
   mediaAssets,
   pastExams,
   questions,
@@ -20,7 +21,9 @@ import {
   type Db,
   type Tx,
 } from "@/db";
+import { sessionTag } from "@/lib/auth";
 import { flatFolders } from "@/lib/folders";
+import { library } from "@/lib/library";
 import { bad, forbidden, missing } from "@/lib/api";
 import { can } from "@/lib/perms";
 import { audit } from "@/lib/audit";
@@ -37,7 +40,7 @@ import {
   type QType,
 } from "@/lib/labels";
 import { parseRow, Q_COLS } from "@/lib/quiz-import";
-import { deleteAsset, finishUpload, refreshAsset, startUpload } from "@/lib/media";
+import { deleteAsset, fileUrl, finishUpload, playbackUrl, refreshAsset, startUpload } from "@/lib/media";
 import { copyBank } from "@/lib/bank-copy";
 import { build, qBody, qPoints, spread, tidy } from "@/lib/question";
 import { readSheet } from "@/lib/question-sheet";
@@ -1192,6 +1195,101 @@ export const mediaRename = action(media, z.object({ id, name: title }), async ({
     .set({ name: ext && !name.toLowerCase().endsWith(ext.toLowerCase()) ? name + ext : name })
     .where(eq(mediaAssets.id, id));
   return { ok: true };
+});
+/* ---------- مجلدات المكتبة ---------- */
+const mfName = z.string().trim().min(1, "اكتب اسم المجلد").max(80);
+/** الاسم ما يتكرر في نفس المكان */
+const freeName = async (tx: Tx, name: string, parentId: string | null, but?: string) => {
+  const l = await tx.select().from(mediaFolders);
+  if (l.some((f) => f.id !== but && f.parentId === parentId && f.name.toLowerCase() === name.toLowerCase()))
+    throw bad("فيه مجلد بنفس الاسم هنا");
+  return l;
+};
+export const mediaFolderAdd = action(
+  media,
+  z.object({ name: mfName, parentId: id.nullable().default(null), ids: z.array(id).max(200).default([]) }),
+  async ({ name, parentId, ids }, user) =>
+    db.transaction(async (tx) => {
+      const l = await freeName(tx, name, parentId);
+      if (
+        parentId &&
+        one(
+          l.filter((f) => f.id === parentId),
+          "المجلد غير موجود",
+        ).parentId
+      )
+        throw bad("المجلدات مستويين بس");
+      const [f] = await tx.insert(mediaFolders).values({ name, parentId }).returning();
+      if (ids.length)
+        await tx.update(mediaAssets).set({ folderId: f.id }).where(inArray(mediaAssets.id, ids));
+      await audit(user, "أضاف مجلدًا في المكتبة", name, tx);
+      return { id: f.id };
+    }),
+);
+export const mediaFolderSave = action(media, z.object({ id, name: mfName }), async ({ id, name }, user) =>
+  db.transaction(async (tx) => {
+    const f = one(await tx.select().from(mediaFolders).where(eq(mediaFolders.id, id)), "المجلد غير موجود");
+    await freeName(tx, name, f.parentId, id);
+    await tx.update(mediaFolders).set({ name }).where(eq(mediaFolders.id, id));
+    await audit(user, "غيّر اسم مجلد في المكتبة", `${f.name} ← ${name}`, tx);
+    return { ok: true };
+  }),
+);
+/** ما ينحذف ولا ملف: ملفاته ومجلداته تطلع للمكان اللي فوقه */
+export const mediaFolderDelete = action(media, z.object({ id }), async ({ id }, user) =>
+  db.transaction(async (tx) => {
+    const f = one(await tx.select().from(mediaFolders).where(eq(mediaFolders.id, id)), "المجلد غير موجود");
+    await tx.update(mediaAssets).set({ folderId: f.parentId }).where(eq(mediaAssets.folderId, id));
+    await tx.update(mediaFolders).set({ parentId: f.parentId }).where(eq(mediaFolders.parentId, id));
+    await tx.delete(mediaFolders).where(eq(mediaFolders.id, id));
+    await audit(user, "حذف مجلدًا من المكتبة", f.name, tx);
+    return { ok: true };
+  }),
+);
+export const mediaMove = action(
+  media,
+  z.object({ ids: z.array(id).min(1).max(200), folderId: id.nullable() }),
+  async ({ ids, folderId }, user) => {
+    const f = folderId
+      ? one(await db.select().from(mediaFolders).where(eq(mediaFolders.id, folderId)), "المجلد غير موجود")
+      : null;
+    await db.update(mediaAssets).set({ folderId }).where(inArray(mediaAssets.id, ids));
+    await audit(user, "نقل ملفات في المكتبة", `${ids.length} إلى ${f?.name ?? "برا المجلدات"}`);
+    return { ok: true };
+  },
+);
+/** يرتب الملفات اللي برا المجلدات: مجلد لكل مادة، وداخله مجلد لكل قسم الملف مستخدم فيه */
+export const mediaSort = action(media, z.object({}), async (_, user) => {
+  const loose = await library().then((l) => l.filter((a) => !a.folderId && a.spots.length));
+  return db.transaction(async (tx) => {
+    const all = await tx.select().from(mediaFolders);
+    const get = async (name: string, parentId: string | null) => {
+      const x = all.find((f) => f.parentId === parentId && f.name === name);
+      if (x) return x.id;
+      const [f] = await tx.insert(mediaFolders).values({ name, parentId }).returning();
+      all.push(f);
+      return f.id;
+    };
+    for (const a of loose) {
+      const cs = [...new Set(a.spots.map((s) => s.course))],
+        ss = [...new Set(a.spots.map((s) => s.section))],
+        top = await get((cs.length > 1 ? "مشترك بين المواد" : cs[0]).slice(0, 80), null),
+        folderId = cs.length === 1 && ss.length === 1 && ss[0] ? await get(ss[0].slice(0, 80), top) : top;
+      await tx.update(mediaAssets).set({ folderId }).where(eq(mediaAssets.id, a.id));
+    }
+    await audit(user, "رتّب المكتبة في مجلدات", String(loose.length), tx);
+    return { moved: loose.length };
+  });
+});
+/** يفتح الملف من المكتبة نفسها، عشان يتأكد منه قبل ما يستخدمه */
+export const mediaOpen = action(media, z.object({ id }), async ({ id }) => {
+  const a = one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, id)), "الملف غير موجود");
+  if (a.status !== "ready") throw bad("الملف لسا ما جهز");
+  return {
+    kind: a.kind,
+    duration: a.durationSec,
+    url: a.kind === "video" ? playbackUrl(a, await sessionTag()) : await fileUrl(a, false),
+  };
 });
 export const mediaDelete = action(media, z.object({ id }), async ({ id }, user) => {
   const a = one(await db.select().from(mediaAssets).where(eq(mediaAssets.id, id)));

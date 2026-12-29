@@ -46,16 +46,20 @@ export const chapterIn = (title: string) => {
 /** خطوة تطلع من نفسها لتشابتر داخل في الاختبار، إذا الخطة مكتوبة كنص بدون خطوات */
 export const autoKey = (n: number) => `~ch${n}`;
 export const isAuto = (k: string) => /^~ch\d{1,2}$/.test(k);
+/** عنوان يجمع اللي تحته، مو خطوة */
+export const isHead = (s: PlanStep) =>
+  s.kind ? s.kind === "head" : !s.text && !s.itemIds.length && !s.bank && chapterIn(s.title) === null;
 /** مفتاح ثابت للخطوة حتى لو تغيّر ترتيبها */
-export const stepKey = (s: PlanStep, i: number) => (s.title.trim() || `#${i}`).slice(0, 120);
+export const stepKey = (s: PlanStep, i: number) =>
+  s.k ? `=${s.k}` : (s.title.trim() || `#${i}`).slice(0, 120);
 
 /* ---------- الخطة حسب الوقت اللي باقي ---------- */
 export type Way = "all" | "w" | "d3" | "n";
 export const WAYS: [Way, string][] = [
+  ["all", "الخطة كاملة"],
   ["w", "أسبوع"],
   ["d3", "3 أيام"],
   ["n", "ليلة الاختبار"],
-  ["all", "الخطة كاملة"],
 ];
 /** الأقرب للي باقي على الاختبار. ما فيه موعد = الخطة كاملة */
 export const wayFor = (left: number | null): Way =>

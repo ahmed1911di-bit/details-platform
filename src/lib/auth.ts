@@ -54,7 +54,10 @@ export const realUser = cache(async (): Promise<User | null> => {
       : [];
   if (!row.u.lastSeenAt || Date.now() - row.u.lastSeenAt.getTime() > 5 * 60e3) {
     await db.update(users).set({ lastSeenAt: new Date() }).where(eq(users.id, row.u.id));
-    await db.update(devices).set({ lastSeenAt: new Date() }).where(eq(devices.id, row.deviceId));
+    await db
+      .update(devices)
+      .set({ lastSeenAt: new Date(), ua: (await headers()).get("user-agent")?.slice(0, 400) })
+      .where(eq(devices.id, row.deviceId));
     await db
       .update(sessions)
       .set({ expiresAt: new Date(Date.now() + SESSION_DAYS * 864e5) })
@@ -118,7 +121,12 @@ export async function clientInfo() {
   } catch {
     /* ترويسة تالفة */
   }
-  return { ip: ip.slice(0, 64), city, device: deviceName(h.get("user-agent") ?? "") };
+  return {
+    ip: ip.slice(0, 64),
+    city,
+    device: deviceName(h.get("user-agent") ?? ""),
+    ua: h.get("user-agent")?.slice(0, 400) ?? null,
+  };
 }
 export function deviceName(ua: string) {
   const os = /iPhone/.test(ua)
@@ -183,10 +191,10 @@ export async function startSession(userId: string) {
     await tx.execute(sql`select id from users where id = ${userId} for update`);
     const [dev] = await tx
       .insert(devices)
-      .values({ userId, keyHash: sha(key), name: info.device, city: info.city })
+      .values({ userId, keyHash: sha(key), name: info.device, ua: info.ua, city: info.city })
       .onConflictDoUpdate({
         target: [devices.userId, devices.keyHash],
-        set: { name: info.device, city: info.city, revokedAt: null, lastSeenAt: new Date() },
+        set: { name: info.device, ua: info.ua, city: info.city, revokedAt: null, lastSeenAt: new Date() },
       })
       .returning();
     const others = await tx

@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { count, questionsN } from "@/lib/fmt";
+import type { StepKind } from "@/db/schema";
+import { count, minutesN, questionsN } from "@/lib/fmt";
+import { STEP_KINDS } from "@/lib/labels";
 import { arrange, WAY, WAYS, wayFor, type Way } from "@/lib/plan";
 import { call, toast } from "./client";
 import { slideTo } from "./folds";
@@ -18,6 +20,11 @@ export type PStep = {
   /** أسئلة التشابتر في البنك. weight: كم منها مهم أو جاء في فاينل */
   bank: { href: string; ch: number; all: number; top: number; fin: number } | null;
   weight: number;
+  kind?: StepKind;
+  /** كم تاخذ تقريبًا بالدقايق */
+  min?: number;
+  /** أسئلة من البنك حددها أحمد لهذي الخطوة */
+  ask?: { href: string; ch: number; n: number };
   items: { id: string; title: string; type: ItemKind; done: boolean; open: boolean }[];
 };
 export type PPhase = { title: string; steps: PStep[] };
@@ -55,6 +62,10 @@ function Ask({ b, way }: { b: NonNullable<PStep["bank"]>; way: Way }) {
     ),
   );
 }
+const byTime = (l: PPhase[]) => {
+  const s = l.flatMap((p) => p.steps);
+  return s.every((x) => !x.kind) ? s.length > 2 : s.filter((x) => x.ch && x.kind === "chapter").length > 2;
+};
 const lessonsN = (n: number) => count(n, "درس واحد", "درسان", "دروس", "درسًا");
 /** الخطة: شريط فوق يقول وين وصلت ووش التالي، وخطوات مقفلة يفتحها بنفسه */
 export function PlanView({
@@ -65,6 +76,7 @@ export function PlanView({
   canTick,
   left,
   saved,
+  ordered,
   links,
 }: {
   planId: string;
@@ -75,20 +87,21 @@ export function PlanView({
   /** كم يوم باقي على الاختبار */
   left: number | null;
   saved: Way | null;
+  /** كل خطوة مقفلة لين يخلص اللي قبلها */
+  ordered: boolean;
   /** للمراجعة الأخيرة */
   links: { href: string; icon: "repeat" | "exam" | "timer"; t: string }[];
 }) {
   const [d, setD] = useState(new Set(on)),
-    [way, setWay] = useState<Way>(() =>
-      phases.flatMap((p) => p.steps).length < 3 ? "all" : (saved ?? wayFor(left)),
-    ),
+    [way, setWay] = useState<Way>(() => (!byTime(phases) ? "all" : (saved ?? wayFor(left)))),
     // الزر يتلون لحظة الضغط، والخطوات القديمة تروح بهدوء قبل ما تجي الجديدة
     [to, setTo] = useState(way),
     plan = useMemo(() => {
       const steps = phases.flatMap((p) => p.steps);
       return way === "all" ? { groups: phases, review: "", skip: [] as PStep[] } : arrange(steps, way, left);
     }, [phases, way, left]),
-    many = phases.flatMap((p) => p.steps).length > 2,
+    // الفترات توزع التشابترز، فما لها معنى في خطة قسّمها أحمد على مقاطع وكويزات بنفسه
+    many = byTime(phases),
     all = useMemo(() => plan.groups.flatMap((p) => p.steps), [plan]),
     n = all.filter((s) => d.has(s.key)).length,
     next = all.find((s) => !d.has(s.key)),
@@ -219,7 +232,7 @@ export function PlanView({
                 )}
               </div>
               {next && (
-                <button className="btn pri" onClick={() => goTo(next.key)}>
+                <button type="button" className="btn pri" onClick={() => goTo(next.key)}>
                   {n ? "كمّل" : "ابدأ"}
                 </button>
               )}
@@ -229,7 +242,7 @@ export function PlanView({
         </>
       )}
       {intro && (
-        <details className="card fold1 pintro" open>
+        <details className="card fold1 pintro">
           <summary>
             <Ic n="note" />
             <b>قبل ما تبدأ</b>
@@ -265,25 +278,34 @@ export function PlanView({
               {p.steps.map((s) => {
                 const ok = d.has(s.key),
                   no = ++i,
+                  now = next?.key === s.key && canTick,
+                  lock = ordered && canTick && !ok && !now,
                   meta = [
-                    s.chapter && canTick && `إنجاز التشابتر ${s.chapter.p}%`,
-                    s.items.length > 0 && lessonsN(s.items.length),
+                    s.kind && s.kind !== "chapter" && STEP_KINDS[s.kind].st,
+                    s.chapter &&
+                      (!s.kind || s.kind === "chapter") &&
+                      canTick &&
+                      `إنجاز التشابتر ${s.chapter.p}%`,
+                    s.items.length > 1 && lessonsN(s.items.length),
+                    !!s.min && minutesN(s.min),
                   ]
                     .filter(Boolean)
                     .join("، ");
                 return (
                   <div
                     key={s.key}
-                    className={`pstep ${ok ? "dn" : ""} ${next?.key === s.key && canTick ? "nw" : ""}`}
+                    className={`pstep ${ok ? "dn" : ""} ${now ? "nw" : ""} ${lock ? "lk" : ""}`}
                   >
                     {canTick ? (
                       <button
+                        type="button"
                         className="pck"
                         aria-pressed={ok}
+                        disabled={lock}
                         aria-label={`${ok ? "إلغاء علامة" : "خلصت"} ${s.title}`}
                         onClick={() => void tick(s.key)}
                       >
-                        {ok ? <Ic n="check" /> : <span>{no}</span>}
+                        {ok ? <Ic n="check" /> : lock ? <Ic n="lock" /> : <span>{no}</span>}
                       </button>
                     ) : (
                       <span className="pck" aria-hidden="true">
@@ -291,15 +313,23 @@ export function PlanView({
                       </span>
                     )}
                     <details data-k={s.key} open={all.length === 1}>
-                      <summary>
+                      <summary
+                        aria-disabled={lock || undefined}
+                        onClick={(e) => {
+                          if (!lock) return;
+                          e.preventDefault();
+                          toast(`خلّص «${next?.title}» أول، وبعدها تنفتح`);
+                        }}
+                      >
                         <span>
+                          {now && <em className="phere">{n ? "وصلت هنا" : "ابدأ من هنا"}</em>}
                           <b>
                             <Bd>{s.title}</Bd>
                           </b>
                           {meta && <small>{meta}</small>}
                         </span>
                         <span className="chev">
-                          <Ic n="chev" />
+                          <Ic n={lock ? "lock" : "chev"} />
                         </span>
                       </summary>
                       <div className="pbody">
@@ -322,14 +352,26 @@ export function PlanView({
                                     <span>
                                       <LessonName>{x.title}</LessonName>
                                     </span>
-                                    <span className="chip warn">قريبًا</span>
+                                    <span className="chip warn">
+                                      <Ic n="lock" /> قريبًا
+                                    </span>
                                   </span>
                                 )}
                               </li>
                             ))}
                           </ul>
                         )}
-                        {s.bank && <Ask b={s.bank} way={way} />}
+                        {s.ask ? (
+                          <Link className="pch" href={s.ask.href} prefetch={false}>
+                            <Ic n="exam" />
+                            <span>
+                              {questionsN(s.ask.n)} من <bdi dir="ltr">Chapter {s.ask.ch}</bdi>
+                            </span>
+                            <Ic n="next" />
+                          </Link>
+                        ) : (
+                          s.bank && <Ask b={s.bank} way={way} />
+                        )}
                         {s.chapter && (
                           <Link className="pch" href={s.chapter.href}>
                             <Ic n="layers" />
@@ -340,7 +382,11 @@ export function PlanView({
                           </Link>
                         )}
                         {canTick && (
-                          <button className={`btn ${ok ? "" : "pri"}`} onClick={() => void tick(s.key)}>
+                          <button
+                            type="button"
+                            className={`btn ${ok ? "" : "pri"}`}
+                            onClick={() => void tick(s.key)}
+                          >
                             {ok ? (
                               "شيل العلامة"
                             ) : (

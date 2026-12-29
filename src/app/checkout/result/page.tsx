@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { and, eq } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { PayState } from "@/components/pay-state";
-import { WaitPayment } from "@/components/checkout";
+import { Renew, WaitPayment } from "@/components/checkout";
 import { CourseGroups } from "@/components/course";
 import { NeedLogin } from "@/components/ui";
 import { Invoice } from "@/components/invoice";
@@ -62,6 +62,7 @@ export default async function Result({
             {o.status === "paid" && <CourseGroups c={c} center />}
           </PayState>
         )}
+        {(o.status === "paid" || o.status === "refunded") && <Renew />}
         {o.status === "paid" && <Invoice o={o} c={c} name={user.name} />}
       </div>
     </section>

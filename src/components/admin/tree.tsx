@@ -354,13 +354,14 @@ export function ContentTree({
               </option>
             ))}
         </select>
-        <button className="btn icon" onClick={() => bump(s, i, -1)} aria-label="العنوان لأعلى">
+        <button type="button" className="btn icon" onClick={() => bump(s, i, -1)} aria-label="العنوان لأعلى">
           <Ic n="up" />
         </button>
-        <button className="btn icon" onClick={() => bump(s, i, 1)} aria-label="العنوان لأسفل">
+        <button type="button" className="btn icon" onClick={() => bump(s, i, 1)} aria-label="العنوان لأسفل">
           <Ic n="down" />
         </button>
         <button
+          type="button"
           className="btn icon"
           onClick={() => ask(`dren:${i.id}`, i.title)}
           aria-label={`تعديل العنوان ${i.title}`}
@@ -368,6 +369,7 @@ export function ContentTree({
           <Ic n="edit" />
         </button>
         <button
+          type="button"
           className="btn icon danger"
           onClick={() => void run(() => call("dividerDelete", { id: i.id }), "انحذف العنوان، والدروس مكانها")}
           aria-label={`حذف العنوان ${i.title}`}
@@ -484,10 +486,10 @@ export function ContentTree({
             hidden={i.hidden}
             set={(hidden) => patch(i.id, { hidden })}
           />
-          <button className="btn icon" onClick={() => bump(s, i, -1)} aria-label="أعلى">
+          <button type="button" className="btn icon" onClick={() => bump(s, i, -1)} aria-label="أعلى">
             <Ic n="up" />
           </button>
-          <button className="btn icon" onClick={() => bump(s, i, 1)} aria-label="أسفل">
+          <button type="button" className="btn icon" onClick={() => bump(s, i, 1)} aria-label="أسفل">
             <Ic n="down" />
           </button>
           <Link className="btn icon" href={`/admin/content/${i.id}`} aria-label={`تعديل ${i.title}`}>
@@ -506,6 +508,7 @@ export function ContentTree({
           {
             <>
               <button
+                type="button"
                 className="btn pri"
                 onClick={() =>
                   setDel({
@@ -525,6 +528,7 @@ export function ContentTree({
                 اعتماد النسخة
               </button>
               <button
+                type="button"
                 className="btn danger"
                 onClick={() =>
                   setDel({
@@ -549,23 +553,24 @@ export function ContentTree({
       )}
       <div className="row">
         <button
+          type="button"
           className="btn pri"
           disabled={!secs.some((x) => x.kind !== "head")}
           onClick={() => setBox("item")}
         >
           <Ic n="plus" /> إضافة عنصر
         </button>
-        <button className="btn" onClick={() => ask("chapter")}>
+        <button type="button" className="btn" onClick={() => ask("chapter")}>
           <Ic n="plus" /> Chapter جديد
         </button>
-        <button className="btn" onClick={() => ask("sec")}>
+        <button type="button" className="btn" onClick={() => ask("sec")}>
           <Ic n="plus" /> قسم جديد
         </button>
-        <button className="btn" onClick={() => ask("head")}>
+        <button type="button" className="btn" onClick={() => ask("head")}>
           <Ic n="plus" /> تبويب جديد
         </button>
         {!course.hidden && (
-          <button className="btn" onClick={() => ask("clone")}>
+          <button type="button" className="btn" onClick={() => ask("clone")}>
             <Ic n="copy" /> نسخة للفصل القادم
           </button>
         )}
@@ -575,6 +580,7 @@ export function ContentTree({
           <b>{elements(pick.size)} محدد</b>
           <span className="sp" />
           <button
+            type="button"
             className={`btn pri ${busy ? "busy" : ""}`}
             onClick={async () => {
               const x = await run(
@@ -588,6 +594,7 @@ export function ContentTree({
           </button>
           {[true, false].map((hidden) => (
             <button
+              type="button"
               key={`${hidden}`}
               className={`btn ${busy ? "busy" : ""}`}
               onClick={async () => {
@@ -640,7 +647,7 @@ export function ContentTree({
                 </optgroup>
               ))}
           </select>
-          <button className="btn" onClick={() => setPick(new Set())}>
+          <button type="button" className="btn" onClick={() => setPick(new Set())}>
             إلغاء التحديد
           </button>
         </div>
@@ -720,10 +727,10 @@ export function ContentTree({
               <div className="secb">
                 <div className="fhd">
                   <span className="sp" />
-                  <button className="btn" onClick={() => ask(`fadd:${s.id}`)}>
+                  <button type="button" className="btn" onClick={() => ask(`fadd:${s.id}`)}>
                     <Ic n="folder" /> مجلد جديد
                   </button>
-                  <button className="btn" onClick={() => ask(`dadd:${s.id}`)}>
+                  <button type="button" className="btn" onClick={() => ask(`dadd:${s.id}`)}>
                     <Ic n="plus" /> عنوان فاصل
                   </button>
                 </div>
@@ -768,6 +775,7 @@ export function ContentTree({
                           }
                         />
                         <button
+                          type="button"
                           className="btn icon"
                           onClick={() => ask(`dadd:${s.id}:${f.id}`)}
                           aria-label={`عنوان فاصل داخل ${f.name}`}
@@ -777,6 +785,7 @@ export function ContentTree({
                         </button>
                         {!f.parentId && (
                           <button
+                            type="button"
                             className="btn icon"
                             onClick={() => ask(`fadd:${s.id}:${f.id}`)}
                             aria-label={`مجلد جديد داخل ${f.name}`}
@@ -786,6 +795,7 @@ export function ContentTree({
                           </button>
                         )}
                         <button
+                          type="button"
                           className="btn icon"
                           onClick={() => {
                             ask(`fren:${f.id}`, f.name);
@@ -797,6 +807,7 @@ export function ContentTree({
                           <Ic n="edit" />
                         </button>
                         <button
+                          type="button"
                           className="btn icon"
                           disabled={!fi}
                           onClick={() => sortIn(s, f, fi - 1)}
@@ -805,6 +816,7 @@ export function ContentTree({
                           <Ic n="up" />
                         </button>
                         <button
+                          type="button"
                           className="btn icon"
                           disabled={fi === sib.length - 1}
                           onClick={() => sortIn(s, f, fi + 1)}
@@ -813,6 +825,7 @@ export function ContentTree({
                           <Ic n="down" />
                         </button>
                         <button
+                          type="button"
                           className="btn icon danger"
                           onClick={() =>
                             setDel({

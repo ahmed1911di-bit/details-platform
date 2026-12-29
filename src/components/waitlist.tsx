@@ -55,7 +55,7 @@ export function NotifyMe({
               <p className="mut">
                 نرسل لك أول ما ينزل أول درس في <Bd>{course}</Bd>.
               </p>
-              <button className="btn" onClick={() => setOn(false)}>
+              <button type="button" className="btn" onClick={() => setOn(false)}>
                 تمام
               </button>
             </div>

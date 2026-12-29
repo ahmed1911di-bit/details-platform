@@ -1,3 +1,5 @@
+import { asc } from "drizzle-orm";
+import { db, mediaFolders } from "@/db";
 import { Denied, guard, Title } from "@/components/admin/guard";
 import { MediaTable } from "@/components/admin/media";
 import { coursesWithHidden } from "@/lib/content";
@@ -8,9 +10,10 @@ export const metadata = { title: "مكتبة الوسائط" };
 export default async function Page() {
   const u = await guard("media");
   if (!u) return <Denied />;
-  const [lib, places] = await Promise.all([
+  const [lib, places, folds] = await Promise.all([
     library(),
     coursesWithHidden().then((l) => quizPlaces(l.map((c) => c.id))),
+    db.select().from(mediaFolders).orderBy(asc(mediaFolders.createdAt)),
   ]);
   return (
     <>
@@ -18,7 +21,12 @@ export default async function Page() {
       <MediaTable
         places={places}
         lessons={can(u, "content")}
-        list={lib.map(({ createdAt, ...a }) => ({ ...a, at: createdAt.toISOString() }))}
+        folds={folds.map(({ id, name, parentId }) => ({ id, name, parentId }))}
+        list={lib.map(({ createdAt, spots, ...a }) => ({
+          ...a,
+          at: createdAt.toISOString(),
+          placed: spots.length > 0,
+        }))}
       />
     </>
   );

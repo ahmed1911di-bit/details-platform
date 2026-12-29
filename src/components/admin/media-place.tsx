@@ -150,10 +150,13 @@ type Job = { key: string; file: File; kind: MediaKind; title: string; p: number;
 export function UploadMany({
   places,
   lessons,
+  folder,
   onClose,
 }: {
   places: Places;
   lessons: boolean;
+  /** المجلد المفتوح في المكتبة: الملفات تنزل فيه */
+  folder: { id: string; name: string } | null;
   onClose: () => void;
 }) {
   const [jobs, setJobs] = useState<Job[]>([]),
@@ -213,6 +216,7 @@ export function UploadMany({
       }
     }
     try {
+      if (done.length && folder) await call("mediaMove", { ids: done.map((x) => x.id), folderId: folder.id });
       if (done.length && d.courseIds.length) {
         const x = await call("mediaPlace", { files: done, courseIds: d.courseIds, spots: spotsOf(d) });
         put = x.added;
@@ -236,7 +240,15 @@ export function UploadMany({
   return (
     <Modal
       wide
-      title="رفع ملفات"
+      title={
+        folder ? (
+          <>
+            رفع ملفات في <bdi>{folder.name}</bdi>
+          </>
+        ) : (
+          "رفع ملفات"
+        )
+      }
       onClose={() => {
         if (st === "run") return toast("خل النافذة مفتوحة لين يخلص الرفع", true);
         onClose();
@@ -333,7 +345,7 @@ export function UploadMany({
         {st === "pick" && jobs.length > 0 && <Where places={places} lessons={lessons} d={d} set={setD} />}
         {st === "pick" ? (
           <div>
-            <button className="btn pri big" disabled={!jobs.length} onClick={() => void go()}>
+            <button type="button" className="btn pri big" disabled={!jobs.length} onClick={() => void go()}>
               <Ic n="upload" />{" "}
               {jobs.length > 1 ? `ارفع ${count(jobs.length, "ملف", "ملفين", "ملفات", "ملفًا")}` : "ارفع"}
             </button>
@@ -344,10 +356,10 @@ export function UploadMany({
           </div>
         ) : (
           <div className="row">
-            <button className="btn pri" onClick={() => void go()}>
+            <button type="button" className="btn pri" onClick={() => void go()}>
               جرّب الباقي مرة ثانية ({left})
             </button>
-            <button className="btn" onClick={onClose}>
+            <button type="button" className="btn" onClick={onClose}>
               إغلاق
             </button>
           </div>

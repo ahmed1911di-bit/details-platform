@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import {
@@ -8,6 +8,7 @@ import {
   coupons,
   courses,
   db,
+  devices,
   enrollments,
   examDates,
   folders,
@@ -18,9 +19,11 @@ import {
   mediaAssets,
   orders,
   pendingReviews,
+  pics,
   questions,
   sections,
   sessions,
+  settings,
   staffPermissions,
   studyPlans,
   surveyQuestions,
@@ -37,7 +40,17 @@ import { audience, notify } from "@/lib/messaging";
 import { refundOrder } from "@/lib/pay";
 import { ASSIGNABLE, can, type Perm } from "@/lib/perms";
 import { gradeCode, quizTitle, regrade } from "@/lib/quiz";
-import { getSettings, saveSetting } from "@/lib/settings";
+import {
+  DEFAULTS,
+  getSettings,
+  homeEdit,
+  homeExtra,
+  PAST_N,
+  readSettings,
+  saveSetting,
+  type HomeEdit,
+} from "@/lib/settings";
+import { HOME_KEYS, okLink } from "@/lib/home";
 import { redoLast, undoLast } from "@/lib/undo";
 import { email, phone } from "./auth";
 import { action } from "./define";
@@ -159,6 +172,19 @@ const step = z.object({
   text: z.string().trim().max(10_000),
   itemIds: z.array(id).max(60),
   pri: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+  kind: z.enum(["chapter", "lessons", "lab", "quiz", "bank", "review", "task", "head"]).optional(),
+  k: z
+    .string()
+    .regex(/^[\w-]{1,20}$/)
+    .optional(),
+  min: z.number().int().min(1).max(1000).optional(),
+  bank: z
+    .object({
+      ch: z.number().int().min(1).max(99),
+      n: z.number().int().min(1).max(100),
+      from: z.enum(["all", "top", "final"]),
+    })
+    .optional(),
 });
 /** خطة المذاكرة: مقدمة وخطوات. ممكن تنربط بقسم اختبار وتطلع أعلاه */
 export const planSave = action(
@@ -170,10 +196,11 @@ export const planSave = action(
     body: z.string().trim().max(10_000).default(""),
     steps: z.array(step).max(60, "الحد الأعلى 60 خطوة").default([]),
     sectionId: id.nullable().default(null),
+    ordered: z.boolean().default(false),
   }),
   async ({ id: k, courseId, ...v }, user) => {
     await theCourse(courseId);
-    v.steps = v.steps.filter((x) => x.title || x.text || x.itemIds.length);
+    v.steps = v.steps.filter((x) => x.title || x.text || x.itemIds.length || x.bank);
     if (v.sectionId) {
       const s = one(
         await db
@@ -275,7 +302,7 @@ export const groupOpen = action(
     one(
       await db
         .update(groups)
-        .set({ closedAt: open ? null : new Date() })
+        .set({ closedAt: open ? null : new Date(), updatedAt: new Date() })
         .where(eq(groups.id, id))
         .returning(),
     );
@@ -283,6 +310,46 @@ export const groupOpen = action(
     return ok;
   },
 );
+
+export const groupEdit = action(
+  p("groups"),
+  z.object({ id, title: z.string().trim().max(80), note: z.string().trim().max(500) }),
+  async ({ id, ...v }, user) => {
+    const g = one(
+      await db
+        .update(groups)
+        .set({ ...v, updatedAt: new Date() })
+        .where(eq(groups.id, id))
+        .returning(),
+      "الرابط غير موجود",
+    );
+    await audit(user, "عدّل بيانات رابط مجموعة", v.title || g.code);
+    return ok;
+  },
+);
+/** ما ينحذف رابط دفع فيه أحد: طلباته وفواتيره مربوطة فيه. يتقفل بدالها */
+export const groupDelete = action(p("groups"), z.object({ id }), async ({ id }, user) => {
+  const g = await db.transaction(async (tx) => {
+    const g = one(await tx.select().from(groups).where(eq(groups.id, id)).for("update"), "الرابط غير موجود");
+    const [paid] = await tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(eq(orders.groupId, id), inArray(orders.status, ["paid", "refunded"])))
+      .limit(1);
+    if (paid) throw bad("فيه طلاب دفعوا من هذا الرابط، فما ينحذف. تقدر تقفله.");
+    const [now] = await tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(and(eq(orders.groupId, id), gt(orders.createdAt, new Date(Date.now() - 2 * 3600e3))))
+      .limit(1);
+    if (now) throw bad("فيه طالب فتح صفحة الدفع من هذا الرابط قبل شوي. اقفله الحين واحذفه بعد ساعتين.");
+    await tx.update(orders).set({ groupId: null }).where(eq(orders.groupId, id));
+    await tx.delete(groups).where(eq(groups.id, id));
+    return g;
+  });
+  await audit(user, "حذف رابط مجموعة", g.title || g.code);
+  return ok;
+});
 
 /* ---------- إجابات للمراجعة ---------- */
 async function accept(
@@ -505,6 +572,21 @@ export const logoutAll = action(p("students"), z.object({ userId: id }), async (
   const u = await student(userId);
   await revokeAllDevices(userId);
   await audit(user, "سجّل خروج كل الأجهزة", who(u));
+  return ok;
+});
+/** يطلّع الطالب من جهاز واحد */
+export const deviceDrop = action(p("students"), z.object({ userId: id, id }), async (v, user) => {
+  const u = await student(v.userId),
+    d = one(
+      await db
+        .update(devices)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(devices.id, v.id), eq(devices.userId, u.id)))
+        .returning(),
+      "الجهاز غير موجود",
+    );
+  await db.delete(sessions).where(eq(sessions.deviceId, d.id));
+  await audit(user, "سجّل خروج جهاز", `${who(u)} — ${d.name}`);
   return ok;
 });
 export const clearFlag = action(p("students"), z.object({ userId: id }), async ({ userId }, user) => {
@@ -801,6 +883,125 @@ export const siteSave = action(
     return ok;
   },
 );
+/* ---------- الصفحة الرئيسية ---------- */
+const link = z
+  .string()
+  .trim()
+  .max(300)
+  .refine(okLink, "الرابط لازم يبدأ بـ https:// أو / إذا كان داخل الموقع");
+const lines = z.array(z.object({ t: line("اكتب عنوان السطر", 60), d: opt(200) })).max(8);
+const sec = z.enum(HOME_KEYS);
+const homeZ = z.object({
+  site: z.object({
+    heroTitle: opt(80),
+    heroText: opt(300),
+    aboutShort: opt(500),
+    introMediaId: id.nullable(),
+    introAt: z.enum(["top", "own"]),
+  }),
+  home: z.object({
+    bar: z.object({
+      on: z.boolean(),
+      text: opt(160),
+      url: link,
+      label: opt(30),
+      until: z.union([z.literal(""), day]),
+    }),
+    hero: z.object({
+      btn: opt(30),
+      to: link,
+      free: z.boolean(),
+      line: opt(100),
+      pic: z.union([z.literal(""), id]),
+    }),
+    order: z.array(sec).max(20),
+    off: z.array(sec).max(20),
+    titles: z.partialRecord(sec, opt(60)),
+    steps: lines,
+    path: lines.max(4),
+    join: lines,
+    last: z.object({ d: opt(160), btn: opt(30) }),
+    courses: z.array(id).max(50),
+    noCourse: z.array(id).max(50),
+    foot: z.object({
+      text: opt(300),
+      social: z.boolean(),
+      links: z
+        .array(z.object({ t: line("اكتب اسم الرابط", 40), u: link.refine((u) => !!u, "اكتب الرابط") }))
+        .max(6),
+    }),
+    seo: z.object({ title: opt(60), desc: opt(160) }),
+  }),
+});
+const checkHome = async (v: z.infer<typeof homeZ>) => {
+  await checkVideo(v.site.introMediaId);
+  if (v.home.bar.on && !v.home.bar.text) throw bad("اكتب كلام الشريط، أو وقّفه.");
+  if (v.home.hero.pic) one(await db.select({ id: pics.id }).from(pics).where(eq(pics.id, v.home.hero.pic)));
+};
+const setKey = (key: string, value: unknown) =>
+  db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+/** يحفظ النسخة الحالية في «النسخ السابقة» ثم يركّب الجديدة */
+const putHome = async (v: HomeEdit, by: string) => {
+  const now = await readSettings(),
+    { past } = await homeExtra(),
+    old = homeEdit(now);
+  if (JSON.stringify(old) !== JSON.stringify(v))
+    await setKey("homePast", [{ ...old, at: new Date().toISOString(), by }, ...past].slice(0, PAST_N));
+  await saveSetting("site", { ...now.site, ...v.site });
+  await saveSetting("home", v.home);
+  await db.delete(settings).where(eq(settings.key, "homeDraft"));
+};
+const DRAFT = "home-draft";
+export const homeSave = action(cfg, homeZ, async (v, user) => {
+  await checkHome(v);
+  await putHome(v, who(user));
+  (await cookies()).delete(DRAFT);
+  await audit(user, "عدّل الصفحة الرئيسية");
+  return ok;
+});
+/** معاينة قبل الحفظ: المسودة ما يشوفها إلا المدير اللي فتح المعاينة */
+export const homePreview = action(cfg, homeZ, async (v) => {
+  await checkHome(v);
+  await setKey("homeDraft", v);
+  (await cookies()).set(DRAFT, "1", { httpOnly: true, sameSite: "lax", path: "/", maxAge: 3600 });
+  return ok;
+});
+/** to: save = ينشر المسودة، edit = يرجع يعدلها، drop = يحذفها */
+export const homeDraft = action(
+  cfg,
+  z.object({ to: z.enum(["save", "edit", "drop"]) }),
+  async ({ to }, user) => {
+    const { draft } = await homeExtra();
+    if (to === "save") {
+      if (!draft) throw bad("ما لقينا المسودة. ارجع للتعديل وعاينها مرة ثانية.");
+      await checkHome(draft);
+      await putHome(draft, who(user));
+      await audit(user, "عدّل الصفحة الرئيسية");
+    }
+    if (to === "drop") await db.delete(settings).where(eq(settings.key, "homeDraft"));
+    (await cookies()).delete(DRAFT);
+    return ok;
+  },
+);
+/** يرجّع نسخة سابقة. at فاضي = الشكل الأساسي للموقع */
+export const homeRestore = action(cfg, z.object({ at: z.string().max(40) }), async ({ at }, user) => {
+  const { past } = await homeExtra(),
+    v = at
+      ? one(
+          past.filter((x) => x.at === at),
+          "النسخة غير موجودة",
+        )
+      : homeEdit(DEFAULTS),
+    safe = homeZ.parse({ site: v.site, home: v.home });
+  // المقطع أو الصورة ممكن انحذفوا بعد هذي النسخة
+  if (safe.site.introMediaId) {
+    const [m] = await db.select().from(mediaAssets).where(eq(mediaAssets.id, safe.site.introMediaId));
+    if (!m) safe.site.introMediaId = null;
+  }
+  await putHome(safe, who(user));
+  await audit(user, "رجّع نسخة سابقة من الصفحة الرئيسية", at ? fdate(new Date(at)) : "الشكل الأساسي");
+  return ok;
+});
 /** تحميل المقاطع ومشاهدتها بدون نت: تشغيل وإيقاف لكل المواد */
 export const offlineSet = action(cfg, z.object({ on: z.boolean() }), async ({ on }, user) => {
   await saveSetting("offline", { on });

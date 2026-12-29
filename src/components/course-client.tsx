@@ -93,6 +93,7 @@ export function Filters({
         ))}
       {defs.some((d) => d.label && d.value) && (
         <button
+          type="button"
           className="btn"
           style={{ alignSelf: "end" }}
           onClick={() => {

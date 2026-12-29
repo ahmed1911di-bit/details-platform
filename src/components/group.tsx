@@ -10,6 +10,7 @@ export function GroupCreate({ courseId }: { courseId: string }) {
     { busy, run } = useAct();
   return (
     <button
+      type="button"
       className={`btn pri big ${busy ? "busy" : ""}`}
       onClick={async () => {
         const x = await run(() => call("groupCreate", { courseId }), undefined, false);
@@ -28,7 +29,7 @@ export function GroupShare({ url, course, price }: { url: string; course: string
         {url}
       </div>
       <div className="row">
-        <button className="btn pri" onClick={() => copyText(url, "تم نسخ الرابط")}>
+        <button type="button" className="btn pri" onClick={() => copyText(url, "تم نسخ الرابط")}>
           <Ic n="copy" /> نسخ الرابط
         </button>
         <a
@@ -77,6 +78,7 @@ export function GroupPay({
         </div>
       )}
       <button
+        type="button"
         className={`btn pri big ${busy ? "busy" : ""}`}
         style={{ width: "100%" }}
         onClick={() => void go()}

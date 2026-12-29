@@ -59,6 +59,7 @@ export function CheckoutForm({
             خصم <bdi>{c.code}</bdi>
           </span>
           <button
+            type="button"
             className="btn"
             onClick={() => {
               setC(null);
@@ -108,6 +109,7 @@ export function CheckoutForm({
         <b className="price">{sar(total)}</b>
       </div>
       <button
+        type="button"
         className={`btn pri big ${busy ? "busy" : ""}`}
         onClick={() =>
           void go(async () => {
@@ -151,8 +153,14 @@ export function WaitPayment({ orderId, slug }: { orderId: string; slug: string }
   }, [orderId, r]);
   return <PayWait slow={slow} slug={slug} />;
 }
+/** بعد الدفع: القائمة وباقي الصفحات محفوظة على حالها قبل الاشتراك، فنجيبها من جديد */
+export function Renew() {
+  const r = useRouter();
+  useEffect(() => r.refresh(), [r]);
+  return null;
+}
 export const PrintButton = () => (
-  <button className="btn pri noprint" onClick={() => window.print()}>
+  <button type="button" className="btn pri noprint" onClick={() => window.print()}>
     <Ic n="dl" /> تحميل PDF أو طباعة
   </button>
 );

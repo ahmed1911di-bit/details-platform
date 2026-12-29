@@ -39,7 +39,7 @@ export function MockExam({ id, minutes, children }: { id: string; minutes: numbe
             <Ic n="check" c="donec" />
             <b>الحل مفتوح لك تحت</b>
             <span className="sp" />
-            <button className="btn" onClick={() => put({})}>
+            <button type="button" className="btn" onClick={() => put({})}>
               أعد الاختبار من جديد
             </button>
           </div>
@@ -50,10 +50,14 @@ export function MockExam({ id, minutes, children }: { id: string; minutes: numbe
             </b>
             <p className="sm mut">اطبع الورقة، وابدأ المؤقت، وحل بالقلم. الحل مخفي لين تخلص.</p>
             <div className="row">
-              <button className="btn pri big" onClick={() => put({ end: Date.now() + minutes * 60e3 })}>
+              <button
+                type="button"
+                className="btn pri big"
+                onClick={() => put({ end: Date.now() + minutes * 60e3 })}
+              >
                 ابدأ المؤقت
               </button>
-              <button className="btn" onClick={() => put({ open: true })}>
+              <button type="button" className="btn" onClick={() => put({ open: true })}>
                 ورّني الحل على طول
               </button>
             </div>
@@ -71,11 +75,11 @@ export function MockExam({ id, minutes, children }: { id: string; minutes: numbe
                 : "انتهى الوقت. قارن حلك مع نموذج الإجابة."}
             </p>
             <div className="row" style={{ justifyContent: "center" }}>
-              <button className="btn pri" onClick={() => put({ open: true })}>
+              <button type="button" className="btn pri" onClick={() => put({ open: true })}>
                 {left ? "خلصت، ورّني الحل" : "ورّني الحل"}
               </button>
               {left > 0 && (
-                <button className="btn" onClick={() => put({})}>
+                <button type="button" className="btn" onClick={() => put({})}>
                   إلغاء المؤقت
                 </button>
               )}

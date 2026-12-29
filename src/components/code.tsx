@@ -106,6 +106,7 @@ export function CodeView({
           <div className="cvtabs" role="tablist" aria-label="ملفات الحل">
             {files.map((x, i) => (
               <button
+                type="button"
                 key={x.id}
                 role="tab"
                 aria-selected={x === f}
@@ -118,11 +119,12 @@ export function CodeView({
             ))}
           </div>
           <div className="cvtools" dir="rtl">
-            <button className="pri" onClick={() => copyText(f.code, `تم نسخ ${f.name}`)}>
+            <button type="button" className="pri" onClick={() => copyText(f.code, `تم نسخ ${f.name}`)}>
               <Ic n="copy" /> نسخ
             </button>
             {files.length > 1 && (
               <button
+                type="button"
                 onClick={() =>
                   copyText(
                     files.map((x) => `// ===== ${x.name} =====\n${x.code}`).join("\n\n"),
@@ -134,14 +136,14 @@ export function CodeView({
               </button>
             )}
             {download && (
-              <button onClick={save} aria-label={`تحميل ${f.name}`}>
+              <button type="button" onClick={save} aria-label={`تحميل ${f.name}`}>
                 <Ic n="dl" />
               </button>
             )}
-            <button onClick={() => setSize((s) => Math.min(24, s + 2))} aria-label="تكبير الخط">
+            <button type="button" onClick={() => setSize((s) => Math.min(24, s + 2))} aria-label="تكبير الخط">
               <bdi dir="ltr">A+</bdi>
             </button>
-            <button onClick={() => setSize((s) => Math.max(10, s - 2))} aria-label="تصغير الخط">
+            <button type="button" onClick={() => setSize((s) => Math.max(10, s - 2))} aria-label="تصغير الخط">
               <bdi dir="ltr">A−</bdi>
             </button>
           </div>
@@ -179,7 +181,7 @@ export function CodeView({
 export function CodeBlock({ code }: { code: string }) {
   return (
     <div className="code">
-      <button className="cp" onClick={() => copyText(code, "تم نسخ الكود")}>
+      <button type="button" className="cp" onClick={() => copyText(code, "تم نسخ الكود")}>
         نسخ
       </button>
       <pre tabIndex={0}>

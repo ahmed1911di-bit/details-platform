@@ -36,7 +36,12 @@ export function NotifList({ list }: { list: Notif[] }) {
         </section>
       ))}
       {list.length > n && (
-        <button className="btn" style={{ justifySelf: "center" }} onClick={() => setN(n + STEP)}>
+        <button
+          type="button"
+          className="btn"
+          style={{ justifySelf: "center" }}
+          onClick={() => setN(n + STEP)}
+        >
           عرض الأقدم
         </button>
       )}

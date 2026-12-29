@@ -107,7 +107,7 @@ export function QuizNewBtn({ places, course }: { places: Places; course: string 
   const [o, setO] = useState(false);
   return (
     <>
-      <button className="btn pri" onClick={() => setO(true)}>
+      <button type="button" className="btn pri" onClick={() => setO(true)}>
         <Ic n="plus" /> اختبار أو تدريب جديد
       </button>
       {o && (

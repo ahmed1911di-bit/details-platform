@@ -36,7 +36,7 @@ export function FreePick({
           <Ic n="play" />
         </button>
       ) : (
-        <button className="btn big" aria-haspopup="dialog" onClick={() => setOn(true)}>
+        <button type="button" className="btn big" aria-haspopup="dialog" onClick={() => setOn(true)}>
           جرّب درس مجاني
         </button>
       )}

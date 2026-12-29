@@ -51,6 +51,7 @@ export function LessonActions({
     <>
       {canDone ? (
         <button
+          type="button"
           className={`btn ${d ? "soft" : "pri"} ${busy ? "busy" : ""}`}
           aria-pressed={d}
           data-done={d || undefined}
@@ -75,6 +76,7 @@ export function LessonActions({
         </span>
       ) : null}
       <button
+        type="button"
         className={`btn ${f ? "soft" : ""}`}
         aria-pressed={f}
         onClick={async () => {
@@ -169,7 +171,7 @@ export function LessonBar({
     <>
       <nav className="lbar" aria-label="التنقل بين الدروس">
         <Go to={prev} d={1} />
-        <button onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
+        <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
           <b>
             <Ic n="list" /> محتوى المادة
           </b>
@@ -234,7 +236,7 @@ export function IndexToggle({ off }: { off: boolean }) {
     document.cookie = `idx=${v ? "off" : "on"};path=/;max-age=31536000;samesite=lax`;
   };
   return (
-    <button ref={ref} className="btn idxt" onClick={go} aria-expanded={!h}>
+    <button type="button" ref={ref} className="btn idxt" onClick={go} aria-expanded={!h}>
       <Ic n="list" /> {h ? "إظهار المحتوى" : "إخفاء المحتوى"}
     </button>
   );
@@ -256,7 +258,7 @@ export function HereButton({ children }: { children: ReactNode }) {
     go(false);
   }, [path]);
   return (
-    <button className="here" ref={ref} onClick={() => go(true)}>
+    <button type="button" className="here" ref={ref} onClick={() => go(true)}>
       <Ic n="pin" /> أنت هنا: {children}
     </button>
   );
@@ -336,6 +338,7 @@ export function NoteRow({ n, onGo, onGone }: { n: Note; onGo?: () => void; onGon
   return (
     <div className="note">
       <button
+        type="button"
         className="nt"
         onClick={onGo ?? (() => r.push(`/lesson/${(n as Note & { itemId?: string }).itemId}?t=${n.sec}`))}
         aria-label={`افتح عند ${clock(n.sec)}`}
@@ -376,10 +379,11 @@ export function NoteRow({ n, onGo, onGone }: { n: Note; onGo?: () => void; onGon
       )}
       {edit === null && (
         <>
-          <button className="btn icon" onClick={() => setEdit(text)} aria-label="تعديل">
+          <button type="button" className="btn icon" onClick={() => setEdit(text)} aria-label="تعديل">
             <Ic n="edit" />
           </button>
           <button
+            type="button"
             className="btn icon"
             onClick={async () => {
               if (await run(() => call("noteDelete", { id: n.id }), "انحذفت الملاحظة", false)) {

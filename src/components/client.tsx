@@ -32,6 +32,8 @@ export async function call<K extends keyof Registry>(
   }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new CallError(j.error ?? "صار خطأ. حاول مرة ثانية.", r.status, j);
+  const op = r.headers.get("x-undo");
+  if (op) window.dispatchEvent(new CustomEvent("undo-op", { detail: JSON.parse(decodeURIComponent(op)) }));
   return j;
 }
 
@@ -101,6 +103,8 @@ export function useAct() {
   return { busy, run };
 }
 
+/** كم نافذة مفتوحة الحين */
+let open = 0;
 export function Modal({
   title,
   wide,
@@ -116,18 +120,24 @@ export function Modal({
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
-    const d = ref.current!;
+    const d = ref.current!,
+      from = document.activeElement as HTMLElement | null;
     if (!d.open) d.showModal();
     const cancel = (e: Event) => {
       e.preventDefault();
       close.current();
     };
     d.addEventListener("cancel", cancel);
+    open++;
     document.body.style.overflow = "hidden";
     return () => {
       d.removeEventListener("cancel", cancel);
-      document.body.style.overflow = "";
+      // نافذة فوق نافذة: الصفحة تبقى ثابتة لين تنقفل كلها
+      if (!--open) document.body.style.overflow = "";
       if (d.open) d.close();
+      // يرجع التركيز للزر اللي فتحها، عشان اللي يستخدم لوحة المفاتيح أو قارئ الشاشة ما يضيع مكانه
+      if (from?.isConnected && document.activeElement === document.body && !from.matches("input,textarea"))
+        from.focus({ preventScroll: true });
     };
   }, []);
   // مكان السحب داخل النافذة، عشان تتلاشى من مكانها
@@ -143,7 +153,7 @@ export function Modal({
         <div className={`box ${wide ? "wide" : ""}`}>
           <div className="row" style={{ marginBottom: 14, flexWrap: "nowrap" }}>
             <h3 style={{ margin: 0, flex: 1 }}>{title}</h3>
-            <button className="btn icon" onClick={onClose} aria-label="إغلاق">
+            <button type="button" className="btn icon" onClick={onClose} aria-label="إغلاق">
               <Ic n="x" />
             </button>
           </div>
@@ -172,10 +182,10 @@ export function Confirm({
     <Modal title={title} onClose={onClose}>
       <p>{text}</p>
       <div className="row">
-        <button className={`btn danger ${busy ? "busy" : ""}`} onClick={onYes}>
+        <button type="button" className={`btn danger ${busy ? "busy" : ""}`} onClick={onYes}>
           {yes}
         </button>
-        <button className="btn" onClick={onClose}>
+        <button type="button" className="btn" onClick={onClose}>
           إلغاء
         </button>
       </div>

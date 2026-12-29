@@ -146,7 +146,12 @@ export function LessonFaq({
               <Bd>{q.body}</Bd>
             </b>
             {q.sec !== null && (
-              <button className="nt" onClick={() => seekTo(q.sec!)} aria-label={`افتح عند ${clock(q.sec)}`}>
+              <button
+                type="button"
+                className="nt"
+                onClick={() => seekTo(q.sec!)}
+                aria-label={`افتح عند ${clock(q.sec)}`}
+              >
                 <bdi className="mono" dir="ltr">
                   {clock(q.sec)}
                 </bdi>

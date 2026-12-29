@@ -392,10 +392,10 @@ export function BankGo({
             عندك «<Bd>{warn!}</Bd>» ما خلصته، وإجاباته بتنمسح.
           </p>
           <div className="row">
-            <button className="btn pri" onClick={() => void go()}>
+            <button type="button" className="btn pri" onClick={() => void go()}>
               ابدأ الجديد
             </button>
-            <button className="btn" onClick={() => setSure(false)}>
+            <button type="button" className="btn" onClick={() => setSure(false)}>
               رجوع
             </button>
           </div>
@@ -587,7 +587,6 @@ export function BankRun({
     over = useRef(false),
     nav = useRef<HTMLElement>(null),
     box = useRef<HTMLDivElement>(null);
-  const shift = useRef(0);
   const push = async (at: number, last = false) => {
     const d = dirty.current;
     dirty.current = {};
@@ -670,9 +669,6 @@ export function BankRun({
     setDir(n - k);
     setFresh(-1);
     setK(n);
-    const y = scrollY;
-    scrollTo({ top: 0, behavior: "auto" });
-    shift.current = y - scrollY;
     void push(items[n].i);
   };
   /** نرفع نتيجة الإجابة لمكان واضح إذا طلعت تحت الشاشة */
@@ -787,7 +783,7 @@ export function BankRun({
       </div>
       <div className="wrap rq" ref={box}>
         <div className={`card q ${shown ? "shown" : ""} ${shown && fresh === i ? "fresh" : ""}`}>
-          <Slide k={k} shift={shift}>
+          <Slide k={k} home>
             {secs[x.sec] && <div className="rsec">{secs[x.sec]}</div>}
             <Head x={x} exam={exam} />
             <Ask q={x.q} />
@@ -893,6 +889,7 @@ export function BankRun({
           <p>باقي {questionsN(blank)} بدون جواب، وبتنحسب غلط.</p>
           <div className="row">
             <button
+              type="button"
               className="btn pri"
               onClick={() => {
                 setAsk(null);
@@ -901,7 +898,7 @@ export function BankRun({
             >
               تسليم
             </button>
-            <button className="btn" onClick={() => setAsk(null)}>
+            <button type="button" className="btn" onClick={() => setAsk(null)}>
               كمّل الحل
             </button>
           </div>
@@ -912,6 +909,7 @@ export function BankRun({
           <p>تكمل نفس الاختبار بدون وقت.</p>
           <div className="row">
             <button
+              type="button"
               className="btn pri"
               onClick={() => {
                 setAsk(null);
@@ -923,7 +921,7 @@ export function BankRun({
             >
               وقّفه
             </button>
-            <button className="btn" onClick={() => setAsk(null)}>
+            <button type="button" className="btn" onClick={() => setAsk(null)}>
               خله
             </button>
           </div>

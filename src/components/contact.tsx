@@ -52,6 +52,7 @@ export function ContactForm({
           نرد عليك على <bdi dir="ltr">{reply}</bdi>.
         </p>
         <button
+          type="button"
           className="btn"
           onClick={() => {
             setR(null);

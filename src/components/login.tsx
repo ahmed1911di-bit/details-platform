@@ -178,6 +178,8 @@ export function LoginForm({
   useLayoutEffect(() => {
     if (seen.current === step) return;
     seen.current = step;
+    // خطوة جديدة = شاشة جديدة: من أولها. وإلا يبقى عند مكان الزر اللي ضغطه، والعنوان فوق مخفي
+    if (card.current!.getBoundingClientRect().top < 76) scrollTo({ top: 0, behavior: "instant" });
     cascade(
       [...card.current!.children].filter((e) => !e.matches(".tabs")),
       { inside: true, gap: 55, y: 12 },

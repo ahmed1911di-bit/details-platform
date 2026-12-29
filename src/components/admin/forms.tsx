@@ -1,4 +1,5 @@
 "use client";
+import { addDays, today } from "@/lib/fmt";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Registry } from "@/actions";
@@ -69,6 +70,7 @@ export function Do({
   return (
     <>
       <button
+        type="button"
         className={`${cls} ${busy ? "busy" : ""}`}
         disabled={disabled}
         aria-label={label}
@@ -396,7 +398,7 @@ export function Rename({
   const [o, setO] = useState(false);
   return (
     <>
-      <button className="btn icon" onClick={() => setO(true)} aria-label={title}>
+      <button type="button" className="btn icon" onClick={() => setO(true)} aria-label={title}>
         <Ic n="edit" />
       </button>
       {o && (
@@ -461,7 +463,7 @@ export function TermEdit({ t }: { t: { id: string; name: string; startsOn: strin
   const [o, setO] = useState(false);
   return (
     <>
-      <button className="btn" onClick={() => setO(true)}>
+      <button type="button" className="btn" onClick={() => setO(true)}>
         تعديل
       </button>
       {o && (
@@ -717,7 +719,7 @@ export function RefundButton({
   const [o, setO] = useState(false);
   return (
     <>
-      <button className="btn danger" onClick={() => setO(true)}>
+      <button type="button" className="btn danger" onClick={() => setO(true)}>
         استرداد
       </button>
       {o && (
@@ -863,5 +865,57 @@ export function CodeGrade({ id, max, was }: { id: string; max: number; was?: num
         </button>
       </div>
     </form>
+  );
+}
+/** من تاريخ لين تاريخ، ومعها اختصارات */
+export function DateRange({ from, to }: { from: string; to: string }) {
+  const sp = useSearchParams(),
+    p = usePathname(),
+    r = useRouter();
+  const go = (a: string, b: string) => {
+    const s = new URLSearchParams(sp);
+    for (const [k, v] of [
+      ["from", a],
+      ["to", b],
+    ])
+      if (v) s.set(k, v);
+      else s.delete(k);
+    s.delete("page");
+    navStart();
+    r.replace(`${p}?${s}`, { scroll: false });
+  };
+  const d = (back: number) => addDays(today(), -back),
+    quick: [string, string, string][] = [
+      ["اليوم", d(0), ""],
+      ["آخر 7 أيام", d(6), ""],
+      ["هذا الشهر", `${today().slice(0, 8)}01`, ""],
+      ["كل الوقت", "", ""],
+    ];
+  return (
+    <div className="stackg" style={{ gap: 10 }}>
+      <div className="fchips" role="group" aria-label="الفترة">
+        {quick.map(([t, a, b]) => (
+          <button
+            type="button"
+            key={t}
+            className={a === from && b === to ? "on" : ""}
+            aria-pressed={a === from && b === to}
+            onClick={() => go(a, b)}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      <div className="grid g2" style={{ gap: 12 }}>
+        <label className="fl">
+          من يوم
+          <input type="date" value={from} max={to || undefined} onChange={(e) => go(e.target.value, to)} />
+        </label>
+        <label className="fl">
+          لين يوم
+          <input type="date" value={to} min={from || undefined} onChange={(e) => go(from, e.target.value)} />
+        </label>
+      </div>
+    </div>
   );
 }

@@ -101,10 +101,11 @@ export function BulkImport() {
             <span className="sm mut" style={{ flex: "1 1 200px" }}>
               كل العناصر تنضاف كمسودات. الصفوف بدون مادة أو قسم معروف ما تنستورد.
             </span>
-            <button className="btn" onClick={() => setD(null)}>
+            <button type="button" className="btn" onClick={() => setD(null)}>
               إلغاء
             </button>
             <button
+              type="button"
               className={`btn pri ${busy ? "busy" : ""}`}
               onClick={async () => {
                 const x = await run(

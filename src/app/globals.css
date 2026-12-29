@@ -6608,7 +6608,7 @@ button.sc-p:active {
   background: var(--pri2);
   transition: box-shadow 0.3s;
 }
-.fend h3 {
+.fend .h3 {
   margin: 0 0 4px;
 }
 .fend p {
@@ -7037,8 +7037,8 @@ summary.pexh {
   display: block;
   color: var(--mut);
 }
-.pex.off {
-  opacity: 0.75;
+.pex.off .pexh b {
+  color: var(--mut);
 }
 .pex .chev {
   color: var(--mut);

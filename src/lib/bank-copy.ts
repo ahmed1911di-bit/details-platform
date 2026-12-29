@@ -1,8 +1,14 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { bankExams, questions, type Tx } from "@/db";
 
-/** ينسخ بنك المادة لنسختها الجديدة. يرجع رقم كل سؤال قديم ورقمه الجديد */
-export async function copyBank(tx: Tx, from: string, to: string, lessons: Map<string, string>) {
+/** ينسخ بنك المادة لنسختها الجديدة. يرجع رقم كل سؤال قديم ورقمه الجديد. exams: نفس الشيء للاختبارات */
+export async function copyBank(
+  tx: Tx,
+  from: string,
+  to: string,
+  lessons: Map<string, string>,
+  exams: Map<string, string>,
+) {
   const ids = new Map<string, string>(),
     groups = new Map<string, string>();
   const l = await tx
@@ -25,14 +31,17 @@ export async function copyBank(tx: Tx, from: string, to: string, lessons: Map<st
         x: q.x.grp ? { ...q.x, grp: groups.get(q.x.grp) } : q.x,
       })),
     );
-  for (const { id: _i, ...e } of await tx.select().from(bankExams).where(eq(bankExams.courseId, from)))
+  for (const { id, ...e } of await tx.select().from(bankExams).where(eq(bankExams.courseId, from))) {
+    exams.set(id, crypto.randomUUID());
     await tx.insert(bankExams).values({
       ...e,
+      id: exams.get(id),
       courseId: to,
       secs: e.secs.map((s) => ({
         ...s,
         qs: s.qs.flatMap(([q, p]): [string, number][] => (ids.has(q) ? [[ids.get(q)!, p]] : [])),
       })),
     });
+  }
   return ids;
 }

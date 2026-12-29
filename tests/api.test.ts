@@ -1002,7 +1002,13 @@ test("أسلوب القناة: خطة القسم للمشتركين، والعل
     "الدكتور للكويز بس",
   );
   await admin.call("itemSave", { id: m.body.id, status: "published" });
-  assert.ok((await c.text("/exams/java-2?t=past")).includes("ابدأ الاختبار"));
+  assert.ok((await c.text("/exams/java-2?t=mock")).includes("حلها على ورق بمؤقت"));
+  assert.ok(!(await c.text("/exams/java-2?t=past")).includes("حلها على ورق بمؤقت"), "التجريبي في تبويبه");
+  assert.equal(
+    (await visitor.call("file", { itemId: free.id, mediaId: att.mediaId, download: true })).body.marked,
+    false,
+    "الزائر ما نقول له النسخة باسمك",
+  );
   assert.ok(!(await c.text("/exams/java-2")).includes("الشعبة"));
   assert.equal(
     (await admin.call("itemAdd", { sectionId: mid.id, type: "text", title: "ورقة تجميعات" })).status,
@@ -3178,4 +3184,96 @@ test("رابط الفيديو: يشتغل مع جلسة صاحبه بس، ويو
   const guest = new Client(),
     g = (await guest.call("video", { itemId: free.id })).body.url;
   assert.equal((await guest.fetch(g)).status, 200, "المجاني للزائر");
+});
+test("الاختبارات: الحل التفاعلي تحت ورقته في نفس القائمة، والتجريبي مفهرس بنوعه", async () => {
+  const mark = crypto.randomUUID().slice(0, 6),
+    secs = await db.select().from(sections).where(eq(sections.courseId, c2.id)),
+    quizSec = secs.find((s) => s.kind === "exams" && s.title === "Quiz")!,
+    [q] = await db
+      .select()
+      .from(questions)
+      .where(and(eq(questions.courseId, c2.id), isNull(questions.deletedAt)))
+      .limit(1);
+  const mk = async (title: string, kind: "mock" | "past", examKind: string) => {
+    const id = (
+      await admin.call("bankExamSave", {
+        courseId: c2.id,
+        title,
+        kind,
+        examKind,
+        minutes: 30,
+        live: false,
+        isFree: false,
+      })
+    ).body.id as string;
+    const r = await admin.call("bankExamSave", {
+      id,
+      courseId: c2.id,
+      title,
+      kind,
+      examKind,
+      minutes: 30,
+      live: true,
+      isFree: true,
+      secs: [{ t: "Question 1", qs: [[q.id, 1]] }],
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return id;
+  };
+  /** سطر الاختبار بمحتواه من صفحة البنك */
+  const row = async (tab: string, key: string) => {
+    const h = await visitor.text(`/exams/java-2?t=${tab}`),
+      i = h.indexOf(`id="x-${key}"`);
+    return i < 0 ? null : { html: h.slice(i, h.indexOf("</details>", i)) };
+  };
+  const solo = await mk(`كويز-تجريبي-${mark}`, "mock", "Quiz");
+  const pack = (
+    await admin.call("itemAdd", { sectionId: quizSec.id, type: "exam", title: `Quiz | ورقة-${mark}` })
+  ).body.id as string;
+  const past = await mk(`كويز-سابق-${mark}`, "mock", "Final"),
+    set = (o: object) =>
+      admin.call("examSave", {
+        itemId: pack,
+        kind: "Quiz",
+        minutes: null,
+        termLabel: `الفصل-${mark}`,
+        doctor: "",
+        chapters: [],
+        questionsMediaId: null,
+        answersMediaId: null,
+        videos: [],
+        ...o,
+      });
+  try {
+    // التجريبي في خانة Quiz بتبويب التجريبية بس
+    const h = await visitor.text("/exams/java-2?t=mock"),
+      at = h.indexOf(`id="x-${solo}"`),
+      head = h.lastIndexOf('id="xg-mock-', at);
+    assert.ok(at > 0 && h.slice(head).startsWith('id="xg-mock-Quiz"'), "في خانة نوعه");
+    assert.equal(await row("past", solo), null);
+    // ربط الحل بالورقة: يطلع تحتها، وما يتكرر لحاله، ونوعه يتبعها
+    assert.equal((await set({ bankExamId: past })).status, 200);
+    await admin.call("itemSave", { id: pack, status: "soon" });
+    const r = await row("past", pack);
+    assert.ok(r?.html.includes(`start?exam=${past}`) && r.html.includes("حل تفاعلي"));
+    assert.equal(await row("past", past), null, "ما يتكرر");
+    const [b] = await db.select().from(bankExams).where(eq(bankExams.id, past));
+    assert.deepEqual([b.kind, b.examKind], ["past", "Quiz"]);
+    assert.equal((await set({ bankExamId: crypto.randomUUID() })).status, 400);
+    // «أرفق ورقته»: حزمة وحدة حتى لو ضغطه مرتين
+    const p1 = (await admin.call("examPack", { id: solo })).body.id,
+      p2 = (await admin.call("examPack", { id: solo })).body.id;
+    assert.equal(p1, p2);
+    const [pe] = await db.select().from(pastExams).where(eq(pastExams.itemId, p1));
+    assert.deepEqual([pe.kind, pe.minutes, pe.bankExamId], ["Quiz", 30, solo]);
+    assert.ok((await row("mock", p1))?.html.includes(`start?exam=${solo}`));
+    assert.ok((await visitor.text(`/lesson/${p1}`)).includes(`start?exam=${solo}`), "وفي صفحة الاختبار");
+    await db.delete(items).where(eq(items.id, p1));
+    // حذف الحل ما يحذف الورقة
+    assert.equal((await admin.call("bankExamDelete", { id: past })).status, 200);
+    assert.equal((await db.select().from(pastExams).where(eq(pastExams.itemId, pack)))[0].bankExamId, null);
+  } finally {
+    await db.delete(items).where(eq(items.id, pack));
+    await db.delete(bankExams).where(inArray(bankExams.id, [solo, past]));
+  }
 });

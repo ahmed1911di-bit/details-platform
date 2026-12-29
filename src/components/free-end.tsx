@@ -38,7 +38,7 @@ export function FreeEnd({
   return (
     <div className={`card fend ${end ? "on" : ""}`} ref={ref}>
       <div>
-        <h3>
+        <h2 className="h3">
           {end ? (
             "خلصت الدرس. وش بعده؟"
           ) : (
@@ -46,7 +46,7 @@ export function FreeEnd({
               هذا درس مجاني من <Bd>{course}</Bd>
             </>
           )}
-        </h3>
+        </h2>
         <p className="mut">
           الاشتراك يفتح لك باقي دروس المادة لين نهاية الفصل، وتقدر تسأل المدرّس على كل درس.
         </p>

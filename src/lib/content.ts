@@ -429,6 +429,7 @@ export async function examCards(courseId: string) {
       minutes: pastExams.minutes,
       q: pastExams.questionsMediaId,
       a: pastExams.answersMediaId,
+      bank: pastExams.bankExamId,
     })
     .from(pastExams)
     .innerJoin(items, eq(items.id, pastExams.itemId))

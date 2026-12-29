@@ -6,6 +6,7 @@ import {
   examDates,
   folders,
   items,
+  bankExams,
   pastExams,
   sections,
   settings,
@@ -510,6 +511,36 @@ export async function applyPrivacyInbox() {
         .update(settings)
         .set({ value: { ...v, privacy: v.privacy.replace(at, sec + at) } })
         .where(eq(settings.key, "legal"));
+    await tx.insert(settings).values({ key: K, value: 1 });
+  });
+}
+
+/** يربط الاختبارات الكاملة في البنك بحزمها (ورقتها وفيديوهاتها) أول مرة. وبعدها أحمد يربطها من لوحة التحكم */
+export async function applyExamLinks() {
+  const K = "examLinks";
+  if ((await db.select().from(settings).where(eq(settings.key, K)))[0]) return;
+  const TERM = ["", "الأول", "الثاني", "الثالث"];
+  await db.transaction(async (tx) => {
+    const packs = await tx
+      .select({ id: items.id, courseId: items.courseId, title: items.title, e: pastExams })
+      .from(pastExams)
+      .innerJoin(items, eq(items.id, pastExams.itemId));
+    for (const b of await tx.select().from(bankExams)) {
+      const past = /^f([123])-(\d{4})$/.exec(b.ref ?? ""),
+        mock = /^m(\d)$/.exec(b.ref ?? "");
+      const l = packs.filter(
+        (p) =>
+          p.courseId === b.courseId &&
+          p.e.kind === "Final" &&
+          !p.e.bankExamId &&
+          (past
+            ? !p.e.minutes && p.e.termLabel === `الفصل ${TERM[+past[1]]} ${past[2]}`
+            : !!mock && !!p.e.minutes && new RegExp(`Mock ${mock[1]}$`).test(p.title)),
+      );
+      // أكثر من واحد ينطبق: نتركه لأحمد
+      if (l.length === 1)
+        await tx.update(pastExams).set({ bankExamId: b.id }).where(eq(pastExams.itemId, l[0].id));
+    }
     await tx.insert(settings).values({ key: K, value: 1 });
   });
 }

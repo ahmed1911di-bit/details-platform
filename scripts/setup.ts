@@ -12,6 +12,7 @@ import {
   applyTweaks,
   applyWords,
   applyHeads,
+  applyExamLinks,
   applyFaqOffline,
   applyPrivacyInbox,
   applyPlanModel,
@@ -169,4 +170,5 @@ if (phone || email) {
 await seedBank();
 await seedLevels();
 await seedDividers();
+await applyExamLinks();
 await closeDb();

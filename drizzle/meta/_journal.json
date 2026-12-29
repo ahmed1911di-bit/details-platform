@@ -155,6 +155,13 @@
       "when": 1798500137988,
       "tag": "0021_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798505554314,
+      "tag": "0022_exam_solve",
+      "breakpoints": true
     }
   ]
 }

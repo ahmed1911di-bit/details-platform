@@ -7,7 +7,7 @@ import { questionsN } from "@/lib/fmt";
 import { javaOn, tryQuestion } from "@/lib/jgrade";
 import { cleanCode } from "@/lib/java";
 import { toBQ } from "@/lib/bank-q";
-import { DIFF_KEYS, DIFFS, LEVEL_KEYS, LEVELS } from "@/lib/labels";
+import { DIFF_KEYS, DIFFS, EXAM_KINDS, LEVEL_KEYS, LEVELS } from "@/lib/labels";
 import { can } from "@/lib/perms";
 import { build, contentOf, qBody, spread } from "@/lib/question";
 import { readSheet, warm } from "@/lib/question-sheet";
@@ -256,6 +256,7 @@ export const bankExamSave = action(
     courseId: id,
     title: z.string().trim().min(1, "اكتب عنوان الاختبار").max(200),
     kind: z.enum(["mock", "past"]),
+    examKind: z.enum(EXAM_KINDS).optional(),
     minutes: z.number().int().min(5, "أقل مدة 5 دقائق").max(300),
     live: z.boolean(),
     isFree: z.boolean(),

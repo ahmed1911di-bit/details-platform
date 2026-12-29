@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ExamEditor } from "@/components/admin/bank";
 import { Denied, guard, Title } from "@/components/admin/guard";
 import { PreviewBtn } from "@/components/preview";
-import { bankExams, db } from "@/db";
+import { bankExams, db, items, pastExams } from "@/db";
 import { questionsOf } from "@/lib/bank";
 import { courseById } from "@/lib/content";
 import { kindOf } from "@/lib/labels";
@@ -16,9 +16,14 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [e] = await db.select().from(bankExams).where(eq(bankExams.id, id));
   if (!e) notFound();
-  const [c, by] = await Promise.all([
+  const [c, by, [on]] = await Promise.all([
     courseById(e.courseId),
     questionsOf(e.secs.flatMap((s) => s.qs.map((q) => q[0]))),
+    db
+      .select({ id: items.id, title: items.title })
+      .from(pastExams)
+      .innerJoin(items, eq(items.id, pastExams.itemId))
+      .where(eq(pastExams.bankExamId, id)),
   ]);
   return (
     <>
@@ -38,6 +43,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           courseId: e.courseId,
           title: e.title,
           kind: e.kind,
+          examKind: e.examKind,
+          on: on ?? null,
           minutes: e.minutes,
           live: e.live,
           isFree: e.isFree,

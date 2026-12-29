@@ -1,7 +1,6 @@
 import Link from "next/link";
 import {
   chapterNames,
-  examSize,
   gate,
   MINUTES,
   openRun,
@@ -10,7 +9,6 @@ import {
   poolOf,
   savedOf,
   statsOf,
-  type BankExam,
   type Lite,
 } from "@/lib/bank";
 import type { User } from "@/lib/auth";
@@ -68,13 +66,15 @@ export async function BankHome({
   v,
   tab,
   bank,
-  exams,
+  hasBank,
+  mocks,
 }: {
   c: Course;
   v: { user: User | null; own: boolean };
   tab: string;
   bank: Lite[];
-  exams: BankExam[];
+  hasBank: boolean;
+  /** فيه اختبارات تجريبية، فيطلع تبويبها */ mocks: boolean;
 }) {
   const u = v.user,
     [g, names, seen, run, past, saved] = await Promise.all([
@@ -97,28 +97,6 @@ export async function BankHome({
     scn = mine.filter((q) => q.kind === "scn" && q.chapter !== null),
     done = (l: Lite[]) => l.filter((q) => seen.has(q.id)).length,
     answered = !!run && (Object.keys(run.ans).length > 0 || Object.keys(run.marks).length > 0);
-  const examCard = (kind: "past" | "mock") =>
-    exams
-      .filter((e) => e.kind === kind)
-      .map((e, k) => {
-        const z = examSize(e),
-          open = g.own || e.isFree;
-        return (
-          <Item
-            key={e.id}
-            c={{
-              href: `${base}/start?exam=${e.id}`,
-              n: kind === "past" ? <Num n="exam" /> : k + 1,
-              t: <Bd>{e.title}</Bd>,
-              s: `${questionsN(z.n)}، ${z.marks} درجة`,
-              tone: kind === "past" ? "g" : "",
-              best: best(`exam:${e.id}`),
-              free: e.isFree && !g.own,
-              locked: !open,
-            }}
-          />
-        );
-      });
   /** أسئلة يرجع لها: اللي حفظها، واللي غلط فيها. كلها، أو تشابتر لحاله */
   const again = (mode: "saved" | "bad", all: Lite[]) => (
     <section className="stackg" style={{ gap: 12 }}>
@@ -175,8 +153,8 @@ export async function BankHome({
         cls="bktabs"
         list={TABS.filter(
           ([k]) =>
-            (k !== "mock" || exams.some((e) => e.kind === "mock")) &&
-            ((k !== "ch" && k !== "mix") || chs.length > 0),
+            (k !== "mock" || mocks) &&
+            (k === "past" || k === "mock" || (k === "bad" ? hasBank : chs.length > 0)),
         ).map(([k, t, ic]) => ({
           href: k === "ch" ? base : `${base}?t=${k}`,
           label: (
@@ -284,14 +262,6 @@ export async function BankHome({
             open={run && { title: run.title, answered }}
           />
         ))}
-      {(tab === "past" || tab === "mock") && (
-        <>
-          {tab === "past" && exams.some((e) => e.kind === "past") && (
-            <h2 style={{ fontSize: 20, margin: 0 }}>حلها هنا ويطلع لك التصحيح</h2>
-          )}
-          <div className="bklist">{examCard(tab)}</div>
-        </>
-      )}
       {tab === "bad" &&
         (!u ? (
           <Empty>
@@ -306,7 +276,7 @@ export async function BankHome({
             {again("bad", wrong)}
           </>
         ))}
-      {tab !== "past" && past.length > 0 && (
+      {tab !== "past" && tab !== "mock" && past.length > 0 && (
         <details className="card bkpast">
           <summary>
             <b>نتائجك السابقة</b> <span className="chip">{past.length}</span>

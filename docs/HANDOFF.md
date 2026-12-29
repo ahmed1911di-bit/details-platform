@@ -169,6 +169,7 @@ Rules worth keeping:
 - Grading is on the server. `bank-q.ts` compares text, and `jgrade.ts` runs what differs on the Java service. If the service is down nothing breaks: the student compares by eye, and quiz code waits for the teacher.
 - The answer and explanation reach the browser only after "Show answer" or the end of the attempt (`runView`, `reveal`).
 - A student without a subscription opens only the chapters in `courses.bank_free` and exams marked `is_free`. The check is in `gate`.
+- Past and mock papers are lesson items of type `exam` with a row in `past_exams` (paper, answer sheet, videos, minutes for a mock). `past_exams.bank_exam_id` points to the interactive version of the same exam in `bank_exams`. `/exams/[slug]?t=past` and `?t=mock` use one list, `ExamList` in `exam-list.tsx`, grouped by `kind`. An interactive exam with no paper shows on its own under `bank_exams.exam_kind`.
 - Question pictures are in the `pics` table. The browser shrinks them before upload and the server checks their real type.
 
 ## 12. Order of work for launch

@@ -280,7 +280,7 @@ export const file = action(
       throw new ApiError(403, "تحميل هذا الملف غير متاح");
     // كل نسخة عليها سطر صغير: اسم صاحبها وجواله، بدون أي استثناء. والزائر بدون حساب ينكتب بداله اسم المنصة
     const mark = a.kind === "pdf" || download ? (user?.id ?? "guest") : null;
-    return { url: await fileUrl(a, download, mark), marked: !!mark };
+    return { url: await fileUrl(a, download, mark), marked: !!user && !!mark };
   },
 );
 

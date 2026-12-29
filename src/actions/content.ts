@@ -1,6 +1,7 @@
 import { and, asc, eq, gte, inArray, isNull, max, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
+  bankExams,
   courses,
   db,
   examVideos,
@@ -776,17 +777,36 @@ export const examSave = action(
     chapters: z.array(z.number().int().min(1).max(40)).max(40),
     questionsMediaId: id.nullable(),
     answersMediaId: id.nullable(),
+    bankExamId: id.nullable().optional(),
     videos: z.array(z.object({ mediaId: id, title })).max(40),
   }),
   async ({ itemId, videos, ...v }, user) => {
     const i = await theItem(itemId);
     if (i.type !== "exam") throw bad("هذا العنصر مو حزمة اختبار");
+    const [x] = v.bankExamId
+      ? await db
+          .select({ id: bankExams.id })
+          .from(bankExams)
+          .where(and(eq(bankExams.id, v.bankExamId), eq(bankExams.courseId, i.courseId)))
+      : [];
+    if (v.bankExamId && !x) throw bad("الحل التفاعلي غير موجود في بنك هذه المادة. حدّث الصفحة.");
     if (v.kind !== "Quiz") v.doctor = ""; // الاختبارات موحدة، والكويز بس يختلف من دكتور لدكتور
     await db.transaction(async (tx) => {
       await tx
         .update(pastExams)
         .set({ ...v, chapters: [...new Set(v.chapters)].sort((a, b) => a - b) })
         .where(eq(pastExams.itemId, itemId));
+      // نفس الحل ما يرتبط باختبارين، ونوعه يتبع الحزمة
+      if (x) {
+        await tx
+          .update(pastExams)
+          .set({ bankExamId: null })
+          .where(and(eq(pastExams.bankExamId, x.id), ne(pastExams.itemId, itemId)));
+        await tx
+          .update(bankExams)
+          .set({ kind: v.minutes ? "mock" : "past", examKind: v.kind })
+          .where(eq(bankExams.id, x.id));
+      }
       await tx.delete(examVideos).where(eq(examVideos.itemId, itemId));
       if (videos.length)
         await tx.insert(examVideos).values(videos.map((x, position) => ({ itemId, ...x, position })));
@@ -795,6 +815,48 @@ export const examSave = action(
     return { ok: true };
   },
 );
+
+/** حل تفاعلي ما له ورقة: ننشئ له حزمة في قسم نوعه، ويرفع أحمد ورقته وفيديوهاته فيها */
+export const examPack = action(content, z.object({ id }), async ({ id }, user) => {
+  const b = one(await db.select().from(bankExams).where(eq(bankExams.id, id)), "الاختبار غير موجود"),
+    [has] = await db.select().from(pastExams).where(eq(pastExams.bankExamId, id));
+  if (has) return { id: has.itemId };
+  const secs = await db
+      .select()
+      .from(sections)
+      .where(and(eq(sections.courseId, b.courseId), eq(sections.kind, "exams")))
+      .orderBy(asc(sections.position)),
+    s = secs.find((x) => x.title.toLowerCase().startsWith(b.examKind.toLowerCase())) ?? secs[0];
+  if (!s) throw bad("ما فيه قسم اختبارات في المادة. أضفه من «المواد والمحتوى» أول.");
+  return db.transaction(async (tx) => {
+    const [f] = await tx
+      .select()
+      .from(folders)
+      .where(and(eq(folders.sectionId, s.id), eq(folders.name, EXAM_FOLDERS[b.kind === "mock" ? 2 : 1])));
+    const [i] = await tx
+      .insert(items)
+      .values({
+        courseId: b.courseId,
+        sectionId: s.id,
+        folderId: f?.id ?? null,
+        type: "exam",
+        title: `${b.examKind} | ${b.title}`,
+        status: b.live ? "published" : "draft",
+        isFree: b.isFree,
+        notifiedAt: new Date(), // الاختبار موجود من قبل، فما نرسل عنه إشعار
+        position: await nextPos(tx, s.id),
+      })
+      .returning();
+    await tx.insert(pastExams).values({
+      itemId: i.id,
+      kind: b.examKind,
+      minutes: b.kind === "mock" ? b.minutes : null,
+      bankExamId: b.id,
+    });
+    await audit(user, "جهّز مكان ورقة الاختبار", i.title, tx);
+    return { id: i.id };
+  });
+});
 
 /* ---------- القالب ونسخ المادة ---------- */
 /** نسخ هيكل المادة للفصل القادم: مادة جديدة بنفس الأقسام والمجلدات والعناوين كمسودات، والملفات مربوطة من المكتبة بدون تكرار */
@@ -875,7 +937,8 @@ export const cloneCourse = action(
           n++;
         }
       }
-      const bank = await copyBank(tx, courseId, nc.id, map);
+      const exams = new Map<string, string>(),
+        bank = await copyBank(tx, courseId, nc.id, map, exams);
       for (const [old, now] of map) {
         const copy = async <T extends { id: string; itemId: string }>(
           t: typeof timestamps | typeof itemFiles | typeof javaFiles | typeof examVideos,
@@ -894,7 +957,9 @@ export const cloneCourse = action(
         await copy(javaFiles);
         await copy(examVideos);
         for (const x of await tx.select().from(pastExams).where(eq(pastExams.itemId, old)))
-          await tx.insert(pastExams).values({ ...x, itemId: now });
+          await tx
+            .insert(pastExams)
+            .values({ ...x, itemId: now, bankExamId: (x.bankExamId && exams.get(x.bankExamId)) || null });
         for (const x of await tx.select().from(quizzes).where(eq(quizzes.itemId, old)))
           await tx.insert(quizzes).values({ ...x, itemId: now });
         for (const { id: _i, ...x } of await tx

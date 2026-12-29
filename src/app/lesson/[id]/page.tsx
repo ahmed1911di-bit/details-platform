@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { Cheer } from "@/components/cheer";
-import { bankList } from "@/lib/bank";
+import { bankList, examsOf, examSize } from "@/lib/bank";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { CodeBlock, CodeView } from "@/components/code";
@@ -30,7 +30,7 @@ import { FileButton, PdfView } from "@/components/pdf";
 import { Player, Stamps } from "@/components/player";
 import { Prose } from "@/components/prose";
 import { MockExam } from "@/components/mock";
-import { BadgeChip, Bar, Bd, Ic, TYPE_LABEL } from "@/components/ui";
+import { BadgeChip, Bar, Bd, Ic, TYPE_LABEL, TypeIcon } from "@/components/ui";
 import {
   db,
   favorites,
@@ -54,7 +54,7 @@ import {
   loadTree,
   viewer,
 } from "@/lib/content";
-import { bytes, duration } from "@/lib/fmt";
+import { bytes, duration, questionsN } from "@/lib/fmt";
 import { DRILL, shortTitle } from "@/lib/labels";
 import { vkey } from "@/lib/offline-key";
 import { can } from "@/lib/perms";
@@ -326,6 +326,10 @@ export default async function Lesson({ params, searchParams }: P) {
       )}
     </div>
   );
+  // الحل التفاعلي لنفس الاختبار، إذا مربوط ومنشور
+  const solve = x.exam?.bankExamId
+    ? (await examsOf(c.id)).find((k) => k.id === x.exam!.bankExamId && k.secs.some((s) => s.qs.length))
+    : undefined;
   const frees = t.items.filter((k) => k.isFree && k.live);
   const mock = i.type === "exam" ? (x.exam?.minutes ?? null) : null,
     isVid = i.type === "video" || (i.type === "exam" && !mock);
@@ -450,7 +454,24 @@ export default async function Lesson({ params, searchParams }: P) {
               x.exam &&
               !x.vids.length &&
               !x.exam.questionsMediaId &&
-              !x.exam.answersMediaId && <div className="card empty">ما انرفعت ملفات الاختبار للحين.</div>}
+              !x.exam.answersMediaId &&
+              !solve && <div className="card empty">ما انرفعت ملفات الاختبار للحين.</div>}
+            {solve && (
+              <Link
+                className="file"
+                href={`/exams/${c.slug}/start?exam=${solve.id}`}
+                style={{ color: "var(--ink)" }}
+              >
+                <TypeIcon t="quiz" />
+                <span style={{ flex: 1 }}>
+                  حل تفاعلي
+                  <span className="xs mut" style={{ display: "block" }}>
+                    {questionsN(examSize(solve).n)}، ويطلع لك التصحيح والتوضيح على طول
+                  </span>
+                </span>
+                <Ic n="next" />
+              </Link>
+            )}
             {i.type === "exam" &&
               x.exam &&
               (mock ? (

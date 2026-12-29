@@ -1,7 +1,8 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { count } from "@/lib/fmt";
+import { count, questionsN } from "@/lib/fmt";
 import { lineCount } from "@/lib/java";
 import { BADGES, EXAM_KINDS, type Badge } from "@/lib/labels";
 import { call, Confirm, Modal, Switch, toast, useAct } from "../client";
@@ -35,6 +36,7 @@ type Exam = {
   chapters: number[];
   questionsMediaId: string | null;
   answersMediaId: string | null;
+  bankExamId: string | null;
   videos: { mediaId: string; title: string }[];
 };
 const Card = ({ t, save, children }: { t: string; save?: () => void; children: React.ReactNode }) =>
@@ -64,7 +66,9 @@ export function ItemEditor({
   files,
   java,
   groups,
+  courseId,
   exam,
+  solves,
   back,
 }: {
   item: Item;
@@ -74,7 +78,10 @@ export function ItemEditor({
   files: { mediaId: string; label: string }[];
   java: JFile[];
   groups: string[] | null;
+  courseId: string;
   exam: Exam | null;
+  /** الحلول التفاعلية في بنك المادة. on: مربوط باختبار ثاني */
+  solves: { id: string; title: string; live: boolean; n: number; on: string | null }[];
   back: string;
 }) {
   const [v, setV] = useState(item),
@@ -331,7 +338,7 @@ export function ItemEditor({
               />
             </label>
             <label>
-              مدة الاختبار التجريبي بالدقائق (اتركها فاضية للاختبارات السابقة)
+              اختبار تجريبي؟ اكتب مدته بالدقائق (للاختبارات السابقة اتركها فاضية)
               <input
                 type="number"
                 min={1}
@@ -340,7 +347,9 @@ export function ItemEditor({
                 onChange={(e) => setEx({ ...ex, minutes: e.target.value ? Number(e.target.value) : null })}
                 placeholder="60"
               />
-              <span className="xs mut">إذا كتبتها يطلع للطالب مؤقت، والحل يبقى مخفي لين يخلص.</span>
+              <span className="xs mut">
+                إذا كتبتها يطلع في تبويب «تجريبية»، ومعه مؤقت، والحل يبقى مخفي لين يخلص.
+              </span>
             </label>
             <div className="grid g2" style={{ gap: 12 }}>
               <MediaPicker
@@ -357,6 +366,66 @@ export function ItemEditor({
                 onChange={(x) => setEx({ ...ex, answersMediaId: x })}
                 assets={assets}
               />
+            </div>
+            <div>
+              <b>الحل التفاعلي</b>
+              <p className="xs mut" style={{ margin: "2px 0 8px" }}>
+                نفس الأسئلة يحلها الطالب في الموقع ويطلع له التصحيح. يطلع خيار تحت الاختبار في القائمة.
+              </p>
+              <select
+                value={ex.bankExamId ?? ""}
+                onChange={(e) => setEx({ ...ex, bankExamId: e.target.value || null })}
+                aria-label="الحل التفاعلي"
+              >
+                <option value="">بدون</option>
+                {solves.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.title} ({x.live ? "" : "مسودة، "}
+                    {questionsN(x.n)}){x.on && x.on !== item.title ? `، مربوط الحين بـ ${x.on}` : ""}
+                  </option>
+                ))}
+              </select>
+              <div className="row" style={{ marginTop: 8 }}>
+                {exam?.bankExamId && exam.bankExamId === ex.bankExamId ? (
+                  <Link className="btn" href={`/admin/bank/exam/${ex.bankExamId}`}>
+                    <Ic n="edit" /> عدّل أسئلته
+                  </Link>
+                ) : (
+                  !ex.bankExamId && (
+                    <button
+                      type="button"
+                      className={`btn ${busy ? "busy" : ""}`}
+                      onClick={async () => {
+                        const x = await run(
+                          () =>
+                            call("bankExamSave", {
+                              courseId,
+                              title: item.title.replace(/\s*\|\s*/g, " "),
+                              kind: ex.minutes ? "mock" : "past",
+                              examKind: ex.kind,
+                              minutes: Math.max(5, ex.minutes ?? 60),
+                              live: false,
+                              isFree: false,
+                            }),
+                          undefined,
+                          false,
+                        );
+                        if (
+                          x &&
+                          (await run(
+                            () => call("examSave", { itemId: v.id, ...ex, bankExamId: x.id }),
+                            "انربط الحل. أضف أسئلته وانشره",
+                            false,
+                          ))
+                        )
+                          r.push(`/admin/bank/exam/${x.id}`);
+                      }}
+                    >
+                      <Ic n="plus" /> أنشئ حل تفاعلي جديد
+                    </button>
+                  )
+                )}
+              </div>
             </div>
             <b>فيديوهات الحل</b>
             {ex.videos.map((x, k) => (

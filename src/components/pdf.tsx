@@ -1,6 +1,7 @@
 "use client";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { call, toast } from "./client";
 import { Ic } from "./ui";
 
@@ -276,11 +277,10 @@ export function FileButton({
       { duration: 560, easing: "cubic-bezier(.45,.05,.3,1)", fill: "forwards" },
     );
     a.onfinish = () => {
-      end();
-      requestAnimationFrame(() => {
-        a.cancel();
-        fade.cancel();
-      });
+      // لازم ينشال الملف من الصفحة قبل ما نوقف الحركة، وإلا يرجع يبان مفتوح للحظة
+      flushSync(end);
+      a.cancel();
+      fade.cancel();
     };
   };
   useEffect(() => {

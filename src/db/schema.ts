@@ -354,6 +354,8 @@ export const pastExams = pgTable("past_exams", {
     .default(sql`'{}'::integer[]`),
   questionsMediaId: uuid("questions_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
   answersMediaId: uuid("answers_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
+  /** الحل التفاعلي لنفس الاختبار، من البنك */
+  bankExamId: uuid("bank_exam_id").references((): AnyPgColumn => bankExams.id, { onDelete: "set null" }),
 });
 
 export const examVideos = pgTable("exam_videos", {
@@ -462,6 +464,8 @@ export const bankExams = pgTable(
       .references(() => courses.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     kind: text("kind").$type<"mock" | "past">().notNull().default("mock"),
+    /** Quiz أو Midterm أو Final...، للخانة اللي يطلع فيها إذا ما ارتبط بحزمة */
+    examKind: text("exam_kind").notNull().default("Final"),
     minutes: integer("minutes").notNull().default(120),
     secs: jsonb("secs").$type<BankSec[]>().notNull().default([]),
     live: boolean("live").notNull().default(false),

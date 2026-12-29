@@ -5,7 +5,7 @@ import { Denied, guard, Title } from "@/components/admin/guard";
 import { Filters } from "@/components/course-client";
 import { TabLinks } from "@/components/tabs";
 import { Bd, Empty, Ic } from "@/components/ui";
-import { bankStats, db, items, questions, quizzes } from "@/db";
+import { bankStats, db, items, questions, quizzes, pastExams } from "@/db";
 import { chapterNames, examsOf, examSize } from "@/lib/bank";
 import { coursesWithHidden } from "@/lib/content";
 import { questionsN, results } from "@/lib/fmt";
@@ -108,6 +108,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           }
         : null;
   const tab = f.v === "exams" && !picking ? "exams" : "q";
+  const under =
+    tab === "exams"
+      ? await db
+          .select({ id: items.id, title: items.title, bank: sql<string>`${pastExams.bankExamId}` })
+          .from(pastExams)
+          .innerJoin(items, eq(items.id, pastExams.itemId))
+          .where(and(eq(items.courseId, c.id), sql`${pastExams.bankExamId} is not null`))
+      : [];
   const head = (
     <>
       <Title
@@ -159,6 +167,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
             id: e.id,
             title: e.title,
             kind: e.kind,
+            examKind: e.examKind,
+            on: under.find((x) => x.bank === e.id) ?? null,
             live: e.live,
             isFree: e.isFree,
             minutes: e.minutes,

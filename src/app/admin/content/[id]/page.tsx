@@ -5,7 +5,8 @@ import { Denied, guard, Title } from "@/components/admin/guard";
 import { ItemEditor } from "@/components/admin/item";
 import { PreviewBtn } from "@/components/preview";
 import { Bd } from "@/components/ui";
-import { db, items } from "@/db";
+import { bankExams, db, items, pastExams } from "@/db";
+import { examSize } from "@/lib/bank";
 import { courseById, getItem, lessonExtras } from "@/lib/content";
 import { clock } from "@/lib/fmt";
 import { library } from "@/lib/library";
@@ -14,7 +15,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!(await guard("content"))) return <Denied />;
   const i = await getItem((await params).id);
   if (!i) notFound();
-  const [c, x, lib, codes] = await Promise.all([
+  const [c, x, lib, codes, solves] = await Promise.all([
     courseById(i.courseId),
     lessonExtras(i),
     library(),
@@ -23,6 +24,15 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       .from(items)
       .where(and(eq(items.courseId, i.courseId), eq(items.type, "code")))
       .orderBy(asc(items.position)),
+    i.type === "exam"
+      ? db
+          .select({ x: bankExams, on: items.title })
+          .from(bankExams)
+          .leftJoin(pastExams, eq(pastExams.bankExamId, bankExams.id))
+          .leftJoin(items, eq(items.id, pastExams.itemId))
+          .where(eq(bankExams.courseId, i.courseId))
+          .orderBy(asc(bankExams.position))
+      : [],
   ]);
   return (
     <>
@@ -68,6 +78,14 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             : []
         }
         groups={i.codeGroups}
+        courseId={i.courseId}
+        solves={solves.map(({ x, on }) => ({
+          id: x.id,
+          title: x.title,
+          live: x.live,
+          n: examSize(x).n,
+          on,
+        }))}
         exam={
           x.exam && {
             kind: x.exam.kind,
@@ -77,6 +95,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             chapters: x.exam.chapters,
             questionsMediaId: x.exam.questionsMediaId,
             answersMediaId: x.exam.answersMediaId,
+            bankExamId: x.exam.bankExamId,
             videos: x.vids.map((v) => ({ mediaId: v.mediaId, title: v.title })),
           }
         }

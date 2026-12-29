@@ -112,7 +112,8 @@ Shared shapes:
 | `codeGroupsSave` | perm: content | `{ itemId: id, groups: array(exName).min(1).max(20).nullable, rename: { from: exName, to: exName }).optional }` |
 | `javaOrder` | perm: content | `{ itemId: id, ids: array(id).max(200) }` |
 | `javaDelete` | perm: content | `{ id }` |
-| `examSave` | perm: content | `{ itemId: id, kind: enum(EXAM_KINDS), minutes: number.int.min(1).max(300).nullable.default(null), termLabel: string.trim.max(60), doctor: string.trim.max(60), chapters: array(number.int.min(1).max(40)).max(40), questionsMediaId: id.nullable, answersMediaId: id.nullable, videos: array({ mediaId: id, title })).max(40) }` |
+| `examSave` | perm: content | `{ itemId: id, kind: enum(EXAM_KINDS), minutes: number.int.min(1).max(300).nullable.default(null), termLabel: string.trim.max(60), doctor: string.trim.max(60), chapters: array(number.int.min(1).max(40)).max(40), questionsMediaId: id.nullable, answersMediaId: id.nullable, bankExamId: id.nullable.optional, videos: array({ mediaId: id, title })).max(40) }` |
+| `examPack` | perm: content | `{ id }` |
 | `cloneCourse` | perm: content | `{ courseId: id, label: string.trim.min(1).max(60) }` |
 | `cloneActivate` | perm: content | `{ courseId: id }` |
 | `cloneDelete` | perm: content | `{ courseId: id }` |

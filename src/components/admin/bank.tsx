@@ -6,6 +6,7 @@ import { marks, questionsN } from "@/lib/fmt";
 import {
   DIFF_KEYS,
   DIFFS,
+  EXAM_KINDS,
   kindOf,
   LEVEL_KEYS,
   LEVELS,
@@ -529,6 +530,8 @@ type ExamMeta = {
   id: string;
   title: string;
   kind: "mock" | "past";
+  examKind: string;
+  /** الاختبار اللي يطلع تحته في القائمة */ on: { id: string; title: string } | null;
   live: boolean;
   isFree: boolean;
   minutes: number;
@@ -543,6 +546,7 @@ export function BankExams({
   const [o, setO] = useState(false),
     [t, setT] = useState(""),
     [k, setK] = useState<"mock" | "past">("mock"),
+    [ek, setEk] = useState<string>("Final"),
     { busy, run } = useAct(),
     r = useRouter();
   return (
@@ -560,7 +564,13 @@ export function BankExams({
                 <Bd>{e.title}</Bd>
               </b>
               <div className="xs mut">
-                {KIND[e.kind]} · {questionsN(e.n)} · {e.marks} درجة
+                {KIND[e.kind]} · {e.examKind} · {questionsN(e.n)} · {e.marks} درجة
+                {e.on && (
+                  <>
+                    {" "}
+                    · تحت <Bd>{e.on.title}</Bd>
+                  </>
+                )}
               </div>
             </div>
             {e.isFree && <span className="chip ok">مجاني</span>}
@@ -584,6 +594,7 @@ export function BankExams({
                     courseId,
                     title: t,
                     kind: k,
+                    examKind: ek as (typeof EXAM_KINDS)[number],
                     minutes: 120,
                     live: false,
                     isFree: false,
@@ -618,6 +629,14 @@ export function BankExams({
                 </button>
               ))}
             </div>
+            <label>
+              الخانة
+              <select value={ek} onChange={(e) => setEk(e.target.value)}>
+                {EXAM_KINDS.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
             <div>
               <button className={`btn pri ${busy ? "busy" : ""}`}>إضافة</button>
             </div>
@@ -652,8 +671,12 @@ export function ExamEditor({
       return o;
     };
   const save = (x: Partial<typeof e> = {}, done = "تم الحفظ") => {
-    const { id, courseId, title, kind, minutes, live, isFree, secs } = { ...v, ...x };
-    return run(() => call("bankExamSave", { id, courseId, title, kind, minutes, live, isFree, secs }), done);
+    const { id, courseId, title, kind, minutes, live, isFree, secs } = { ...v, ...x },
+      examKind = { ...v, ...x }.examKind as (typeof EXAM_KINDS)[number];
+    return run(
+      () => call("bankExamSave", { id, courseId, title, kind, examKind, minutes, live, isFree, secs }),
+      done,
+    );
   };
   return (
     <>
@@ -675,13 +698,25 @@ export function ExamEditor({
               dir="auto"
             />
           </label>
-          <label>
-            النوع
-            <select value={v.kind} onChange={(x) => set({ kind: x.target.value as "mock" | "past" })}>
-              <option value="mock">{KIND.mock}</option>
-              <option value="past">{KIND.past}</option>
-            </select>
-          </label>
+          {!v.on && (
+            <>
+              <label>
+                النوع
+                <select value={v.kind} onChange={(x) => set({ kind: x.target.value as "mock" | "past" })}>
+                  <option value="mock">{KIND.mock}</option>
+                  <option value="past">{KIND.past}</option>
+                </select>
+              </label>
+              <label>
+                الخانة
+                <select value={v.examKind} onChange={(x) => set({ examKind: x.target.value })}>
+                  {EXAM_KINDS.map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
           <label>
             الوقت المقترح بالدقائق
             <input
@@ -694,6 +729,19 @@ export function ExamEditor({
             />
           </label>
         </div>
+        <p className="sm mut" style={{ margin: 0 }}>
+          {v.on ? (
+            <>
+              يطلع للطالب كخيار «حل تفاعلي» تحت{" "}
+              <Link href={`/admin/content/${v.on.id}`}>
+                <Bd>{v.on.title}</Bd>
+              </Link>
+              ، ويتبع نوعه.
+            </>
+          ) : (
+            "يطلع لحاله في القائمة، بدون ورقة ولا فيديوهات."
+          )}
+        </p>
         <div className="row">
           <Switch on={v.live} set={(live) => set({ live })} label="منشور" /> منشور للطلاب
         </div>
@@ -704,6 +752,18 @@ export function ExamEditor({
           <button className={`btn pri ${busy ? "busy" : ""}`} disabled={!dirty}>
             حفظ التعديلات
           </button>
+          {!v.on && (
+            <button
+              type="button"
+              className={`btn ${busy ? "busy" : ""}`}
+              onClick={async () => {
+                const x = await run(() => call("examPack", { id: e.id }), undefined, false);
+                if (x) r.push(`/admin/content/${x.id}`);
+              }}
+            >
+              <Ic n="pdf" /> أرفق ورقته وفيديوهات حله
+            </button>
+          )}
           <span className="mut sm">المجموع {marks(total)}</span>
           <span className="sp" />
           <button type="button" className="btn danger" onClick={() => setDel(true)}>

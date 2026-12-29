@@ -1,33 +1,30 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { count, duration, minutesN, questionsN } from "@/lib/fmt";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { duration, minutesN, questionsN } from "@/lib/fmt";
 import { STEP_KINDS, splitTitle } from "@/lib/labels";
 import type { PItem, PStep as Base } from "@/lib/plan-view";
 import { call, toast } from "./client";
 import { slideTo } from "./folds";
 import { goDown } from "./grow";
-import { Bar, Bd, Ic, LessonName, TypeIcon } from "./ui";
+import { Bd, Ic, LessonName, TypeIcon } from "./ui";
 
 type PStep = Omit<Base, "text"> & { body: ReactNode };
 type PPhase = { title: string; steps: PStep[] };
-const lessonsN = (n: number) => count(n, "درس واحد", "درسان", "دروس", "درسًا");
 
-/** خانة العلامة: نفس الشكل للدرس وللخطوة كاملة */
+/** دائرة الخطوة: رقمها، وحولها حلقة تمتلي مع كل درس يخلصه، وإذا خلصت كلها تصير علامة */
 function Tick({
   on,
-  part,
+  p,
   name,
-  small,
   disabled,
   onClick,
   children,
 }: {
   on: boolean;
-  /** خلص بعضها */
-  part?: boolean;
+  /** كم خلص منها، من 0 إلى 1 */
+  p: number;
   name: string;
-  small?: boolean;
   disabled?: boolean;
   onClick: () => void;
   children?: ReactNode;
@@ -35,9 +32,10 @@ function Tick({
   return (
     <button
       type="button"
-      className={`pck ${small ? "sm" : ""} ${on ? "on" : ""} ${part ? "part" : ""}`}
+      className={`pck ${on ? "on" : ""} ${p > 0 ? "part" : ""}`}
+      style={{ "--p": `${Math.round(p * 100)}%` } as CSSProperties}
       role="checkbox"
-      aria-checked={on ? true : part ? "mixed" : false}
+      aria-checked={on ? true : p > 0 ? "mixed" : false}
       aria-label={`خلصت ${name}`}
       disabled={disabled}
       onClick={onClick}
@@ -46,6 +44,19 @@ function Tick({
     </button>
   );
 }
+/** زر «خلصته» لكل درس: ينضغط ويثبت، والضغطة الثانية ترجعه */
+const Press = ({ on, name, onClick }: { on: boolean; name: string; onClick: () => void }) => (
+  <button
+    type="button"
+    className={`pbt ${on ? "on" : ""}`}
+    aria-pressed={on}
+    aria-label={`خلصت ${name}`}
+    onClick={onClick}
+  >
+    {on && <Ic n="check" />}
+    {on ? "تم" : "خلصته"}
+  </button>
+);
 /** الخطة: يأشر على كل درس لحاله، أو على الخطوة كاملة. واللي يخلصه من صفحة الدرس يتأشر هنا لحاله */
 export function PlanView({
   planId,
@@ -85,12 +96,14 @@ export function PlanView({
         else l.set(s.key, { s });
       return l;
     }, [steps]),
-    n = [...units.keys()].filter((k) => d.has(k)).length,
+    // العد بالخطوات (شرح التشابتر، التتوريال)، مو بعدد المقاطع: عدد المقاطع الكبير يثقّل الطالب
+    n = steps.filter(isDone).length,
+    begun = d.size > 0,
     left = [...units].filter(([k]) => !d.has(k)),
     // اللي ما نزل بعد ما نوقفه عنده: يكمل للي بعده
     next = (left.find(([, u]) => !u.i || u.i.open) ?? left[0])?.[1],
     spot = next ? steps.indexOf(next.s) : steps.length,
-    full = n === units.size;
+    full = n === steps.length;
   const box = useRef<HTMLDivElement>(null),
     bar = useRef<HTMLDivElement>(null),
     [stuck, setStuck] = useState(false);
@@ -132,37 +145,39 @@ export function PlanView({
         },
       ),
     );
-    if (!on || was) return;
-    if ([...units.keys()].every((k) => v.has(k))) toast("خلصت الخطة كاملة!");
+    if (on && !was && [...units.keys()].every((k) => v.has(k))) toast("خلصت الخطة كاملة!");
   };
   let no = 0;
   return (
     <div className="stackg" ref={box}>
-      {canTick && units.size > 1 && (
+      {canTick && steps.length > 1 && (
         <>
           <div ref={bar} style={{ height: 1, marginBottom: -17 }} />
           <div className={`pprog ${stuck ? "stuck" : ""}`}>
             <div className="row" style={{ flexWrap: "nowrap" }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <b>{full ? "خلصت الخطة كاملة" : `خلصت ${n} من ${units.size}`}</b>
-                {next && (
-                  <span className="ptx">
-                    التالي: <Bd>{next.i ? splitTitle(next.i.title).title : next.s.title}</Bd>
-                  </span>
-                )}
-              </div>
-              {next &&
-                (next.i?.open ? (
-                  <Link className="btn pri" href={`/lesson/${next.i.id}?plan=${planId}`}>
-                    {n ? "كمّل" : "ابدأ"}
-                  </Link>
-                ) : (
-                  <button type="button" className="btn pri" onClick={() => goTo(next.s.key)}>
-                    {n ? "كمّل" : "ابدأ"}
-                  </button>
-                ))}
+              <b style={{ flex: 1, minWidth: 0 }} aria-live="polite">
+                {full ? "خلصت الخطة كاملة" : `خلصت ${n} من ${steps.length}`}
+              </b>
+              {full ? (
+                <span className="btn soft" aria-hidden="true">
+                  <Ic n="check" />
+                </span>
+              ) : next?.i?.open ? (
+                <Link className="btn pri" href={`/lesson/${next.i.id}?plan=${planId}`} prefetch={false}>
+                  {begun ? "كمّل" : "ابدأ"}
+                </Link>
+              ) : (
+                <button type="button" className="btn pri" onClick={() => next && goTo(next.s.key)}>
+                  {begun ? "كمّل" : "ابدأ"}
+                </button>
+              )}
             </div>
-            <Bar p={Math.round((n / units.size) * 100)} />
+            {/* قطعة لكل خطوة: تمتلي كاملة إذا خلصت الخطوة */}
+            <div className="psegs" aria-hidden="true">
+              {steps.map((s) => (
+                <i key={s.key} className={isDone(s) ? "on" : ""} />
+              ))}
+            </div>
           </div>
         </>
       )}
@@ -206,9 +221,8 @@ export function PlanView({
                   got = s.items.filter((i) => d.has(i.id)).length,
                   meta = [
                     s.kind ? STEP_KINDS[s.kind].st : "",
-                    s.items.length > 1 &&
-                      (got && !ok ? `خلصت ${got} من ${s.items.length}` : lessonsN(s.items.length)),
                     !!s.min && minutesN(s.min),
+                    got > 0 && !ok && "بديت فيه",
                   ]
                     .filter(Boolean)
                     .join("، ");
@@ -220,7 +234,7 @@ export function PlanView({
                     {canTick ? (
                       <Tick
                         on={ok}
-                        part={got > 0}
+                        p={s.items.length ? got / s.items.length : 0}
                         name={s.title}
                         disabled={lock}
                         onClick={() => mark(s, s.items.length ? s.items.map((i) => i.id) : [s.key], !ok)}
@@ -242,7 +256,7 @@ export function PlanView({
                         }}
                       >
                         <span>
-                          {cur && <em className="phere">{n ? "وصلت هنا" : "ابدأ من هنا"}</em>}
+                          {cur && <em className="phere">{begun ? "وصلت هنا" : "ابدأ من هنا"}</em>}
                           <b>
                             <Bd>{s.title}</Bd>
                           </b>
@@ -273,20 +287,19 @@ export function PlanView({
                                         <small>قريبًا</small>
                                       )}
                                     </span>
-                                    {x.open && <Ic n="next" c="mut" />}
                                   </>
                                 );
                               return (
                                 <li key={x.id} className={on ? "dn" : ""}>
-                                  {canTick && (
-                                    <Tick small on={on} name={x.title} onClick={() => mark(s, [x.id], !on)} />
-                                  )}
                                   {x.open ? (
                                     <Link href={`/lesson/${x.id}?plan=${planId}`} prefetch={false}>
                                       {name}
                                     </Link>
                                   ) : (
                                     <span>{name}</span>
+                                  )}
+                                  {canTick && (
+                                    <Press on={on} name={x.title} onClick={() => mark(s, [x.id], !on)} />
                                   )}
                                 </li>
                               );

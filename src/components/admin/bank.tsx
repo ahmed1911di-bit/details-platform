@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
-import { marks, questionsN } from "@/lib/fmt";
+import { useState, type ReactNode } from "react";
+import { count, marks, questionsN } from "@/lib/fmt";
 import {
   DIFF_KEYS,
   DIFFS,
@@ -18,6 +18,7 @@ import {
 } from "@/lib/labels";
 import { Solved } from "../answer";
 import { call, Confirm, Modal, Switch, useAct } from "../client";
+import { goDown } from "../grow";
 import { navStart } from "../nav";
 import { Bd, Empty, Ic } from "../ui";
 import { Arrows } from "./home-form";
@@ -897,6 +898,62 @@ type ExamMeta = {
   isFree: boolean;
   minutes: number;
 };
+/** سطر في «وش في البنك»: يصفّي الأسئلة والصفحة تبقى مكانها. يبيّن وش اخترت، وضغطة ثانية تلغيه */
+export function BankPick({
+  href,
+  off,
+  on,
+  cls,
+  children,
+}: {
+  href: string;
+  /** نفس الصفحة بدون هذا الاختيار */
+  off: string;
+  on: boolean;
+  cls: string;
+  children: ReactNode;
+}) {
+  const [hot, setHot] = useState(on),
+    [seen, setSeen] = useState(on);
+  if (seen !== on) {
+    setSeen(on);
+    setHot(on);
+  }
+  return (
+    <div className={`bkpk ${hot ? "on" : ""}`}>
+      <Link
+        className={cls}
+        href={on ? off : href}
+        scroll={false}
+        aria-current={on || undefined}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+          setHot(!on);
+          navStart();
+        }}
+      >
+        {children}
+      </Link>
+      {on && (
+        <span className="row">
+          <small>أسئلتها ظاهرة تحت</small>
+          <button
+            type="button"
+            className="btn s"
+            onClick={() => {
+              const e = document.getElementById("bkrows");
+              if (e) goDown(e);
+            }}
+          >
+            انزل لها
+          </button>
+        </span>
+      )}
+    </div>
+  );
+}
+const KINDS = { past: "الاختبارات السابقة", mock: "الاختبارات التجريبية" },
+  examsN = (n: number) => count(n, "اختبار واحد", "اختباران", "اختبارات", "اختبارًا");
 export function BankExams({
   courseId,
   list,
@@ -911,6 +968,8 @@ export function BankExams({
     [del, setDel] = useState<{ id: string; title: string } | null>(null),
     { busy, run } = useAct(),
     r = useRouter();
+  // السهم يبدّل مع اللي جنبه في نفس القائمة
+  const swap = (a: string, b: string) => list.map((x) => (x.id === a ? b : x.id === b ? a : x.id));
   return (
     <>
       <div className="row">
@@ -918,93 +977,126 @@ export function BankExams({
           <Ic n="plus" /> اختبار جديد
         </button>
       </div>
-      <div className="card">
-        {list.map((e, i) => (
-          <div className="bklr" key={e.id}>
-            <Arrows
-              i={i}
-              n={list.length}
-              name={e.title}
-              go={(by) =>
-                void run(
-                  () =>
-                    call("bankExamOrder", {
-                      courseId,
-                      ids: shift(
-                        list.map((x) => x.id),
-                        i,
-                        by,
-                      ),
-                    }),
-                  "تغيّر الترتيب",
-                )
-              }
-            />
-            <span className="bkln">
-              <b>
-                <Bd>{e.title}</Bd>
-              </b>
-              <small className="mut">
-                <span>
-                  {KIND[e.kind]}، {questionsN(e.n)}، {marks(e.marks)}
-                </span>
-                <span>
-                  في خانة <bdi dir="ltr">{e.examKind}</bdi>
-                </span>
-              </small>
-              <span className="row" style={{ gap: 6 }}>
-                <Link className="btn s" href={`/admin/bank/exam/${e.id}`}>
-                  <Ic n="edit" /> تعديل
-                </Link>
-                <button
-                  type="button"
-                  className={`btn s ${busy ? "busy" : ""}`}
-                  onClick={() => void run(() => call("bankExamCopy", { id: e.id }), "انعملت نسخة كمسودة")}
-                >
-                  <Ic n="copy" /> انسخه
-                </button>
-                <button
-                  type="button"
-                  className="btn s icon danger"
-                  aria-label={`حذف ${e.title}`}
-                  onClick={() => setDel(e)}
-                >
-                  <Ic n="trash" />
-                </button>
-              </span>
-            </span>
-            <span className="bkls">
-              <span>
-                منشور
-                <Switch
-                  label={`${e.title} منشور`}
-                  on={e.live}
-                  set={(live) =>
-                    void run(
-                      () => call("bankExamSet", { id: e.id, live }),
-                      live ? "صار ظاهر للطلاب" : "اختفى عن الطلاب",
-                    )
-                  }
-                />
-              </span>
-              <span>
-                مجاني
-                <Switch
-                  label={`${e.title} مجاني`}
-                  on={e.isFree}
-                  set={(isFree) =>
-                    void run(
-                      () => call("bankExamSet", { id: e.id, isFree }),
-                      isFree ? "صار مجاني" : "صار للمشتركين",
-                    )
-                  }
-                />
-              </span>
-            </span>
-          </div>
-        ))}
-        {!list.length && <Empty>ما فيه اختبارات كاملة للحين.</Empty>}
-      </div>
+      {(["past", "mock"] as const).map((kd) => {
+        const mine = list.filter((e) => e.kind === kd);
+        return (
+          mine.length > 0 && (
+            <section className="stackg" style={{ gap: 10 }} key={kd}>
+              <h2 style={{ fontSize: 18, margin: 0 }}>{KINDS[kd]}</h2>
+              {[...new Set<string>([...EXAM_KINDS, ...mine.map((e) => e.examKind)])].map((x) => {
+                const l = mine.filter((e) => e.examKind === x),
+                  hid = l.filter((e) => !e.live).length;
+                return (
+                  l.length > 0 && (
+                    <details className="card mkg" key={x}>
+                      <summary>
+                        <span>
+                          <b>
+                            <bdi dir="ltr">{x}</bdi>
+                          </b>
+                          <small>
+                            {examsN(l.length)}
+                            {hid > 0 && `، ${hid} مخفي`}
+                          </small>
+                        </span>
+                        <span className="chev">
+                          <Ic n="chev" />
+                        </span>
+                      </summary>
+                      <div className="mkb" style={{ gap: 0 }}>
+                        {l.map((e, i) => (
+                          <div className="bklr" key={e.id}>
+                            <Arrows
+                              i={i}
+                              n={l.length}
+                              name={e.title}
+                              go={(by) =>
+                                void run(
+                                  () =>
+                                    call("bankExamOrder", {
+                                      courseId,
+                                      ids: swap(e.id, l[i + by].id),
+                                    }),
+                                  "تغيّر الترتيب",
+                                )
+                              }
+                            />
+                            <span className="bkln">
+                              <b>
+                                <Bd>{e.title}</Bd>
+                              </b>
+                              <small className="mut">
+                                <span>
+                                  {questionsN(e.n)}، {marks(e.marks)}
+                                </span>
+                              </small>
+                              <span className="row" style={{ gap: 6 }}>
+                                <Link className="btn s" href={`/admin/bank/exam/${e.id}`}>
+                                  <Ic n="edit" /> تعديل
+                                </Link>
+                                <button
+                                  type="button"
+                                  className={`btn s ${busy ? "busy" : ""}`}
+                                  onClick={() =>
+                                    void run(() => call("bankExamCopy", { id: e.id }), "انعملت نسخة كمسودة")
+                                  }
+                                >
+                                  <Ic n="copy" /> انسخه
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn s icon danger"
+                                  aria-label={`حذف ${e.title}`}
+                                  onClick={() => setDel(e)}
+                                >
+                                  <Ic n="trash" />
+                                </button>
+                              </span>
+                            </span>
+                            <span className="bkls">
+                              <span>
+                                منشور
+                                <Switch
+                                  label={`${e.title} منشور`}
+                                  on={e.live}
+                                  set={(live) =>
+                                    void run(
+                                      () => call("bankExamSet", { id: e.id, live }),
+                                      live ? "صار ظاهر للطلاب" : "اختفى عن الطلاب",
+                                    )
+                                  }
+                                />
+                              </span>
+                              <span>
+                                مجاني
+                                <Switch
+                                  label={`${e.title} مجاني`}
+                                  on={e.isFree}
+                                  set={(isFree) =>
+                                    void run(
+                                      () => call("bankExamSet", { id: e.id, isFree }),
+                                      isFree ? "صار مجاني" : "صار للمشتركين",
+                                    )
+                                  }
+                                />
+                              </span>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )
+                );
+              })}
+            </section>
+          )
+        );
+      })}
+      {!list.length && (
+        <div className="card">
+          <Empty>ما فيه اختبارات كاملة للحين.</Empty>
+        </div>
+      )}
       {del && (
         <Confirm
           title="حذف الاختبار"

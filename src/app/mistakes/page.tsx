@@ -76,7 +76,7 @@ export default async function Mistakes() {
                       cls="btn"
                       warn={warn}
                     >
-                      اختبار من كلها ({n})
+                      اختبر نفسك فيها كلها ({n})
                     </BankGo>
                   )}
                 </div>

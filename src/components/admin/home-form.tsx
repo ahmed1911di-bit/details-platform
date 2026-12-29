@@ -143,7 +143,9 @@ export function HomeForm({
     [up, setUp] = useState(false),
     [ed, setEd] = useState<HomeSec | null>(null),
     { busy, run } = useAct(),
-    { site: s, home: h } = v;
+    { site: s, home: h } = v,
+    // ما عدّل شيء؟ ما فيه شيء جديد يشوفه
+    edited = JSON.stringify(v) !== JSON.stringify(now);
   const S = (x: Partial<HomeEdit["site"]>) => setV({ ...v, site: { ...s, ...x } }),
     H = (x: Partial<Home>) => setV({ ...v, home: { ...h, ...x } }),
     on = (k: HomeSec) => !h.off.includes(k),
@@ -580,27 +582,29 @@ export function HomeForm({
         </Fold>
 
         <div className="row">
-          <button
-            type="button"
-            className={`btn big ${go ? "busy" : ""}`}
-            onClick={async (e) => {
-              const f = e.currentTarget.form!;
-              if (!f.reportValidity()) return;
-              setGo(true);
-              try {
-                await call("homePreview", v);
-                navStart();
-                // ما نبي المتصفح يسأل «تطلع بدون حفظ؟»: المسودة انحفظت
-                window.dispatchEvent(new Event("drafted"));
-                window.location.assign("/");
-              } catch (x) {
-                toast((x as Error).message, true);
-                setGo(false);
-              }
-            }}
-          >
-            <Ic n="eye" /> عاينها قبل الحفظ
-          </button>
+          {edited && (
+            <button
+              type="button"
+              className={`btn big ${go ? "busy" : ""}`}
+              onClick={async (e) => {
+                const f = e.currentTarget.form!;
+                if (!f.reportValidity()) return;
+                setGo(true);
+                try {
+                  await call("homePreview", v);
+                  navStart();
+                  // ما نبي المتصفح يسأل «تطلع بدون حفظ؟»: المسودة انحفظت
+                  window.dispatchEvent(new Event("drafted"));
+                  window.location.assign("/");
+                } catch (x) {
+                  toast((x as Error).message, true);
+                  setGo(false);
+                }
+              }}
+            >
+              <Ic n="eye" /> شوفها
+            </button>
+          )}
           <button className={`btn pri big ${busy ? "busy" : ""}`}>حفظ</button>
         </div>
       </form>

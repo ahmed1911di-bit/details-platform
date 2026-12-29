@@ -3746,7 +3746,7 @@ body:has(.abar) .fab {
 }
 #main .rv.in {
   opacity: 1;
-  animation: rise 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0ms) backwards;
+  animation: rise 0.44s cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0ms) backwards;
 }
 .art rect {
   transform-box: fill-box;
@@ -4159,7 +4159,7 @@ main > .hsec.abt {
 .ptop .pt-t > p,
 .ptop .pt-t > .row,
 .ptop .pt-t > .goffer {
-  animation: rise 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation: rise 0.44s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
 }
 .ptop .pt-t > p {
   animation-delay: 0.08s;
@@ -4172,7 +4172,7 @@ main > .hsec.abt {
 }
 html:not([data-go]) .ptop + .band > .wrap > :not(dialog),
 html:not([data-go]) .ptop + .wrap > :not(dialog) {
-  animation: rise 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) 0.04s backwards;
+  animation: rise 0.44s cubic-bezier(0.2, 0.7, 0.2, 1) 0.04s backwards;
 }
 html:not([data-go]) .ptop + .band > .wrap > :nth-child(2):not(dialog),
 html:not([data-go]) .ptop + .wrap > :nth-child(2):not(dialog) {
@@ -4188,7 +4188,7 @@ html:not([data-go]) .ptop + .wrap > :nth-child(n + 3):not(dialog) {
 }
 #secs:not(.seen) .ptabs,
 #secs:not(.seen) .sec:not(.rv) {
-  animation: rise 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) calc(0.04s + var(--n, 0) * 25ms) backwards;
+  animation: rise 0.44s cubic-bezier(0.2, 0.7, 0.2, 1) calc(0.05s + var(--n, 0) * 45ms) backwards;
 }
 #secs .sec:nth-child(1) {
   --n: 1;
@@ -5140,14 +5140,34 @@ code.ic {
 .pprog .btn {
   flex: none;
 }
-.ptx {
-  display: block;
-  color: var(--mut);
-  font-size: 14px;
-  overflow-wrap: anywhere;
+.pprog b {
+  font-size: 17px;
 }
-.pprog .prog > i {
-  transition: width 0.3s cubic-bezier(0.25, 0.75, 0.25, 1);
+.pprog .btn {
+  min-width: 92px;
+}
+.psegs {
+  display: flex;
+  gap: 3px;
+}
+.psegs > i {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--card2);
+}
+.psegs > i::before {
+  content: "";
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--pri);
+  transform: translateX(101%);
+  transition: transform 0.55s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.psegs > i.on::before {
+  transform: none;
 }
 .pphase {
   scroll-margin-top: 182px;
@@ -5167,7 +5187,7 @@ code.ic {
   display: flex;
   gap: 12px;
   align-items: flex-start;
-  padding-bottom: 12px;
+  padding-bottom: 14px;
 }
 .pstep:not(:last-child)::before {
   content: "";
@@ -8335,17 +8355,25 @@ button.hsn > svg.i {
     padding-inline: 10px;
   }
 }
+/* فوق حافة البطاقة، عشان إذا انتقلت من خطوة لخطوة ما يتغير ارتفاع شيء */
 .phere {
-  display: block;
-  width: fit-content;
-  padding: 1px 10px;
-  margin-bottom: 4px;
+  position: absolute;
+  top: -14px;
+  inset-inline-start: 14px;
+  padding: 0 10px;
   border-radius: 99px;
-  background: var(--pri2);
-  color: var(--prit);
-  font-size: 13.5px;
+  background: var(--pri);
+  color: var(--on);
+  font-size: 13px;
+  line-height: 22px;
   font-weight: 700;
   font-style: normal;
+}
+.pstep > details {
+  position: relative;
+}
+.plist {
+  padding-top: 4px;
 }
 /* جدول أعمدته كثيرة: بين الجوال والشاشة العريضة كل صف يصير شبكة بدل ما ينقص آخره */
 @media (min-width: 601px) and (max-width: 1240px) {
@@ -8376,26 +8404,60 @@ button.hsn > svg.i {
   font-style: normal;
 }
 
-/* خانة العلامة لكل درس في الخطة */
-.pck.sm {
-  width: 30px;
-  height: 30px;
-  margin: 0;
-  border-radius: 9px;
-}
-/* مساحة اللمس أكبر من الخانة نفسها */
-.pck.sm::after {
+/* حلقة حول رقم الخطوة تمتلي مع كل درس */
+.pck.part:not(.on)::before {
   content: "";
   position: absolute;
-  inset: -12px -10px;
+  inset: -2px;
+  border-radius: 50%;
+  background: conic-gradient(var(--pri) var(--p, 0%), transparent 0);
+  mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
 }
-.pck.part:not(.on) {
-  border-color: var(--pri);
+/* زر «خلصته» لكل درس */
+.pbt {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 82px;
+  min-height: 40px;
+  margin-inline: 4px 10px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.22s,
+    border-color 0.22s,
+    color 0.22s,
+    transform 0.16s;
+}
+.pbt:active {
+  transform: scale(0.94);
+}
+.pbt.on {
+  background: var(--pri2);
+  border-color: transparent;
+  color: var(--prit);
+}
+.pbt svg.i {
+  width: 17px;
+  height: 17px;
+}
+@media (hover: hover) {
+  .pbt:not(.on):hover {
+    border-color: var(--prit);
+  }
 }
 .pitems li {
   display: flex;
   align-items: center;
-  padding-inline-start: 12px;
 }
 .pitems li > a,
 .pitems li > span {
@@ -8449,8 +8511,7 @@ button.hsn > svg.i {
 .pstrip .btn {
   flex: none;
 }
-.pitems bdi.bl,
-.ptx bdi.bl {
+.pitems bdi.bl {
   display: inline;
 }
 /* أخطائي: التشابتر، وداخله كل اختبار لحاله، وكلها مقفلة لين يفتحها */
@@ -8543,6 +8604,7 @@ button.hsn > svg.i {
 .bkln {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   display: grid;
   gap: 6px;
 }
@@ -8629,4 +8691,26 @@ button.hsn > svg.i {
 }
 .bkln bdi.bl {
   display: inline;
+}
+/* سطر مختار في «وش في البنك» */
+.bkpk.on {
+  margin: 4px -10px;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: var(--pri2);
+}
+.bkpk > a {
+  border-bottom: 0;
+}
+.bkpk > .row {
+  padding: 2px 0 8px;
+  justify-content: space-between;
+}
+.bkpk > .row small {
+  color: var(--prit);
+  font-weight: 600;
+}
+/* الحلقة تبان على لون هادي */
+.pstep.nw > .pck.part:not(.on) {
+  border-color: var(--line);
 }

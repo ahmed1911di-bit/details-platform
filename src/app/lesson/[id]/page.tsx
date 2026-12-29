@@ -308,27 +308,28 @@ export default async function Lesson({ params, searchParams }: P) {
   const near = (k?: { id: string; title: string }, q = "") =>
     k && { href: `/lesson/${k.id}${q}`, title: shortTitle(k.title) };
   // جاي من الخطة: «السابق» و«التالي» يمشون على ترتيبها، فما يحتاج يرجع لها بعد كل درس
-  const units = plan
-      ? unitsOf(
-          (
-            await planPhases(plan, t, {
-              slug: c.slug,
-              staff: v.staff,
-              done: v.done,
-              ticks: new Set(
-                student
-                  ? (
-                      await db
-                        .select({ step: planTicks.step })
-                        .from(planTicks)
-                        .where(and(eq(planTicks.userId, user!.id), eq(planTicks.planId, plan.p.id)))
-                    ).map((k) => k.step)
-                  : [],
-              ),
-            })
-          ).phases,
-        )
+  const phases = plan
+      ? (
+          await planPhases(plan, t, {
+            slug: c.slug,
+            staff: v.staff,
+            done: v.done,
+            ticks: new Set(
+              student
+                ? (
+                    await db
+                      .select({ step: planTicks.step })
+                      .from(planTicks)
+                      .where(and(eq(planTicks.userId, user!.id), eq(planTicks.planId, plan.p.id)))
+                  ).map((k) => k.step)
+                : [],
+            ),
+          })
+        ).phases
       : [],
+    units = unitsOf(phases),
+    // خطوته في الخطة: «شرح التشابتر الأول كامل»
+    inStep = phases.flatMap((p) => p.steps).find((k) => k.items.some((y) => y.id === id)),
     ways = units.flatMap((k) => (k.item?.open ? [k.item] : [])),
     spot = ways.findIndex((k) => k.id === id),
     inPlan = plan && spot >= 0 ? plan.p : null,
@@ -455,8 +456,8 @@ export default async function Lesson({ params, searchParams }: P) {
                       ? {
                           title: inPlan.title,
                           href: `/plan/${inPlan.id}`,
-                          left: units.filter((k) => !k.done && k.item?.id !== id).length,
-                          all: units.length,
+                          step: inStep?.title ?? "",
+                          last: !!inStep && inStep.items.every((k) => k.id === id || k.done),
                           next: pn.next,
                         }
                       : undefined

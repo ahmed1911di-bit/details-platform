@@ -93,16 +93,16 @@ export function cascade(blocks: Iterable<Element>, o: Opt = {}) {
   // من فوق لتحت، واللي جنب بعض من اليمين
   l.sort((a, b) => (Math.abs(a.r.top - b.r.top) > 8 ? a.r.top - b.r.top : b.r.right - a.r.right));
   // كل الصفحة تصير جاهزة بأقل من نص ثانية مهما كثرت سطورها، عشان ما ينتظر الحركة
-  const gap = Math.min((o.gap ?? 60) * 0.4, 160 / l.length);
+  const gap = Math.min((o.gap ?? 60) * 0.6, 240 / l.length);
   l.forEach(({ e }, k) => {
     e.getAnimations().forEach((a) => a.cancel());
     e.animate(
       [
-        { opacity: o.from ?? 0, transform: `translateY(${Math.min(8, o.y ?? 8)}px)` },
+        { opacity: o.from ?? 0, transform: `translateY(${Math.min(10, o.y ?? 10)}px)` },
         { opacity: 1, transform: "none" },
       ],
       {
-        duration: Math.min(240, o.ms ?? 240),
+        duration: Math.min(340, o.ms ?? 340),
         delay: k * gap,
         easing: "cubic-bezier(.2,.7,.2,1)",
         fill: "backwards",
@@ -114,7 +114,7 @@ export function cascade(blocks: Iterable<Element>, o: Opt = {}) {
 /** أماكن العناصر اللي بتبقى بعد التبديل */
 export const spots = (l: Iterable<Element>) => new Map([...l].map((e) => [e, e.getBoundingClientRect().top]));
 /** تغيّر مكانها: تنزلق من مكانها القديم للجديد بدل ما تنط */
-export function settle(was: Map<Element, number>, ms = 260) {
+export function settle(was: Map<Element, number>, ms = 340) {
   if (calm()) return;
   const now = spots(was.keys());
   was.forEach((y, e) => {
@@ -137,7 +137,7 @@ export const freshen = (l: Iterable<Element>) => {
           { opacity: 1, transform: "none" },
         ],
         {
-          duration: 200,
+          duration: 280,
           easing: "cubic-bezier(.2,.7,.2,1)",
         },
       );
@@ -157,8 +157,8 @@ export function onReach(l: Iterable<Element>) {
             { opacity: 1, transform: "none" },
           ],
           {
-            duration: 260,
-            delay: k++ * 25,
+            duration: 360,
+            delay: k++ * 40,
             easing: "cubic-bezier(.2,.7,.2,1)",
             fill: "backwards",
           },
@@ -184,7 +184,7 @@ export function goDown(e: Element) {
   if (calm()) return put(to());
   const off = new AbortController(),
     halt = tween(
-      Math.min(520, 260 + Math.abs(to() - y0) * 0.25),
+      Math.min(680, 340 + Math.abs(to() - y0) * 0.3),
       (p) => put(y0 + (to() - y0) * p),
       () => off.abort(),
     );

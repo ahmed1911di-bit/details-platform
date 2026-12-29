@@ -112,7 +112,7 @@ export function fold(e: HTMLElement, open: boolean, done?: () => void) {
     gap = col ? parseFloat(box.rowGap) || 0 : 0,
     n = (k: string) => parseFloat(c.getPropertyValue(k)) || 0,
     shut = -(gap + n("margin-bottom") + (col ? n("margin-top") : 0)),
-    ms = Math.min(300, 180 + h * 0.2);
+    ms = Math.min(380, 230 + h * 0.25);
   e.style.overflow = "hidden";
   e.style.boxSizing = "border-box";
   e.style.willChange = "height";
@@ -167,7 +167,7 @@ export function slideTo(d: HTMLDetailsElement, open: boolean) {
   const dist = Math.abs(to - from);
   d.style.overflow = "hidden";
   d.style.boxSizing = "border-box";
-  const ms = Math.min(320, 200 + dist * 0.2);
+  const ms = Math.min(420, 250 + dist * 0.25);
   // السهم يلف بنفس مدة القسم
   sum.style.setProperty("--fold", `${ms}ms`);
   LIVE.set(
@@ -185,66 +185,6 @@ export function slideTo(d: HTMLDetailsElement, open: boolean) {
     }),
   );
 }
-/** قائمة من نفس النوع والمستوى: نفس الصف، وداخل نفس القسم الأب */
-const kind = (d: Element) =>
-    d.matches(".sec") ? "sec" : `${d.classList[0] ?? ""}|${d.parentElement?.classList[0] ?? ""}`,
-  above = (d: Element) => d.parentElement!.closest("details"),
-  scroller = (d: Element) => {
-    const w = d.closest("dialog");
-    for (let n: Element | null = w && d.parentElement; n && n !== w; n = n.parentElement)
-      if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return n;
-    return document.scrollingElement!;
-  };
-/**
- * فتح قائمة ثانية: اللي كانت مفتوحة من نفس النوع تتقفل لحالها. العنوان اللي ضغطه يبقى تحت إصبعه، واللي
- * حوله ينزلق لمكانه الجديد. النماذج ما نلمسها، لأنه يعبي أكثر من جزء فيها
- */
-function shutOthers(d: HTMLDetailsElement) {
-  if (d.closest("form,[data-many]")) return;
-  const up = above(d),
-    box =
-      up ??
-      d.closest(d.matches(".sec") ? ".adm,dialog,#main" : ".ppanel,.adm,dialog,aside,#main") ??
-      document.body,
-    l = [...box.querySelectorAll<HTMLDetailsElement>("details[open]")].filter(
-      (x) => x !== d && !x.contains(d) && above(x) === up && kind(x) === kind(d) && !x.closest("[data-many]"),
-    );
-  if (!l.length) return;
-  const near: HTMLElement[] = [];
-  for (let n: Element | null = d; n && n !== document.body; n = n.parentElement)
-    for (const s of n.parentElement?.children ?? [])
-      if (s instanceof HTMLElement && !s.contains(d) && !s.matches(`script,style,dialog,${FIXED}`))
-        near.push(s);
-  near.push(d);
-  const seen = near.filter((e) => !/fixed|sticky/.test(getComputedStyle(e).position)),
-    was = new Map(seen.map((e) => [e, e.getBoundingClientRect().top])),
-    sc = scroller(d),
-    root = document.documentElement;
-  // كروم يعدّل النزول بنفسه أحيانًا، والآيفون لا: نوقفه ونعدّله حنا
-  root.style.overflowAnchor = "none";
-  for (const x of l) {
-    LIVE.get(x)?.();
-    LIVE.delete(x);
-    x.classList.remove("closing", "moving");
-    x.style.overflow = x.style.boxSizing = "";
-    x.open = false;
-    x.querySelectorAll<HTMLDetailsElement>("details[open]").forEach((y) => (y.open = false));
-  }
-  const off = d.getBoundingClientRect().top - was.get(d)!;
-  if (Math.abs(off) > 0.5) sc.scrollBy({ top: off, behavior: "instant" });
-  requestAnimationFrame(() => (root.style.overflowAnchor = ""));
-  if (calm()) return;
-  const h = innerHeight;
-  for (const [e, y] of was) {
-    const r = e.getBoundingClientRect(),
-      by = Math.max(-h, Math.min(h, y - r.top));
-    if (Math.abs(by) < 1 || !r.height || (r.top > h && y > h) || (r.bottom < 0 && y + r.height < 0)) continue;
-    e.animate([{ transform: `translateY(${by}px)` }, { transform: "none" }], {
-      duration: 260,
-      easing: "cubic-bezier(.3,.8,.3,1)",
-    });
-  }
-}
 /** كل الأقسام القابلة للفتح في الموقع تستخدم نفس الحركة */
 export function Folds() {
   useEffect(() => {
@@ -260,9 +200,7 @@ export function Folds() {
       )
         return;
       e.preventDefault();
-      const open = d.classList.contains("closing") || !d.open;
-      if (open) shutOthers(d);
-      slideTo(d, open);
+      slideTo(d, d.classList.contains("closing") || !d.open);
     };
     document.addEventListener("click", f);
     return () => document.removeEventListener("click", f);

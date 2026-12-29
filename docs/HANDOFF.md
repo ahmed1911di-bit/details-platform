@@ -218,6 +218,7 @@ Rules worth keeping:
 
 - One plan per exam. There are no periods or days any more. Steps are in `study_plans.steps`, and `planPhases` in `src/lib/plan-view.ts` builds the page and the lesson strip.
 - Every lesson has its own tick. For a published lesson it is the same record as "done" (`progress.completed_at`). For one not published yet it is a `plan_ticks` row with step `i:<item id>`.
+- The bar at the top counts finished steps, not lessons. A step is finished when all its lessons are ticked.
 - `/lesson/<id>?plan=<plan id>` follows the plan order for previous and next.
 - `scripts/plans.ts` writes the owner's ten plans as steps, once (`settings.plansV2`). It skips a plan the owner edited, and keeps the old text in the same setting.
 

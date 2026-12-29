@@ -29,7 +29,7 @@ function glide(to: HTMLElement) {
         to.getBoundingClientRect().top + scrollY - 84,
         document.documentElement.scrollHeight - innerHeight,
       ) - from,
-    ms = Math.min(600, 300 + Math.abs(dy()) * 0.2),
+    ms = Math.min(760, 380 + Math.abs(dy()) * 0.22),
     t0 = performance.now();
   let stop = false;
   const end = () => {
@@ -83,7 +83,7 @@ export function Reveal() {
     for (const e of all) {
       let k = 0;
       for (let p = e.previousElementSibling; p && k < 5; p = p.previousElementSibling) if (set.has(p)) k++;
-      e.style.setProperty("--d", `${k * 35}ms`);
+      e.style.setProperty("--d", `${k * 55}ms`);
       e.classList.add("rv");
     }
     const io = new IntersectionObserver(
@@ -93,7 +93,7 @@ export function Reveal() {
         for (const x of es)
           if (x.isIntersecting || x.boundingClientRect.top < 0) {
             if (x.isIntersecting && x.target.classList.contains("sec"))
-              (x.target as HTMLElement).style.setProperty("--d", `${n++ * 35}ms`);
+              (x.target as HTMLElement).style.setProperty("--d", `${n++ * 55}ms`);
             x.target.classList.add("in");
             io.unobserve(x.target);
           }

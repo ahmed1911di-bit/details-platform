@@ -11,7 +11,7 @@ const NOW = new WeakMap<Element, HTMLElement>(),
   LIVE = new WeakMap<Element, { stop: () => void; pill: HTMLElement }>();
 /** آخر حركة لكل شريط: لو انفتحت الصفحة الجديدة قبل ما تخلص، تكمل من مكانها */
 const LAST = new Map<string, { i: number; t: number }>();
-const MS = 220;
+const MS = 280;
 const at = (box: Element, r: DOMRect) => {
   const b = box.getBoundingClientRect();
   return {
@@ -40,7 +40,7 @@ export const enter = (l: Iterable<Element>, x = 0, y = 0, from = 0) => {
           { opacity: from, ...((x || y) && { transform: `translate(${x}px,${y}px)` }) },
           { opacity: 1, ...((x || y) && { transform: "none" }) },
         ],
-        { duration: 200, easing: EASE },
+        { duration: 270, easing: EASE },
       );
 };
 /** فيه حركة شغالة داخله من السكربت، فما نعيدها */
@@ -125,7 +125,7 @@ const GROW = ".pdfbox,.alert,fieldset.svq,.card,.mdr,.uline,[data-grow]";
 export const unroll = (e: HTMLElement) => {
   if (calm()) return;
   e.animate([{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0 0)" }], {
-    duration: Math.min(340, 180 + e.offsetHeight * 0.3),
+    duration: Math.min(440, 230 + e.offsetHeight * 0.35),
     easing: "cubic-bezier(.3,.5,.3,1)",
   });
 };
@@ -136,7 +136,7 @@ export const resize = (e: HTMLElement, from: number) => {
   e.style.height = "";
   const to = e.offsetHeight;
   if (calm() || !from || Math.abs(to - from) < 3) return;
-  const halt = grow(e, from, to, Math.min(300, 180 + Math.abs(to - from) * 0.25), () => {
+  const halt = grow(e, from, to, Math.min(390, 230 + Math.abs(to - from) * 0.3), () => {
     e.style.height = "";
     SIZE.delete(e);
   });
@@ -146,7 +146,7 @@ export const resize = (e: HTMLElement, from: number) => {
 export const swap = (a: HTMLElement, b: HTMLElement) => {
   if (calm()) return;
   const d = b.offsetTop - a.offsetTop,
-    o = { duration: 240, easing: EASE };
+    o = { duration: 310, easing: EASE };
   a.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], o);
   b.animate([{ transform: `translateY(${-d}px)` }, { transform: "none" }], o);
 };
@@ -172,7 +172,7 @@ function reorder(box: Element) {
       d = was === undefined ? 0 : was - (e.getBoundingClientRect().top + scrollY);
     if (Math.abs(d) > 2)
       e.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], {
-        duration: 240,
+        duration: 310,
         easing: EASE,
       });
   }
@@ -195,13 +195,13 @@ function leave(e: HTMLElement, box: Element, next: Node | null, one: boolean) {
   if (inner) {
     inner.scrollTop = Number(inner.dataset.y) || 0;
     inner.animate([{ transform: "none" }, { transform: "translateY(14px) scale(.98)" }], {
-      duration: 150,
+      duration: 180,
       easing: "ease-in",
       fill: "forwards",
     });
   }
   n.animate([{ opacity: 1 }, { opacity: 0 }], {
-    duration: 150,
+    duration: 180,
     easing: "ease-in",
     fill: "forwards",
   }).onfinish = () => n.remove();

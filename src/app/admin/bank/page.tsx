@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
-import { BankExams, BankLook, BankTools, BankList, type Row } from "@/components/admin/bank";
+import { BankExams, BankLook, BankPick, BankTools, BankList, type Row } from "@/components/admin/bank";
 import { Denied, guard, Title } from "@/components/admin/guard";
 import { Filters } from "@/components/course-client";
 import { TabLinks } from "@/components/tabs";
@@ -24,6 +24,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   if (!c) return <Empty>ما فيه مواد للحين.</Empty>;
   const link = (o: SP) =>
     `/admin/bank?${new URLSearchParams(Object.entries({ course: c.slug, ...o }).filter((x): x is [string, string] => !!x[1]))}`;
+  // هذا الاختيار بس هو المطبّق الحين؟
+  const picked = (o: SP) =>
+      JSON.stringify(
+        Object.entries(o)
+          .filter(([k, x]) => x && !["course", "v", "page"].includes(k))
+          .sort(),
+      ),
+    only = (o: SP) => picked(o) === picked(f);
   const base = and(eq(questions.courseId, c.id), isNull(questions.deletedAt)),
     kind = QKINDS.find((k) => k === f.kind),
     level = LEVEL_KEYS.find((k) => k === f.level),
@@ -317,32 +325,37 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
               <div>
                 <h3>يحتاج منك</h3>
                 {todo.map(([k, t, to]) => (
-                  <Link key={t} className="ivr" href={link(to)}>
+                  <BankPick key={t} cls="ivr" href={link(to)} off={link({})} on={only(to)}>
                     <span>{t}</span>
                     <b>{k}</b>
-                    <Ic n="next" />
-                  </Link>
+                  </BankPick>
                 ))}
               </div>
             )}
             <div>
               <h3>أنواع الأسئلة</h3>
               {byKind.map((x) => (
-                <Link key={x.k} className="bkb" href={link({ kind: x.k })}>
+                <BankPick
+                  key={x.k}
+                  cls="bkb"
+                  href={link({ kind: x.k })}
+                  off={link({})}
+                  on={only({ kind: x.k })}
+                >
                   <span>{QKIND[x.k]}</span>
                   <b>{x.n}</b>
                   <Bar p={Math.round((x.n / Math.max(...byKind.map((y) => y.n))) * 100)} />
-                </Link>
+                </BankPick>
               ))}
             </div>
             <div>
               <h3>الصعوبة</h3>
               {DIFF_KEYS.map((k) => (
-                <Link key={k} className="bkb" href={link({ diff: k })}>
+                <BankPick key={k} cls="bkb" href={link({ diff: k })} off={link({})} on={only({ diff: k })}>
                   <span>{DIFFS[k].label}</span>
                   <b>{tot(k)}</b>
                   <Bar p={Math.round((tot(k) / all) * 100)} />
-                </Link>
+                </BankPick>
               ))}
             </div>
           </div>
@@ -452,7 +465,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           ]}
         />
       </details>
-      <p className="mut" style={{ margin: 0 }} aria-live="polite">
+      <p id="bkrows" className="mut" style={{ margin: 0, scrollMarginTop: 100 }} aria-live="polite">
         {n ? questionsN(n) : results(0)}
       </p>
       <BankList

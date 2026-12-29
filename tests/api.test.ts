@@ -3750,6 +3750,7 @@ test("الخطة: علامة لكل درس لحاله، وهي نفسها «تم
     steps: [
       { title: "Chapter 1", text: "", itemIds: [], kind: "head", k: "b1" },
       { title: "شرح التشابتر", text: "", itemIds: live.map((i) => i.id), kind: "lessons", k: "b2" },
+      { title: "حل ورقة", text: "", itemIds: [], kind: "task", k: "b3" },
     ],
   });
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -3771,12 +3772,16 @@ test("الخطة: علامة لكل درس لحاله، وهي نفسها «تم
     .from(progress)
     .where(and(eq(progress.userId, u.id), eq(progress.itemId, live[0].id)));
   assert.ok(p?.completedAt, "نفس علامة «تم»");
+  // العد بالخطوات: درس من درسين ما يكمّل خطوة
+  const p1 = await see(c, `/plan/${pl}`);
+  assert.ok(p1.includes("خلصت 0 من 2") && p1.includes("بديت فيه") && !p1.includes("التالي:"));
+  await c.call("planTick", { planId: pl, step: "=b2", on: false, set: { [live[1].id]: true } });
   assert.ok((await see(c, `/plan/${pl}`)).includes("خلصت 1 من 2"));
   const h = await c.text(`/lesson/${live[0].id}?plan=${pl}`);
   assert.ok(h.includes("pstrip") && h.includes(`/lesson/${live[1].id}?plan=${pl}`), "التالي من الخطة");
   assert.ok(!(await c.text(`/lesson/${live[0].id}`)).includes("pstrip"));
   await c.call("planTick", { planId: pl, step: "=b2", on: false, set: { [live[0].id]: false } });
-  assert.ok((await see(c, `/plan/${pl}`)).includes("خلصت 0 من 2"));
+  assert.ok((await see(c, `/plan/${pl}`)).includes("خلصت 0 من 2"), "شال علامة درس: الخطوة ترجع ناقصة");
   await db.delete(studyPlans).where(eq(studyPlans.id, pl));
 });
 

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cascade } from "./grow";
-import { keepLists } from "./nav";
+import { cameFrom } from "./nav";
 import { intoView } from "./tabs";
 
 /** أقسام المادة جنب بعض: كل زر يعرض اللي يخصه بس. إذا كثرت ينسحب الشريط، وتقدر تسحب المحتوى نفسه يمين ويسار */
@@ -41,8 +41,6 @@ export function Parts({
     if (was.current === at) return;
     const now = e.querySelector<HTMLElement>(`#pp${at}`)!;
     was.current = at;
-    // انتقل لقسم ثاني: اللي فتحه في القسم الأول يتقفل
-    e.querySelectorAll<HTMLDetailsElement>(".ppanel[hidden] details[open]").forEach((d) => (d.open = false));
     for (const c of now.children) if (c.classList.contains("rv")) c.classList.add("in", "still");
     document.getElementById("secs")?.classList.add("seen");
     // كان نازل تحت: نرجع لأول القائمة، وشريط الأقسام يبقى مكانه
@@ -131,12 +129,19 @@ export function Parts({
   );
 }
 
-/** الأقسام اللي فتحها الطالب تبقى مفتوحة لما يرجع من الدرس. والظهور التدريجي لأول فتحة للصفحة بس: مو إذا رجع من درس، ولا إذا فتح تشابتر */
+/** دخل صفحة ثانية: القوائم تتقفل. بس لو رجع من درس، القائمة اللي فيها هذا الدرس تبقى مفتوحة عشان يكمل من مكانه */
+function keepOnly(set: Set<string>) {
+  const from = cameFrom();
+  if (from === "") return;
+  for (const id of [...set])
+    if (!from || !document.getElementById(id)?.querySelector(`a[href^="${from}"]`)) set.delete(id);
+}
+/** القائمة اللي طلع منها الطالب لدرس تبقى مفتوحة لما يرجع. والظهور التدريجي لأول فتحة للصفحة بس: مو إذا رجع من درس، ولا إذا فتح تشابتر */
 const OPENED = new Set<string>();
 export function KeepOpen() {
   useLayoutEffect(() => {
     const box = document.getElementById("secs");
-    if (!keepLists()) OPENED.clear();
+    keepOnly(OPENED);
     OPENED.forEach((id) => {
       const d = document.getElementById(id);
       if (d instanceof HTMLDetailsElement) d.open = true;
@@ -172,7 +177,7 @@ const EXAMS = new Set<string>();
 export function KeepExams() {
   useLayoutEffect(() => {
     const box = document.getElementById("secs-ex");
-    if (!keepLists()) EXAMS.clear();
+    keepOnly(EXAMS);
     EXAMS.forEach((id) => {
       const d = document.getElementById(id);
       if (d instanceof HTMLDetailsElement) d.open = true;

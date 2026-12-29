@@ -62,7 +62,16 @@ import { gradeAnswer, gradeBlanks, isBlank, isClose, manual, normOutput } from "
 import { sendEmail } from "@/lib/messaging";
 import { fileUrl, playbackUrl, saveSize } from "@/lib/media";
 import { unkey, VKEY } from "@/lib/offline-key";
-import { couponFits, createCheckout, discountOf, findCoupon, reconcile, settle } from "@/lib/pay";
+import {
+  couponFits,
+  createCheckout,
+  discountOf,
+  dropCheckout,
+  findCoupon,
+  realPay,
+  reconcile,
+  settle,
+} from "@/lib/pay";
 import {
   addMistake,
   completeItem,
@@ -740,6 +749,12 @@ export const checkout = action(
     await limit(`checkout:${user.id}`, 12, 600);
     const [c] = await db.select().from(courses).where(eq(courses.id, courseId));
     if (!c || c.hidden) throw missing("المادة غير متاحة للاشتراك");
+    // دفع قبل شوي وما وصلنا الخبر: نتأكد أول، عشان ما يدفع مرتين
+    for (const o of await db
+      .select({ id: orders.id, provider: orders.provider })
+      .from(orders)
+      .where(and(eq(orders.userId, user.id), eq(orders.courseId, c.id), eq(orders.status, "pending"))))
+      if (realPay(o.provider)) await reconcile(o.id).catch(console.error);
     if ((await activeEnrollments(user.id)).some((e) => e.courseId === c.id))
       throw bad("أنت مشترك في هذه المادة");
     const term = await currentTerm();
@@ -749,10 +764,12 @@ export const checkout = action(
     await sellable(c);
     const g = group ? await joinable(group, c.id, term.id) : null;
     // محاولاتي السابقة غير المدفوعة ما تحجز من حد الكوبون
-    await db
+    const old = await db
       .update(orders)
       .set({ status: "failed" })
-      .where(and(eq(orders.userId, user.id), eq(orders.courseId, c.id), eq(orders.status, "pending")));
+      .where(and(eq(orders.userId, user.id), eq(orders.courseId, c.id), eq(orders.status, "pending")))
+      .returning({ provider: orders.provider, providerRef: orders.providerRef });
+    await Promise.all(old.map(dropCheckout));
     const k = code && !g ? await findCoupon(code, today()) : null;
     if (code && !g && !k) throw bad(COUPON_BAD);
     if (k && !couponFits(k, c.id)) throw bad(await couponFor(k));
@@ -821,7 +838,7 @@ export const orderStatus = action("student", z.object({ orderId: id }), async ({
     .from(orders)
     .where(and(eq(orders.id, orderId), eq(orders.userId, user.id)));
   if (!o) throw missing();
-  if (o.status !== "pending" || o.provider !== "moyasar") return { status: o.status };
+  if (o.status !== "pending" || !realPay(o.provider)) return { status: o.status };
   await limit(`reconcile:${orderId}`, 40, 600);
   return { status: (await reconcile(orderId).catch((e) => (console.error(e), o)))?.status ?? o.status };
 });

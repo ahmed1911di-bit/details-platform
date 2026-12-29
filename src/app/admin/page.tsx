@@ -115,7 +115,7 @@ export default async function Home() {
             [items > 4, "ارفع المحتوى وانشره", "/admin/content"],
             [st.legal.approved, "راجع النصوص القانونية واعتمدها", "/admin/settings?t=legal"],
             [cs.every((c) => c.groupUrl && c.alertsUrl), "أضف روابط قروبات كل مادة", "/admin/content"],
-            [env.payment() === "moyasar", "ربط بوابة الدفع الحقيقية (شغل المبرمج)", ""],
+            [env.payment() !== "mock", "ربط بوابة الدفع الحقيقية (شغل المبرمج)", ""],
             [env.sms() === "taqnyat", "ربط رسائل الجوال (شغل المبرمج)", ""],
           ] as [boolean, string, string][]),
     left = setup.filter((x) => !x[0]);

@@ -1,5 +1,5 @@
 /**
- * الدفع: صفحة دفع مستضافة عند Moyasar (مدى وApple Pay والبطاقات)، فما تمر بيانات البطاقة على موقعنا.
+ * الدفع: صفحة دفع مستضافة عند ستريم أو Moyasar (مدى وApple Pay والبطاقات)، فما تمر بيانات البطاقة على موقعنا.
  * المادة تنفتح فقط بعد ما نتأكد من الدفع من خادم البوابة مباشرة، مو من رجوع المتصفح.
  */
 import { and, eq, sql } from "drizzle-orm";
@@ -22,6 +22,7 @@ import { env, need, siteUrl } from "./env";
 import { fdate, sarText } from "./fmt";
 import { activate, enroll, groupPaid } from "./groups";
 import { notify, sendEmail } from "./messaging";
+import { closeLink, streamLink, streamPaid, streamRefund } from "./stream";
 
 export type Order = typeof orders.$inferSelect;
 type MInvoice = {
@@ -57,6 +58,25 @@ export async function createCheckout(o: Order, title: string): Promise<string> {
       .where(eq(orders.id, o.id));
     return `/pay/mock?order=${o.id}`;
   }
+  if (env.payment() === "stream") {
+    const [user] = await db
+      .select({ id: users.id, name: users.name, phone: users.phone, email: users.email })
+      .from(users)
+      .where(eq(users.id, o.userId));
+    // ستريم يضيف خاناته على رابط الرجوع، فالروابط بدون «?»
+    const back = `${siteUrl()}/checkout/return`;
+    const l = await streamLink({
+      id: o.id,
+      number: o.number,
+      total: o.total,
+      course: title,
+      user,
+      ok: `${back}/ok/${o.id}`,
+      back: `${back}/no/${o.id}`,
+    });
+    await db.update(orders).set({ providerRef: l.id }).where(eq(orders.id, o.id));
+    return l.url;
+  }
   const inv = await moyasar<MInvoice>("POST", "/invoices", {
     amount: o.total,
     currency: "SAR",
@@ -80,11 +100,30 @@ const METHOD: Record<string, string> = {
   amex: "أمريكان إكسبريس",
 };
 
+/** بوابة حقيقية، مو تجربة ولا كوبون كامل */
+export const realPay = (provider: string) => provider === "stream" || provider === "moyasar";
+/** طلب تركه الطالب وبدأ غيره: نقفل صفحة دفعه القديمة عشان ما يدفع مرتين */
+export const dropCheckout = async (o: Pick<Order, "provider" | "providerRef">) => {
+  if (o.provider === "stream" && o.providerRef) await closeLink(o.providerRef).catch(console.error);
+};
 /** يسأل البوابة عن حالة الطلب ويعتمد الدفع إذا كان المبلغ والعملة مطابقين */
 export async function reconcile(orderId: string): Promise<Order | null> {
   const [o] = await db.select().from(orders).where(eq(orders.id, orderId));
-  if (!o || o.status === "paid" || o.status === "refunded" || o.provider !== "moyasar" || !o.providerRef)
+  if (!o || o.status === "paid" || o.status === "refunded" || !realPay(o.provider) || !o.providerRef)
     return o ?? null;
+  const fail = () =>
+    db
+      .update(orders)
+      .set({ status: "failed" })
+      .where(and(eq(orders.id, o.id), eq(orders.status, "pending")));
+  if (o.provider === "stream") {
+    const r = await streamPaid(o.providerRef, o.total);
+    if (r.state === "paid") await settle(o.id, r.ref, r.method);
+    else if (r.state === "mismatch") console.error("مبلغ الدفع ما يطابق الطلب", o.id, o.total);
+    // الرابط ينتهي بعد ساعة، ونعطيه 10 دقايق زيادة للي دفع في آخر لحظة
+    else if (r.state === "failed" || Date.now() - +o.createdAt > 70 * 60e3) await fail();
+    return (await db.select().from(orders).where(eq(orders.id, orderId)))[0];
+  }
   const inv = await moyasar<MInvoice>("GET", `/invoices/${o.providerRef}`);
   const paid = inv.payments?.find((p) => p.status === "paid" || p.status === "captured");
   if (inv.status === "paid" && inv.amount === o.total && inv.currency === "SAR") {
@@ -92,11 +131,7 @@ export async function reconcile(orderId: string): Promise<Order | null> {
     const brand = METHOD[src?.company?.toLowerCase() ?? ""] ?? "بطاقة";
     await settle(o.id, paid?.id ?? null, src?.type === "applepay" ? `Apple Pay (${brand})` : brand);
   } else if (inv.status === "paid") console.error("مبلغ الدفع ما يطابق الطلب", o.id, inv.amount, o.total);
-  else if (["failed", "expired", "canceled", "voided"].includes(inv.status))
-    await db
-      .update(orders)
-      .set({ status: "failed" })
-      .where(and(eq(orders.id, o.id), eq(orders.status, "pending")));
+  else if (["failed", "expired", "canceled", "voided"].includes(inv.status)) await fail();
   return (await db.select().from(orders).where(eq(orders.id, orderId)))[0];
 }
 
@@ -183,10 +218,11 @@ export async function refundOrder(
     .onConflictDoNothing()
     .returning();
   if (!r) throw bad("فيه استرداد مسجّل لهذا الطلب");
-  if (o.provider === "moyasar" && o.total > 0) {
+  if (realPay(o.provider) && o.total > 0) {
     try {
       if (!o.paymentRef) throw new Error("no payment id");
-      await moyasar("POST", `/payments/${o.paymentRef}/refund`, { amount: o.total });
+      if (o.provider === "stream") await streamRefund(o.paymentRef, reason);
+      else await moyasar("POST", `/payments/${o.paymentRef}/refund`, { amount: o.total });
     } catch (e) {
       console.error(e);
       await db.delete(refunds).where(eq(refunds.id, r.id));

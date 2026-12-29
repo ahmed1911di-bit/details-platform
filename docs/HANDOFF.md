@@ -6,24 +6,24 @@ Stack: Next.js 16 (App Router), React 19, TypeScript, PostgreSQL with Drizzle, z
 
 ## 1. What is real and what is not
 
-| Area                                                     | State today                                                                       | Where                                              |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------- |
-| Accounts, passwords, sessions, 2-device limit, lockout   | Works                                                                             | `src/actions/auth.ts`, `src/lib/auth.ts`           |
-| Roles and permissions (admin, assistant, student)        | Works, checked on the server for every action                                     | `src/actions/define.ts`, `src/lib/perms.ts`        |
-| Courses, chapters, lessons, files, exams, quizzes, plans | Works                                                                             | `src/actions/content.ts`, `src/lib/content.ts`     |
-| Progress, notes, favourites, mistakes, student questions | Works                                                                             | `src/actions/student.ts`                           |
-| Orders, coupons, group price, refunds, invoices          | Works with a **test gateway**                                                     | `src/lib/pay.ts`                                   |
-| In-site notifications                                    | Works. Notices about a lesson that was deleted or unpublished are not listed      | `src/lib/messaging.ts`, `src/lib/notifs.ts`        |
-| Question bank with real Java grading                     | Works. Needs the separate Java service (`JAVA_URL`)                               | `src/lib/bank-q.ts`, `src/lib/jgrade.ts`           |
-| Offline video                                            | Works in the browser, no app needed (section 10)                                  | `src/lib/offline.ts`, `public/sw.js`               |
-| SMS                                                      | **Not connected.** Codes go to the server log                                     | `sendSms` in `src/lib/messaging.ts`                |
-| Email                                                    | **Not connected.** Goes to the server log                                         | `sendEmail` in `src/lib/messaging.ts`              |
-| Real payment                                             | **Not connected.** Moyasar code is written, tested only against simulated replies | `src/lib/pay.ts`                                   |
-| Video hosting                                            | Local disk. Bunny Stream code is written, tested only against simulated replies   | `src/lib/media.ts`                                 |
-| Video link tied to the student                           | Works for videos served by this app. **Not for Bunny** (section 2.4)              | `sessionHolds` in `src/lib/auth.ts`                |
-| Backups                                                  | **None configured** on the trial host                                             |                                                    |
-| "Notify me when it opens" list                           | Works. SMS and email go out once a provider is set                                | `waitlistJoin`, `tellWaiting` in `src/lib/jobs.ts` |
-| Contact form                                             | Works. Messages land in Admin > "الرسائل والطلبات"                                | `contactSend`, `src/app/admin/inbox`               |
+| Area                                                     | State today                                                                      | Where                                              |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Accounts, passwords, sessions, 2-device limit, lockout   | Works                                                                            | `src/actions/auth.ts`, `src/lib/auth.ts`           |
+| Roles and permissions (admin, assistant, student)        | Works, checked on the server for every action                                    | `src/actions/define.ts`, `src/lib/perms.ts`        |
+| Courses, chapters, lessons, files, exams, quizzes, plans | Works                                                                            | `src/actions/content.ts`, `src/lib/content.ts`     |
+| Progress, notes, favourites, mistakes, student questions | Works                                                                            | `src/actions/student.ts`                           |
+| Orders, coupons, group price, refunds, invoices          | Works with a **test gateway**                                                    | `src/lib/pay.ts`                                   |
+| In-site notifications                                    | Works. Notices about a lesson that was deleted or unpublished are not listed     | `src/lib/messaging.ts`, `src/lib/notifs.ts`        |
+| Question bank with real Java grading                     | Works. Needs the separate Java service (`JAVA_URL`)                              | `src/lib/bank-q.ts`, `src/lib/jgrade.ts`           |
+| Offline video                                            | Works in the browser, no app needed (section 10)                                 | `src/lib/offline.ts`, `public/sw.js`               |
+| SMS                                                      | **Not connected.** Codes go to the server log                                    | `sendSms` in `src/lib/messaging.ts`                |
+| Email                                                    | **Not connected.** Goes to the server log                                        | `sendEmail` in `src/lib/messaging.ts`              |
+| Real payment                                             | **Not connected.** Stream code is written, tested only against simulated replies | `src/lib/stream.ts`, `src/lib/pay.ts`              |
+| Video hosting                                            | Local disk. Bunny Stream code is written, tested only against simulated replies  | `src/lib/media.ts`                                 |
+| Video link tied to the student                           | Works for videos served by this app. **Not for Bunny** (section 2.4)             | `sessionHolds` in `src/lib/auth.ts`                |
+| Backups                                                  | **None configured** on the trial host                                            |                                                    |
+| "Notify me when it opens" list                           | Works. SMS and email go out once a provider is set                               | `waitlistJoin`, `tellWaiting` in `src/lib/jobs.ts` |
+| Contact form                                             | Works. Messages land in Admin > "الرسائل والطلبات"                               | `contactSend`, `src/app/admin/inbox`               |
 
 ## 2. What you need to do
 
@@ -33,13 +33,32 @@ Stack: Next.js 16 (App Router), React 19, TypeScript, PostgreSQL with Drizzle, z
 - While SMS is off, only numbers `0500000XXX` show their code on screen. This stops by itself once a real provider is set, and always in production.
 - The interface expects: code of 4 digits, valid 300 s, resend after 45 s, 3 wrong tries then a lock with `429` and `{ locked: true }`.
 
-### 2.2 Payment
+### 2.2 Payment (Stream, streampay.sa)
 
-- Set `PAYMENT_PROVIDER=moyasar`, `MOYASAR_SECRET_KEY`, `MOYASAR_WEBHOOK_SECRET`. Webhook: `POST /api/payments/moyasar`.
-- For another gateway, change `createCheckout(order, title)`, which returns the URL to send the student to, and `reconcile(orderId)`, which asks the gateway for the real status.
-- Access opens only in `settle()`, after the server confirms amount and currency. Never open access from the browser return.
-- Test with real sandbox keys: success, decline, close the page mid-payment, webhook sent twice, full refund.
-- `checkout` and `groupCreate` refuse a course with no published lessons (`sellable` in `src/actions/student.ts`).
+Ahmed already has an active Stream account. The code is written (`src/lib/stream.ts`, `src/lib/pay.ts`, `src/app/api/payments/stream`, `src/app/checkout/return`) from docs.streampay.sa and the types in their official SDK. **It has only run against simulated replies, never against Stream itself.** What is left:
+
+1. In the Stream dashboard switch to the **sandbox** organisation first. Create a key pair (`app.streampay.sa/settings/api-keys`) and a webhook (`/settings/webhooks`) to `https://<domain>/api/payments/stream` for the `PAYMENT_*` events.
+2. Set `PAYMENT_PROVIDER=stream`, `STREAM_API_KEY`, `STREAM_API_SECRET`, `STREAM_WEBHOOK_SECRET`. `SITE_URL` must be the public address.
+3. Run the checks below with [their test cards](https://docs.streampay.sa/testing-cards/), then replace the four values with the live organisation's.
+
+How it works:
+
+- `createCheckout()` finds or creates the customer (name, phone, email), reuses one product per course and price, and creates a payment link: one payment, valid one hour, no instalments, no bank transfer. If the customer step fails, the student types their details on Stream's page.
+- Our coupons and group prices are applied before the link is made, so Stream always gets the final amount.
+- `reconcile()` asks `GET /invoices?payment_link_id=…&include_payments=true`. Access opens only in `settle()`, after a `SUCCEEDED` or `SETTLED` payment with the exact amount in SAR. The browser return and the webhook body are never trusted.
+- Webhooks are checked with `X-Webhook-Signature`. Old timestamps are accepted because Stream retries for hours, and a webhook only triggers a new question to Stream. Events for Ahmed's other payment links get `200` and are ignored.
+- The scheduled job asks again about unpaid orders from the last 24 hours. Starting a new checkout closes the old link.
+- Refunds go through `POST /payments/{id}/refund` from **الاستردادات**, or from Stream's dashboard through the `PAYMENT_REFUNDED` webhook. A partial refund does not remove access.
+
+Check in the sandbox, because the documentation does not settle these:
+
+- Success, decline, decline then success on the same page, closing the page after paying, webhook sent twice, full refund.
+- mada and Apple Pay appear on the page. The link options list Visa and Mastercard but not mada.
+- Which event types and secret the webhook screen gives, and that `payment_link.id` is in the payload.
+- What the Stream invoice shows for VAT. Ahmed charges no VAT; the total sent is final either way.
+- Whether Stream sends the student its own messages, so they do not get two invoices.
+
+Moyasar code is still there (`PAYMENT_PROVIDER=moyasar`) and is not needed if Stream is used. For any other gateway change `createCheckout` and `reconcile`. `checkout` and `groupCreate` refuse a course with no published lessons (`sellable` in `src/actions/student.ts`).
 
 ### 2.3 Notifications
 
@@ -186,7 +205,7 @@ Rules worth keeping:
 
 1. Production database with daily backup, and one restore you tried yourself.
 2. SMS provider, then test sign-up, new device and password reset with a real number.
-3. Payment sandbox, then the five cases in section 2.2.
+3. Payment sandbox, then the checks in section 2.2.
 4. Video host, playback, then the offline download from that host on a real iPhone.
 5. Protection of Bunny links (section 2.4).
 6. Switch on the scheduled job for `/api/cron` (section 2.3), then the load test on the new host.

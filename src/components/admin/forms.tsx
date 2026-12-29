@@ -734,7 +734,7 @@ export function RefundButton({
               <b>{text}</b>
             </p>
             <div className="alert warn sm">
-              {provider === "moyasar"
+              {provider === "moyasar" || provider === "stream"
                 ? "يرجع المبلغ كامل من بوابة الدفع، وتنسحب صلاحية المادة. ما نقدر نتراجع بعدها."
                 : "تنسحب صلاحية المادة. ما نقدر نتراجع بعدها."}
             </div>

@@ -1,11 +1,12 @@
 /** المهام الدورية: تُستدعى من /api/cron أو من npm run cron */
-import { and, eq, inArray, isNotNull, isNull, lt, lte, or, sql, not } from "drizzle-orm";
-import { courses, db, items, mediaAssets, waitlist, itemOff } from "@/db";
+import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql, not } from "drizzle-orm";
+import { courses, db, items, mediaAssets, orders, waitlist, itemOff } from "@/db";
 import { freshTrees, publicTree, readiness } from "./content";
 import { env, siteUrl } from "./env";
 import { daysUntil, days, elements, fdate, today } from "./fmt";
 import { refreshAsset } from "./media";
 import { audience, notify, sendEmail, sendSms } from "./messaging";
+import { reconcile } from "./pay";
 import { closeOverdue } from "./quiz";
 
 const BATCH = 100,
@@ -104,6 +105,23 @@ export async function runJobs() {
     );
   }
 
+  // طلبات ما وصلنا خبرها (قفل الصفحة أو تعطل الإشعار): نسأل البوابة عنها
+  let late = 0;
+  if (env.payment() !== "mock")
+    for (const o of await db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(
+        and(
+          inArray(orders.status, ["pending", "failed"]),
+          eq(orders.provider, env.payment()),
+          isNotNull(orders.providerRef),
+          gte(orders.createdAt, new Date(Date.now() - 86_400e3)),
+        ),
+      )
+      .limit(100))
+      if ((await reconcile(o.id).catch(console.error))?.status === "paid") late++;
+
   const waiting = await db
     .select()
     .from(mediaAssets)
@@ -119,5 +137,5 @@ export async function runJobs() {
   await db.execute(sql`delete from notifications where created_at < now() - interval '180 days'`);
   await db.execute(sql`delete from waitlist where sent_at < now() - interval '30 days'`);
   await db.execute(sql`delete from contact_messages where done_at < now() - interval '1 year'`);
-  return { published: fresh.length, closedAttempts: closed, waitlist: waiters };
+  return { published: fresh.length, closedAttempts: closed, latePayments: late, waitlist: waiters };
 }

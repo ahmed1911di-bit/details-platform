@@ -15,9 +15,9 @@ export const metadata: Metadata = { title: "نتيجة الدفع", robots: { in
 export default async function Result({
   searchParams,
 }: {
-  searchParams: Promise<{ order?: string; back?: string }>;
+  searchParams: Promise<{ order?: string; back?: string; fail?: string }>;
 }) {
-  const [{ order, back }, user] = await Promise.all([searchParams, currentUser()]);
+  const [{ order, back, fail }, user] = await Promise.all([searchParams, currentUser()]);
   if (!order || !/^[0-9a-f-]{36}$/.test(order)) notFound();
   if (!user) return <NeedLogin next={`/checkout/result?order=${order}`} />;
   const mine = and(eq(orders.id, order), eq(orders.userId, user.id));
@@ -39,7 +39,7 @@ export default async function Result({
   return (
     <section className="band">
       <div className="wrap stackg" style={{ maxWidth: 640 }}>
-        {o.status === "pending" && !back ? (
+        {o.status === "pending" && !back && !fail ? (
           <WaitPayment orderId={o.id} slug={c.slug} />
         ) : (
           <PayState
@@ -50,7 +50,7 @@ export default async function Result({
                   : "free"
                 : o.status === "refunded"
                   ? "refunded"
-                  : o.status === "pending"
+                  : o.status === "pending" && !fail
                     ? "cancelled"
                     : "failed"
             }

@@ -30,7 +30,7 @@ export const env = {
     if (s.length < 32) throw new Error("SESSION_SECRET لازم يكون 32 حرفًا على الأقل");
     return s;
   },
-  payment: () => pick("PAYMENT_PROVIDER", ["moyasar", "mock"] as const, "mock", "mock"),
+  payment: () => pick("PAYMENT_PROVIDER", ["stream", "moyasar", "mock"] as const, "mock", "mock"),
   sms: () => pick("SMS_PROVIDER", ["taqnyat", "console"] as const, "console", "console"),
   email: () => pick("EMAIL_PROVIDER", ["resend", "console"] as const, "console", "console"),
   // التخزين المحلي مسموح في الإنتاج على سيرفر بقرص دائم (مو Vercel)

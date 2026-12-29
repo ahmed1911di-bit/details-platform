@@ -31,7 +31,7 @@ export function proxy(req: NextRequest) {
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
-    "form-action 'self' https://checkout.moyasar.com",
+    "form-action 'self' https://checkout.moyasar.com https://streampay.sa https://*.streampay.sa",
     "frame-ancestors 'none'",
     ...(process.env.APP_ENV === "production" ? ["upgrade-insecure-requests"] : []),
   ]

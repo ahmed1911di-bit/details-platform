@@ -36,7 +36,7 @@ export function ExamList({
   open: (k: string) => boolean;
 }) {
   return (
-    <div className="stackg" style={{ gap: 12 }} id="secs-ex">
+    <div className="stackg" style={{ gap: 12 }} id={`secs-ex-${tab}`}>
       {groups.map((g) => (
         <details
           className="card pexl pexg"
@@ -59,7 +59,7 @@ export function ExamList({
           ))}
         </details>
       ))}
-      <KeepExams />
+      <KeepExams id={`secs-ex-${tab}`} />
     </div>
   );
 }

@@ -36,7 +36,7 @@ export default async function Exams({ params, searchParams }: P) {
   if (!c) notFound();
   const v = await viewer(c.id);
   if (c.hidden && !v.own) notFound();
-  const [f, t, cards, tabs, bank, full] = await Promise.all([
+  const [sp, t, cards, tabs, bank, full] = await Promise.all([
     searchParams,
     publicTree(c),
     examCards(c.id),
@@ -58,60 +58,111 @@ export default async function Exams({ params, searchParams }: P) {
   const hasBank = bank.some((q) => q.chapter !== null) || full.length > 0,
     mocks = all.some((x) => x.e.minutes) || alone.some((x) => x.kind === "mock"),
     tabbed = hasBank || mocks,
-    old = !f.t && !!(f.kind || f.term || f.doctor || f.ch), // رابط قديم بفلاتر الاختبارات السابقة
+    old = !sp.t && !!(sp.kind || sp.term || sp.doctor || sp.ch), // رابط قديم بفلاتر الاختبارات السابقة
     chapters = bank.some((q) => q.chapter !== null),
     off = new Set<string>(c.bankCtl.off ?? []),
     first = chapters ? "ch" : off.has("past") ? (mocks && !off.has("mock") ? "mock" : "bad") : "past",
     tab =
       !tabbed || (old && !off.has("past"))
         ? "past"
-        : TABS.some(([k]) => k === f.t && !off.has(k))
-          ? f.t!
-          : first,
-    mock = tab === "mock",
-    here = all.filter((x) => !!x.e.minutes === mock);
-  const uniq = (l: string[]) => [...new Set(l.filter(Boolean))].map((x) => [x, x] as [string, string]);
-  // الاختبارات موحدة على كل الشعب، فالدكتور للكويزات بس
-  const docs = uniq(here.filter((x) => x.e.kind === "Quiz").map((x) => x.e.doctor)),
-    doctor = docs.some(([d]) => d === f.doctor) ? f.doctor! : "",
-    narrow = !!(f.term || doctor || f.ch);
-  const rows: ExamRow[] = [
-    ...here
-      .filter(
-        ({ e }) =>
-          (!f.term || e.term === f.term) &&
-          (!doctor || (e.kind === "Quiz" && e.doctor === doctor)) &&
-          (!f.ch || e.chapters.includes(+f.ch)),
-      )
-      .map(({ i, e }) => ({
-        key: i.id,
-        kind: e.kind,
-        title: mock ? examName(i.title) : e.term || examName(i.title),
-        sub: [
-          e.kind === "Quiz" && e.doctor,
-          e.chapters.length > 0 && `Chapter ${e.chapters.join(", ")}`,
-        ].filter((x): x is string => !!x),
-        i,
-        e,
-        x: full.find((x) => x.id === e.bank && x.secs.some((s) => s.qs.length)),
-        best: e.bank ? best(e.bank) : undefined,
-      })),
-    // حل تفاعلي ما له حزمة: يطلع لحاله في خانة نوعه. وما له فصل ولا تشابتر نصفّيه فيها
-    ...(narrow ? [] : alone)
-      .filter((x) => (x.kind === "mock") === mock)
-      .map((x) => ({ key: x.id, kind: x.examKind, title: x.title, sub: [], x, best: best(x.id) })),
-  ];
-  // المتوفر أول، ثم المقفل، ثم اللي ما نزل
-  const rank = (r: ExamRow) =>
-    (r.i && canOpen(r.i, v)) || (r.x && (v.own || r.x.isFree)) ? 0 : r.x || (r.i && !r.i.soon) ? 1 : 2;
-  rows.sort((a, b) => rank(a) - rank(b));
-  // كل نوع في خانة مقفلة، وتنفتح لحالها إذا اختار فلتر
-  const groups = [...new Set<string>([...EXAM_KINDS, ...rows.map((x) => x.kind)])]
-    .map((k) => ({ k, l: rows.filter((x) => x.kind === k) }))
-    .filter((g) => g.l.length);
-  const chs = t.sections
-    .filter((s) => s.kind === "chapter" && here.some((x) => x.e.chapters.includes(s.number!)))
-    .map((s) => [String(s.number), `Chapter ${s.number}`] as [string, string]);
+        : TABS.some(([k]) => k === sp.t && !off.has(k))
+          ? sp.t!
+          : first;
+  /** قوائم الاختبارات الكاملة: السابقة أو التجريبية. الفلاتر تنطبق على التبويب المفتوح بس */
+  const lists = (which: "past" | "mock") => {
+    const f: Record<string, string | undefined> = which === tab ? sp : {},
+      mock = which === "mock",
+      here = all.filter((x) => !!x.e.minutes === mock);
+    const uniq = (l: string[]) => [...new Set(l.filter(Boolean))].map((x) => [x, x] as [string, string]);
+    // الاختبارات موحدة على كل الشعب، فالدكتور للكويزات بس
+    const docs = uniq(here.filter((x) => x.e.kind === "Quiz").map((x) => x.e.doctor)),
+      doctor = docs.some(([d]) => d === f.doctor) ? f.doctor! : "",
+      narrow = !!(f.term || doctor || f.ch);
+    const rows: ExamRow[] = [
+      ...here
+        .filter(
+          ({ e }) =>
+            (!f.term || e.term === f.term) &&
+            (!doctor || (e.kind === "Quiz" && e.doctor === doctor)) &&
+            (!f.ch || e.chapters.includes(+f.ch)),
+        )
+        .map(({ i, e }) => ({
+          key: i.id,
+          kind: e.kind,
+          title: mock ? examName(i.title) : e.term || examName(i.title),
+          sub: [
+            e.kind === "Quiz" && e.doctor,
+            e.chapters.length > 0 && `Chapter ${e.chapters.join(", ")}`,
+          ].filter((x): x is string => !!x),
+          i,
+          e,
+          x: full.find((x) => x.id === e.bank && x.secs.some((s) => s.qs.length)),
+          best: e.bank ? best(e.bank) : undefined,
+        })),
+      // حل تفاعلي ما له حزمة: يطلع لحاله في خانة نوعه. وما له فصل ولا تشابتر نصفّيه فيها
+      ...(narrow ? [] : alone)
+        .filter((x) => (x.kind === "mock") === mock)
+        .map((x) => ({ key: x.id, kind: x.examKind, title: x.title, sub: [], x, best: best(x.id) })),
+    ];
+    // المتوفر أول، ثم المقفل، ثم اللي ما نزل
+    const rank = (r: ExamRow) =>
+      (r.i && canOpen(r.i, v)) || (r.x && (v.own || r.x.isFree)) ? 0 : r.x || (r.i && !r.i.soon) ? 1 : 2;
+    rows.sort((a, b) => rank(a) - rank(b));
+    // كل نوع في خانة مقفلة، وتنفتح لحالها إذا اختار فلتر
+    const groups = [...new Set<string>([...EXAM_KINDS, ...rows.map((x) => x.kind)])]
+      .map((k) => ({ k, l: rows.filter((x) => x.kind === k) }))
+      .filter((g) => g.l.length);
+    const chs = t.sections
+      .filter((s) => s.kind === "chapter" && here.some((x) => x.e.chapters.includes(s.number!)))
+      .map((s) => [String(s.number), `Chapter ${s.number}`] as [string, string]);
+    return (
+      <>
+        {(chs.length > 0 || docs.length > 1 || (!mock && here.length > 0)) && (
+          <Filters
+            defs={[
+              // يبقى في نفس التبويب إذا مسح الفلاتر
+              ...(tabbed ? [{ key: "t", label: "", value: which, options: [] }] : []),
+              ...(mock
+                ? []
+                : [
+                    {
+                      key: "term",
+                      label: "الفصل الدراسي",
+                      value: f.term ?? "",
+                      options: uniq(here.map((x) => x.e.term)).sort(
+                        (a, b) => termRank(b[0]) - termRank(a[0]),
+                      ),
+                    },
+                  ]),
+              ...(docs.length > 1
+                ? [{ key: "doctor", label: "دكتور الكويز", value: doctor, options: docs }]
+                : []),
+              ...(chs.length ? [{ key: "ch", label: "Chapter", value: f.ch ?? "", options: chs }] : []),
+            ]}
+          />
+        )}
+        {narrow && (
+          <p className="mut" style={{ margin: 0 }} aria-live="polite">
+            {results(rows.length)}
+          </p>
+        )}
+        {rows.length > 0 ? (
+          <ExamList
+            key={which}
+            groups={groups}
+            v={v}
+            slug={c.slug}
+            tab={which}
+            open={(k) => narrow || k === f.kind || groups.length === 1}
+          />
+        ) : (
+          <Empty>
+            {here.length ? "ما فيه اختبارات تطابق الفلاتر." : "ما نزلت اختبارات لهذه المادة للحين."}
+          </Empty>
+        )}
+      </>
+    );
+  };
   return (
     <>
       <PageTop
@@ -132,54 +183,17 @@ export default async function Exams({ params, searchParams }: P) {
       <section className="band">
         <div className="wrap stackg">
           <CourseTabs list={tabs} cur={c.slug} base="/exams" />
-          {tabbed && <BankHome c={c} v={v} tab={tab} bank={bank} hasBank={hasBank} mocks={mocks} />}
-          {(tab === "past" || mock) && (
-            <>
-              {(chs.length > 0 || docs.length > 1 || (!mock && here.length > 0)) && (
-                <Filters
-                  defs={[
-                    // يبقى في نفس التبويب إذا مسح الفلاتر
-                    ...(tabbed ? [{ key: "t", label: "", value: tab, options: [] }] : []),
-                    ...(mock
-                      ? []
-                      : [
-                          {
-                            key: "term",
-                            label: "الفصل الدراسي",
-                            value: f.term ?? "",
-                            options: uniq(here.map((x) => x.e.term)).sort(
-                              (a, b) => termRank(b[0]) - termRank(a[0]),
-                            ),
-                          },
-                        ]),
-                    ...(docs.length > 1
-                      ? [{ key: "doctor", label: "دكتور الكويز", value: doctor, options: docs }]
-                      : []),
-                    ...(chs.length ? [{ key: "ch", label: "Chapter", value: f.ch ?? "", options: chs }] : []),
-                  ]}
-                />
-              )}
-              {narrow && (
-                <p className="mut" style={{ margin: 0 }} aria-live="polite">
-                  {results(rows.length)}
-                </p>
-              )}
-              {rows.length > 0 ? (
-                <ExamList
-                  key={tab}
-                  groups={groups}
-                  v={v}
-                  slug={c.slug}
-                  tab={tab}
-                  open={(k) => narrow || k === f.kind || groups.length === 1}
-                />
-              ) : (
-                <Empty>
-                  {here.length ? "ما فيه اختبارات تطابق الفلاتر." : "ما نزلت اختبارات لهذه المادة للحين."}
-                </Empty>
-              )}
-            </>
+          {tabbed && (
+            <BankHome
+              c={c}
+              v={v}
+              tab={tab}
+              bank={bank}
+              hasBank={hasBank}
+              exams={{ past: lists("past"), mock: mocks && lists("mock") }}
+            />
           )}
+          {!tabbed && lists("past")}
         </div>
       </section>
     </>

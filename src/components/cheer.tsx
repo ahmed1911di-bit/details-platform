@@ -5,9 +5,10 @@ import { Modal } from "./client";
 import { Bd, Ic } from "./ui";
 
 /** نفس مربعات الشعار تتناثر مرة وحدة، بدون مكتبة */
-function burst(box: HTMLElement) {
+export function burst(box: HTMLElement) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const w = box.clientWidth;
+  // مربع صغير؟ تتناثر بنفس العرض
+  const w = Math.max(box.clientWidth, Math.min(420, innerWidth * 0.8));
   for (let k = 0; k < 34; k++) {
     const e = document.createElement("i"),
       a = -Math.PI * (0.08 + 0.84 * Math.random()),
@@ -30,6 +31,36 @@ function burst(box: HTMLElement) {
 /** يقول للصفحة إن الدرس اكتمل الحين (زر تم، أو خلص الفيديو، أو سلّم الكويز) */
 export const cheer = (itemId: string) =>
   window.dispatchEvent(new CustomEvent("lesson-done", { detail: itemId }));
+const WELL = ["كفو!", "ممتاز!", "يعطيك العافية!", "شغل نظيف!"];
+/** تهنئة صغيرة تحت الشاشة لما يخلص خطوة من خطته. تبقى ظاهرة حتى لو انتقل للدرس اللي بعده */
+export function praise(text: string, k: number, big = false) {
+  document.querySelector(".praise")?.remove();
+  const e = document.createElement("div"),
+    b = document.createElement("div"),
+    m = document.createElement("span"),
+    t = document.createElement("div"),
+    h = document.createElement("b"),
+    p = document.createElement("span");
+  e.className = `praise ${big ? "big" : ""}`;
+  e.setAttribute("role", "status");
+  b.className = "chb";
+  m.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  h.textContent = big ? "خلصت الخطة كاملة!" : WELL[k % WELL.length];
+  p.textContent = text;
+  b.append(m);
+  t.append(h, p);
+  e.append(b, t);
+  document.body.append(e);
+  burst(b);
+  setTimeout(
+    () => {
+      e.classList.add("bye");
+      setTimeout(() => e.remove(), 320);
+    },
+    big ? 5200 : 3400,
+  );
+}
 const KEY = "cheered";
 type Data = {
   title: string;

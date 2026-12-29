@@ -4158,7 +4158,7 @@ main > .hsec.abt {
   animation-delay: 0.14s;
 }
 .ptop .art rect {
-  animation: pop 0.4s cubic-bezier(0.3, 1.5, 0.5, 1) calc(0.15s + var(--i) * 45ms) backwards;
+  animation: pop 0.3s cubic-bezier(0.3, 1.5, 0.5, 1) calc(0.04s + var(--i) * 20ms) backwards;
 }
 html:not([data-go]) .ptop + .band > .wrap > :not(dialog),
 html:not([data-go]) .ptop + .wrap > :not(dialog) {
@@ -5159,6 +5159,9 @@ code.ic {
 .psegs > i.on::before {
   transform: none;
 }
+.pbt.on svg.i {
+  animation: pckpop 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
 .pphase {
   scroll-margin-top: 182px;
 }
@@ -5188,8 +5191,44 @@ code.ic {
   width: 2px;
   background: var(--line);
 }
-.pstep.dn:not(:last-child)::before {
+/* الخط الأخضر ينزل من الدائرة للي بعدها */
+.pstep:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 21px;
+  top: 46px;
+  bottom: 2px;
+  width: 2px;
   background: var(--pri);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 0.25s;
+}
+.pstep.dn:not(:last-child)::after {
+  transform: none;
+}
+.pstep.hot:not(:last-child)::after {
+  transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1) 0.1s;
+}
+.pstep.hot > .pck {
+  animation: pckpop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.pstep.nw > .pck:not(.on) {
+  animation: pckpop 0.4s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes pckpop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.22);
+  }
+}
+@keyframes phin {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.85);
+  }
 }
 .pck {
   flex: none;
@@ -6403,15 +6442,22 @@ main {
   padding-top: 0.24em;
   margin-top: -0.24em;
 }
+/* سفاري يقص اللي يطلع عن السطر وقت الحركة (الهمزة فوق، ونقط الياء تحت)، فنعطيه مسافة من الجهتين */
 .ptop h1 {
-  padding-top: 0.24em;
+  padding-block: 0.24em 0.34em;
   margin-top: -0.24em !important;
+  margin-bottom: -0.09em !important;
 }
+.ptop h1:last-child {
+  margin-bottom: -0.34em !important;
+}
+
 #main h2.rv.in {
   animation-name: fade;
 }
 h2.rv {
-  padding-top: 0.2em;
+  padding-block: 0.2em 0.3em;
+  margin-bottom: 0.2em;
 }
 /* ملفات الحل: كل اكسرسايز لحاله */
 .exs {
@@ -8348,8 +8394,11 @@ button.hsn > svg.i {
 /* فوق حافة البطاقة، عشان إذا انتقلت من خطوة لخطوة ما يتغير ارتفاع شيء */
 .phere {
   position: absolute;
+  /* خارج البطاقة، عشان ما تنقص وهي تنفتح. 56: عرض الدائرة والمسافة */
   top: -14px;
-  inset-inline-start: 14px;
+  inset-inline-start: 70px;
+  z-index: 2;
+  animation: phin 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
   padding: 0 10px;
   border-radius: 99px;
   background: var(--pri);
@@ -8703,4 +8752,72 @@ button.hsn > svg.i {
 /* الحلقة تبان على لون هادي */
 .pstep.nw > .pck.part:not(.on) {
   border-color: var(--line);
+}
+/* الصفحة تنفتح ورا القائمة وهي تنزاح: كل شيء جاهز */
+.ptop.still :is(.pt-t > *, .art rect) {
+  animation: none;
+}
+/* تهنئة الخطوة */
+.praise {
+  position: fixed;
+  z-index: 95;
+  inset-inline: 16px;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  width: fit-content;
+  max-width: min(420px, calc(100vw - 32px));
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 20px 12px 14px;
+  padding-inline: 14px 22px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 18px 50px light-dark(rgba(24, 34, 90, 0.24), rgba(0, 0, 0, 0.6));
+  pointer-events: none;
+  animation: prin 0.5s cubic-bezier(0.3, 1.4, 0.5, 1);
+  transition:
+    opacity 0.3s,
+    transform 0.3s;
+}
+.praise.bye {
+  opacity: 0;
+  transform: translateY(12px);
+}
+.praise > div:last-child {
+  min-width: 0;
+}
+.praise b,
+.praise div > span {
+  display: block;
+}
+.praise b {
+  font-size: 18px;
+}
+.praise > div:last-child > span {
+  color: var(--mut);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.praise .chb {
+  flex: none;
+  height: 48px;
+}
+.praise .chb > span {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+}
+.praise .chb > span svg {
+  width: 27px;
+  height: 27px;
+}
+@keyframes prin {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.92);
+  }
 }

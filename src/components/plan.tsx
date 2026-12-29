@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { duration, minutesN, questionsN } from "@/lib/fmt";
 import { STEP_KINDS, splitTitle } from "@/lib/labels";
 import type { PItem, PStep as Base } from "@/lib/plan-view";
+import { praise } from "./cheer";
 import { call, toast } from "./client";
 import { slideTo } from "./folds";
 import { goDown } from "./grow";
@@ -81,7 +82,10 @@ export function PlanView({
     [d, setD] = useState(first),
     [seen, setSeen] = useState(phases),
     now = useRef(d),
-    line = useRef(Promise.resolve());
+    line = useRef(Promise.resolve()),
+    // الخطوة اللي خلصها الحين: علامة «وصلت هنا» تنتظر لين يوصل الخط للي بعدها
+    [hold, setHold] = useState(""),
+    wait = useRef(0);
   // رجع من الدرس والصفحة تحدّثت: ناخذ الجديد من الخادم
   if (seen !== phases) {
     setSeen(phases);
@@ -145,7 +149,18 @@ export function PlanView({
         },
       ),
     );
-    if (on && !was && [...units.keys()].every((k) => v.has(k))) toast("خلصت الخطة كاملة!");
+    const ok = (x: PStep) => (x.items.length ? x.items.every((i) => v.has(i.id)) : v.has(x.key));
+    if (!on || was || !ok(s)) return;
+    // بالترتيب: الزر، ثم الخط ينزل للخطوة الجاية، ثم تنتقل «وصلت هنا»، ومعها التهنئة
+    const all = steps.filter(ok).length;
+    setHold(s.key);
+    clearTimeout(wait.current);
+    wait.current = window.setTimeout(() => setHold(""), 900);
+    setTimeout(
+      () =>
+        praise(all === steps.length ? "بالتوفيق في اختبارك" : `خلصت «${s.title}»`, all, all === steps.length),
+      350,
+    );
   };
   let no = 0;
   return (
@@ -214,7 +229,8 @@ export function PlanView({
               {p.steps.map((s) => {
                 const ok = isDone(s),
                   at = ++no,
-                  cur = next?.s.key === s.key && canTick,
+                  cur = canTick && (hold ? hold === s.key : next?.s.key === s.key),
+                  hot = hold === s.key,
                   lock = ordered && canTick && !ok && steps.indexOf(s) > spot,
                   // كل دروسها من نفس التشابتر؟ ما نعيد اسمه تحت كل درس
                   same = new Set(s.items.map((i) => splitTitle(i.title).chapter)).size < 2,
@@ -229,7 +245,7 @@ export function PlanView({
                 return (
                   <div
                     key={s.key}
-                    className={`pstep ${ok ? "dn" : ""} ${cur ? "nw" : ""} ${lock ? "lk" : ""}`}
+                    className={`pstep ${ok ? "dn" : ""} ${cur && !hot ? "nw" : ""} ${lock ? "lk" : ""} ${hot ? "hot" : ""}`}
                   >
                     {canTick ? (
                       <Tick
@@ -246,6 +262,7 @@ export function PlanView({
                         <span>{at}</span>
                       </span>
                     )}
+                    {cur && !hot && <em className="phere">{begun ? "وصلت هنا" : "ابدأ من هنا"}</em>}
                     <details data-k={s.key}>
                       <summary
                         aria-disabled={lock || undefined}
@@ -256,7 +273,6 @@ export function PlanView({
                         }}
                       >
                         <span>
-                          {cur && <em className="phere">{begun ? "وصلت هنا" : "ابدأ من هنا"}</em>}
                           <b>
                             <Bd>{s.title}</Bd>
                           </b>

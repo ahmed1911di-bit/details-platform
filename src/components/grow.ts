@@ -84,6 +84,16 @@ export const rows = (blocks: Iterable<Element>, { inside, flat, more = 0 }: Opt 
 /** اللي ظاهر الحين ونصه، عشان ما نحرّك شيء ما تغيّر بعد التبديل */
 export const shown = (blocks: Iterable<Element>): Kept =>
   new Map(rows(blocks).map(({ e }) => [e, e.textContent]));
+/** سفاري يقص نقط الياء والجيم من تحت وقت الحركة، لأنها تطلع عن السطر: نوسع السطر مؤقتًا بدون ما يتحرك شيء */
+const roomy = (e: HTMLElement) => {
+  const c = getComputedStyle(e),
+    n = Math.ceil(parseFloat(c.fontSize) * 0.34);
+  e.style.paddingBottom = `${parseFloat(c.paddingBottom) + n}px`;
+  e.style.marginBottom = `${parseFloat(c.marginBottom) - n}px`;
+  return () => {
+    e.style.paddingBottom = e.style.marginBottom = "";
+  };
+};
 /** ظهور تدريجي: كل سطر يطلع بعد اللي فوقه. اللي تحت الشاشة ما يتحرك، لأن محد يشوفه */
 export function cascade(blocks: Iterable<Element>, o: Opt = {}) {
   if (calm()) return;
@@ -96,7 +106,8 @@ export function cascade(blocks: Iterable<Element>, o: Opt = {}) {
   const gap = Math.min((o.gap ?? 60) * 0.6, 240 / l.length);
   l.forEach(({ e }, k) => {
     e.getAnimations().forEach((a) => a.cancel());
-    e.animate(
+    const back = e.matches("h2,h3") ? roomy(e) : null;
+    const a = e.animate(
       [
         { opacity: o.from ?? 0, transform: `translateY(${Math.min(10, o.y ?? 10)}px)` },
         { opacity: 1, transform: "none" },
@@ -108,6 +119,7 @@ export function cascade(blocks: Iterable<Element>, o: Opt = {}) {
         fill: "backwards",
       },
     );
+    if (back) a.onfinish = a.oncancel = back;
   });
 }
 

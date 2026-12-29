@@ -7,7 +7,8 @@ const tall = (e: Element) => e.getBoundingClientRect().height;
 /** الآيفون أحيانًا يعرض الكود مسحوب لآخره أول ما ينفتح قسمه: نحركه ونرجعه لأول السطر */
 function settle(d: HTMLElement) {
   const l = [...d.querySelectorAll<HTMLElement>("[dir=ltr], pre")].filter(
-    (x) => x.scrollWidth > x.clientWidth + 1 && x.scrollLeft <= 0,
+    // اللي داخل قائمة ثانية مقفلة ما نقيسه، لأن قياسه يأخر الفتح
+    (x) => !x.closest("details:not([open])") && x.scrollWidth > x.clientWidth + 1 && x.scrollLeft <= 0,
   );
   if (!l.length) return;
   l.forEach((x) => (x.scrollLeft = 1));

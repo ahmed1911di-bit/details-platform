@@ -8,7 +8,24 @@ export const navStart = (msg = "") => window.dispatchEvent(new CustomEvent("nav-
 const LAST = { path: "", now: "" };
 const before = () => (LAST.now === location.pathname ? LAST.path : LAST.now);
 /** الدرس اللي جاي منه. فاضي: أول فتحة للموقع. null: جاي من صفحة ما هي درس */
-export const cameFrom = () => (!LAST.now ? "" : (/^\/(lesson|quiz)\/[\w-]+/.exec(before())?.[0] ?? null));
+export const cameFrom = () =>
+  !LAST.now
+    ? ""
+    : (/^\/(lesson|quiz)\/[\w-]+/.exec(before())?.[0] ??
+      // حل اختبار كامل: قائمته هي اللي فيها رابط البداية
+      before()
+        .match(/^(\/exams\/[\w-]+)\/(start|run)/)?.[1]
+        .concat("/start") ??
+      null);
+/**
+ * رجع لصفحة: متى نوقفه عند نفس المكان؟ إذا كان فاتح منها درس أو اختبار أو عنصر في لوحة التحكم، لأنه بيكمل من بعده.
+ * غير كذا تنفتح من أولها، مثل أي صفحة جديدة. والرئيسية ولوحة الطالب دائمًا من أولها
+ */
+const INSIDE = /^\/(lesson|quiz)\/|^\/exams\/[\w-]+\/(start|run)|^\/admin\/[\w-]+\/[\w-]+/;
+const resume = (to: string) => {
+  const from = before();
+  return from === to || (INSIDE.test(from) && to !== "/" && to !== "/my");
+};
 /** لوحة التحكم: رجع من صفحة عنصر كان فاتحه، أو بزر الرجوع: القائمة اللي طلع منها تبقى مفتوحة. غير كذا تنفتح الصفحة وكل شيء مقفل */
 export const keepLists = () =>
   !LAST.now || returned() || /^\/(lesson|quiz|admin\/[\w-]+\/[\w-]+)/.test(before());
@@ -41,7 +58,8 @@ const here = () => location.pathname + location.search;
 /** يرجّعه لمكانه أول ما يطول المحتوى كفاية. لو لمس الشاشة نتركه */
 const returnTo = (y: number) => {
   const off = new AbortController(),
-    end = performance.now() + 1500;
+    t0 = performance.now(),
+    end = t0 + 1500;
   for (const k of ["touchstart", "wheel", "keydown", "pointerdown"])
     addEventListener(k, () => off.abort(), { passive: true, signal: off.signal });
   let ok = 0;
@@ -52,7 +70,8 @@ const returnTo = (y: number) => {
       ok = 0;
       window.scrollTo({ top: y, behavior: "instant" });
     }
-    if (ok < 3 && performance.now() < end) requestAnimationFrame(step);
+    // سفاري يرجّع مكانه القديم متأخر شوي، فما نوقف بدري
+    if ((ok < 3 || performance.now() < t0 + 350) && performance.now() < end) requestAnimationFrame(step);
     else off.abort();
   };
   step();
@@ -64,32 +83,30 @@ export function NavProgress() {
     [st, setSt] = useState<"" | "on" | "end">(""),
     [msg, setMsg] = useState(""),
     live = useRef(false),
-    moved = useRef(false),
+    // ضغط تبويب: المكان يبقى
+    tab = useRef(false),
     from = useRef<{ url: string; y: number }>(undefined),
     r = useRouter();
   /* كل صفحة جديدة تنفتح من أولها. Next يسويها بنفسه، بس في سفاري تفوته إذا الصفحة حوّلت لغيرها
      (مثل «اشترك الآن» لغير المسجل)، فيبقى واقف بنصها. «رجوع» والتبويبات مكانها يبقى */
   useLayoutEffect(() => {
-    const fresh = moved.current,
+    const stay = tab.current,
       was = from.current;
-    moved.current = false;
+    tab.current = false;
     from.current = undefined;
     const root = document.documentElement;
     if (root.dataset.back === "1") {
       root.dataset.back = "0";
       const i = SPOTS.findLastIndex((s) => s.url === here());
-      if (i < 0) return;
-      const { y } = SPOTS[i];
-      SPOTS.length = i;
-      return returnTo(y);
+      const y = i < 0 ? null : SPOTS[i].y;
+      if (i >= 0) SPOTS.length = i;
+      if (LAST.now !== path && !resume(path)) return returnTo(0);
+      return y === null ? undefined : returnTo(y);
     }
     if (was && was.url !== here()) SPOTS.push(was);
     if (SPOTS.length > 60) SPOTS.shift();
-    if (LAST.now === path || !fresh || location.hash) return;
-    const top = () => scrollY > 0 && window.scrollTo({ top: 0, behavior: "instant" });
-    top();
-    const id = requestAnimationFrame(top);
-    return () => cancelAnimationFrame(id);
+    if (!LAST.now || LAST.now === path || (stay && scrollY < 240) || location.hash) return;
+    returnTo(0);
   }, [path, q]);
   useEffect(() => {
     if (LAST.now !== path) {
@@ -121,7 +138,7 @@ export function NavProgress() {
       const a = (e.target as Element).closest?.("a");
       delete document.documentElement.dataset.back;
       from.current = { url: here(), y: scrollY };
-      moved.current = !a?.closest(".tabs,.fchips,.ptabs,.bktabs");
+      tab.current = !!a?.closest(".tabs,.fchips,.ptabs,.bktabs");
       if (
         !a ||
         e.defaultPrevented ||

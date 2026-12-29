@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import {
   chapterNames,
   gate,
@@ -18,7 +19,7 @@ import { fdateS, questionsN } from "@/lib/fmt";
 import { BankGo, BankSetup } from "./bank";
 import type { IconName } from "./icons";
 import { Prose } from "./prose";
-import { TabLinks } from "./tabs";
+import { Parts } from "./parts";
 import { Bd, Empty, Ic } from "./ui";
 
 export const TABS = [
@@ -69,14 +70,15 @@ export async function BankHome({
   tab,
   bank,
   hasBank,
-  mocks,
+  exams,
 }: {
   c: Course;
   v: { user: User | null; own: boolean };
   tab: string;
   bank: Lite[];
   hasBank: boolean;
-  /** فيه اختبارات تجريبية، فيطلع تبويبها */ mocks: boolean;
+  /** قوائم الاختبارات الكاملة. التجريبية فاضية إذا ما فيه شيء منها */
+  exams: { past: ReactNode; mock: ReactNode };
 }) {
   const u = v.user,
     [g, names, seen, run, past, saved] = await Promise.all([
@@ -149,50 +151,29 @@ export async function BankHome({
       )}
     </section>
   );
-  return (
-    <div className="bk bkhome">
-      <TabLinks
-        label="أقسام البنك"
-        cls="bktabs"
-        list={TABS.filter(
-          ([k]) =>
-            !off.has(k) &&
-            (k !== "mock" || mocks) &&
-            (k === "past" || k === "mock" || (k === "bad" ? hasBank : chs.length > 0)),
-        ).map(([k, t, ic]) => ({
-          href: k === "ch" ? base : `${base}?t=${k}`,
-          label: (
-            <>
-              <Ic n={ic} />
-              <span>{t}</span>
-              {k === "bad" && wrong.length > 0 && (
-                <em className="bkn">{wrong.length > 99 ? "99+" : wrong.length}</em>
-              )}
-            </>
-          ),
-          on: k === tab,
-        }))}
-      />
-      {c.bankCtl.note && (
-        <div className="card bksay">
-          <Ic n="note" />
-          <div>
-            <Prose>{c.bankCtl.note}</Prose>
-          </div>
-        </div>
-      )}
-      {run && (
-        <Link className="card bkres1" href={`${base}/run/${run.id}`}>
-          <span>
-            <b>كمّل من وين وقفت</b>
-            <small>
-              <Bd>{run.title}</Bd>، السؤال {Math.min(run.at + 1, run.qs.length)} من {run.qs.length}
-            </small>
+  const results = past.length > 0 && (
+    <details className="card bkpast">
+      <summary>
+        <b>نتائجك السابقة</b> <span className="chip">{past.length}</span>
+        <span className="sp" />
+        <span className="chev">
+          <Ic n="chev" />
+        </span>
+      </summary>
+      {past.slice(0, 30).map((r) => (
+        <Link className="uline" key={r.id} href={`${base}/run/${r.id}`}>
+          <span className="sp">
+            <Bd>{r.title}</Bd>
+            <small className="mut">{fdateS(r.doneAt!)}</small>
           </span>
-          <span className="btn pri">كمّل</span>
+          <span className="chip">{r.total ? Math.round((r.score / r.total) * 100) : 0}%</span>
         </Link>
-      )}
-      {tab === "ch" && (
+      ))}
+    </details>
+  );
+  const body: Record<string, ReactNode> = {
+    ch: chs.length > 0 && (
+      <>
         <>
           <div className="bklist">
             {chs.map((n) => {
@@ -247,35 +228,41 @@ export async function BankHome({
             </p>
           )}
         </>
-      )}
-      {tab === "mix" &&
-        (!u ? (
-          <Empty>
-            <p>سجّل دخولك عشان نصحح لك ونحفظ نتائجك.</p>
-            <Link className="btn pri" href={`/login?next=${encodeURIComponent(`${base}?t=mix`)}`}>
-              تسجيل / دخول
-            </Link>
-          </Empty>
-        ) : !mine.some((q) => q.chapter !== null) ? (
-          <Empty>
-            <p>هذا الجزء يفتح لك مع الاشتراك في المادة.</p>
-            <Link className="btn pri" href={`/courses/${c.slug}`}>
-              شوف المادة
-            </Link>
-          </Empty>
-        ) : (
-          <BankSetup
-            mode="mix"
-            pool={poolOf(bank, g)}
-            minutes={MINUTES}
-            chapters={chs.map((n) => ({ n, title: names.get(n) ?? "", locked: !opens(g, n) }))}
-            courseId={c.id}
-            slug={c.slug}
-            open={run && { title: run.title, answered }}
-          />
-        ))}
-      {tab === "bad" &&
-        (!u ? (
+        {results}
+      </>
+    ),
+    mix:
+      chs.length > 0 &&
+      (!u ? (
+        <Empty>
+          <p>سجّل دخولك عشان نصحح لك ونحفظ نتائجك.</p>
+          <Link className="btn pri" href={`/login?next=${encodeURIComponent(`${base}?t=mix`)}`}>
+            تسجيل / دخول
+          </Link>
+        </Empty>
+      ) : !mine.some((q) => q.chapter !== null) ? (
+        <Empty>
+          <p>هذا الجزء يفتح لك مع الاشتراك في المادة.</p>
+          <Link className="btn pri" href={`/courses/${c.slug}`}>
+            شوف المادة
+          </Link>
+        </Empty>
+      ) : (
+        <BankSetup
+          mode="mix"
+          pool={poolOf(bank, g)}
+          minutes={MINUTES}
+          chapters={chs.map((n) => ({ n, title: names.get(n) ?? "", locked: !opens(g, n) }))}
+          courseId={c.id}
+          slug={c.slug}
+          open={run && { title: run.title, answered }}
+        />
+      )),
+    past: exams.past,
+    mock: exams.mock,
+    bad: hasBank && (
+      <>
+        {!u ? (
           <Empty>
             <p>سجّل دخولك، والأسئلة اللي تحفظها أو تغلط فيها تلقاها هنا.</p>
             <Link className="btn pri" href={`/login?next=${encodeURIComponent(`${base}?t=bad`)}`}>
@@ -287,27 +274,51 @@ export async function BankHome({
             {again("saved", kept)}
             {again("bad", wrong)}
           </>
-        ))}
-      {tab !== "past" && tab !== "mock" && past.length > 0 && (
-        <details className="card bkpast">
-          <summary>
-            <b>نتائجك السابقة</b> <span className="chip">{past.length}</span>
-            <span className="sp" />
-            <span className="chev">
-              <Ic n="chev" />
-            </span>
-          </summary>
-          {past.slice(0, 30).map((r) => (
-            <Link className="uline" key={r.id} href={`${base}/run/${r.id}`}>
-              <span className="sp">
-                <Bd>{r.title}</Bd>
-                <small className="mut">{fdateS(r.doneAt!)}</small>
-              </span>
-              <span className="chip">{r.total ? Math.round((r.score / r.total) * 100) : 0}%</span>
-            </Link>
-          ))}
-        </details>
+        )}
+        {results}
+      </>
+    ),
+  };
+  const list = TABS.filter(([k]) => !off.has(k) && body[k]).map(([k, t, ic], i) => ({
+    key: i ? k : undefined,
+    k,
+    label: t,
+    icon: <Ic n={ic} />,
+    tag: k === "bad" && wrong.length > 0 && (
+      <em className="bkn">{wrong.length > 99 ? "99+" : wrong.length}</em>
+    ),
+    body: <div className="stackg">{body[k]}</div>,
+  }));
+  return (
+    <div className="bk bkhome">
+      {c.bankCtl.note && (
+        <div className="card bksay">
+          <Ic n="note" />
+          <div>
+            <Prose>{c.bankCtl.note}</Prose>
+          </div>
+        </div>
       )}
+      {run && (
+        <Link className="card bkres1" href={`${base}/run/${run.id}`}>
+          <span>
+            <b>كمّل من وين وقفت</b>
+            <small>
+              <Bd>{run.title}</Bd>، السؤال {Math.min(run.at + 1, run.qs.length)} من {run.qs.length}
+            </small>
+          </span>
+          <span className="btn pri">كمّل</span>
+        </Link>
+      )}
+      <Parts
+        name="أقسام البنك"
+        param="t"
+        list={list.map(({ k: _k, ...x }) => x)}
+        start={Math.max(
+          0,
+          list.findIndex((x) => x.k === tab),
+        )}
+      />
     </div>
   );
 }

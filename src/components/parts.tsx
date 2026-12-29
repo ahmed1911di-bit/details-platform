@@ -8,9 +8,14 @@ import { intoView } from "./tabs";
 export function Parts({
   list,
   start,
+  param = "part",
+  name = "أقسام المادة",
 }: {
-  list: { label: string; icon: ReactNode; body: ReactNode }[];
+  /** key: اسم القسم في الرابط، ولو ما انكتب يصير رقمه. tag: رقم صغير فوق الأيقونة */
+  list: { key?: string; label: string; icon: ReactNode; tag?: ReactNode; body: ReactNode }[];
   start: number;
+  param?: string;
+  name?: string;
 }) {
   const [at, setAt] = useState(start),
     box = useRef<HTMLDivElement>(null),
@@ -19,7 +24,8 @@ export function Parts({
   // رجع من درس: المتصفح يعرض نسخة الصفحة القديمة، فنقرأ القسم من الرابط
   useLayoutEffect(() => {
     const q = new URLSearchParams(location.search),
-      k = Number(q.get("part")) - 1;
+      v = q.get(param),
+      k = list.findIndex((x, i) => (x.key ?? String(i + 1)) === v);
     if (!q.get("open") && list[k] && k !== at) {
       was.current = k;
       setAt(k);
@@ -31,8 +37,8 @@ export function Parts({
     // ينحفظ في الرابط: إذا دخل درس ورجع يلقى نفس القسم
     const u = new URL(location.href);
     u.searchParams.delete("open");
-    if (k) u.searchParams.set("part", String(k + 1));
-    else u.searchParams.delete("part");
+    if (k) u.searchParams.set(param, list[k].key ?? String(k + 1));
+    else u.searchParams.delete(param);
     history.replaceState(history.state, "", u);
   };
   useLayoutEffect(() => {
@@ -85,7 +91,7 @@ export function Parts({
       <div
         className="ptabs"
         role="tablist"
-        aria-label="أقسام المادة"
+        aria-label={name}
         onKeyDown={(e) => {
           const d = e.key === "ArrowLeft" ? 1 : e.key === "ArrowRight" ? -1 : 0;
           if (!d) return;
@@ -108,6 +114,7 @@ export function Parts({
           >
             {x.icon}
             <bdi>{x.label}</bdi>
+            {x.tag}
           </button>
         ))}
       </div>
@@ -174,9 +181,9 @@ export function KeepOpen() {
 
 /** الاختبار السابق اللي فتحه يبقى مفتوح لما يرجع من فيديو الحل */
 const EXAMS = new Set<string>();
-export function KeepExams() {
+export function KeepExams({ id }: { id: string }) {
   useLayoutEffect(() => {
-    const box = document.getElementById("secs-ex");
+    const box = document.getElementById(id);
     keepOnly(EXAMS);
     EXAMS.forEach((id) => {
       const d = document.getElementById(id);

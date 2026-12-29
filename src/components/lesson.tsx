@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { clock } from "@/lib/fmt";
-import { cheer } from "./cheer";
+import { cheer, praise } from "./cheer";
 import { call, toast, useAct } from "./client";
 import { playerNow, seekTo } from "./player";
 import { cascade } from "./grow";
@@ -80,13 +80,8 @@ export function LessonActions({
                 const n = plan.next;
                 setD(true);
                 // التحديث يمسح المحفوظ من الصفحات، فالدرس اللي بعده والخطة يطلعون بالعدد الجديد
-                if (
-                  !(await run(
-                    () => call("done", { itemId, done: true }),
-                    plan.last && plan.step ? `خلصت «${plan.step}»` : undefined,
-                  ))
-                )
-                  return setD(false);
+                if (!(await run(() => call("done", { itemId, done: true })))) return setD(false);
+                if (plan.last && plan.step) praise(`خلصت «${plan.step}»`, itemId.charCodeAt(0));
                 cheer(itemId);
                 if (n) go(e, n.href, -1);
               }}

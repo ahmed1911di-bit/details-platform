@@ -222,6 +222,8 @@ const same = ({ e, r }: { e: HTMLElement; r: DOMRect }) => {
 };
 /** صفحة أو جزء جديد: سطر بعد سطر. هيكل التحميل يطلع مرة وحدة، والمحتوى يجي مكانه متدرج */
 const arrive = (l: Iterable<HTMLElement>, sk: boolean) => {
+  // جاي من القائمة: هي اللي تنزاح وتكشف الصفحة، فالصفحة تكون جاهزة وراها بدون حركة ثانية
+  if (document.querySelector(".drawer")) return;
   const bones: HTMLElement[] = [],
     real: HTMLElement[] = [];
   for (const e of l) (e.matches(".sk") || e.querySelector(".sk") ? bones : real).push(e);
@@ -249,6 +251,8 @@ export function Motion() {
           url.split("?")[0] === location.href.split("?")[0] &&
           !document.activeElement?.matches("input");
       url = location.href;
+      if (nav && !inner && document.querySelector(".drawer"))
+        document.querySelector(".ptop")?.classList.add("still");
       for (const m of l) {
         if (m.type === "attributes") {
           const p = m.target.parentElement;

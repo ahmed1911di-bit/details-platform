@@ -997,8 +997,13 @@ test("أسلوب القناة: خطة القسم للمشتركين، والعل
     "الدكتور للكويز بس",
   );
   await admin.call("itemSave", { id: m.body.id, status: "published" });
-  assert.ok((await c.text("/exams/java-2?t=mock")).includes("حلها على ورق بمؤقت"));
-  assert.ok(!(await c.text("/exams/java-2?t=past")).includes("حلها على ورق بمؤقت"), "التجريبي في تبويبه");
+  const bankPage = await c.text("/exams/java-2?t=mock"),
+    paper = bankPage.indexOf("حلها على ورق بمؤقت");
+  assert.ok(paper > 0);
+  assert.ok(
+    bankPage.slice(bankPage.lastIndexOf('id="xg-', paper)).startsWith('id="xg-mock-'),
+    "التجريبي في تبويبه",
+  );
   assert.equal(
     (await visitor.call("file", { itemId: free.id, mediaId: att.mediaId, download: true })).body.marked,
     false,
@@ -3222,7 +3227,10 @@ test("الاختبارات: الحل التفاعلي تحت ورقته في ن�
   const row = async (tab: string, key: string) => {
     const h = await visitor.text(`/exams/java-2?t=${tab}`),
       i = h.indexOf(`id="x-${key}"`);
-    return i < 0 ? null : { html: h.slice(i, h.indexOf("</details>", i)) };
+    // الأقسام كلها في نفس الصفحة: لازم يكون تحت قائمة هذا القسم
+    return i < 0 || !h.slice(h.lastIndexOf('id="xg-', i)).startsWith(`id="xg-${tab}-`)
+      ? null
+      : { html: h.slice(i, h.indexOf("</details>", i)) };
   };
   const solo = await mk(`كويز-تجريبي-${mark}`, "mock", "Quiz");
   const pack = (
@@ -3901,7 +3909,11 @@ test("التحكم بالبنك: إخفاء تشابتر وترتيبه واسم
   );
   const h = await see(st, "/exams/java-2");
   assert.ok(h.includes("اسم-تجربة") && h.includes("كلام-تجربة") && !h.includes("اصنع اختبارك"));
-  assert.ok(h.indexOf("Chapter 5") < h.indexOf("Chapter 1") && !h.includes("Chapter 2"));
+  // قسم التشابترز لحاله، لأن ورق الاختبارات في الأقسام الثانية تذكر تشابتراتها
+  const page = await st.text("/exams/java-2"),
+    ch = page.slice(page.indexOf('id="pp0"'), page.indexOf('id="pp1"')).replace(/<[^>]+>/g, "");
+  assert.ok(ch.indexOf("Chapter 5") > 0 && ch.indexOf("Chapter 5") < ch.indexOf("Chapter 1"));
+  assert.ok(!ch.includes("Chapter 2"));
   assert.ok(await st.gone("/exams/java-2/start?ch=2"));
   const own = new Client(),
     ph = rnd();

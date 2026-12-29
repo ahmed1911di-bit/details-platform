@@ -2,6 +2,8 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import {
+  contactMessages,
+  waitlist,
   announcements,
   coupons,
   courses,
@@ -958,5 +960,32 @@ export const testimonialAdd = action(cfg, z.object({ text: line("اكتب الر
 export const testimonialDelete = action(cfg, z.object({ id }), async ({ id }, user) => {
   const t = one(await db.delete(testimonials).where(eq(testimonials.id, id)).returning());
   await audit(user, "حذف رأي طالب", t.text.slice(0, 60));
+  return ok;
+});
+
+/* ---------- الرسائل والطلبات ---------- */
+export const contactDone = action(
+  p("inbox"),
+  z.object({ id, done: z.boolean() }),
+  async ({ id, done }, user) => {
+    const m = one(
+      await db
+        .update(contactMessages)
+        .set({ doneAt: done ? new Date() : null })
+        .where(eq(contactMessages.id, id))
+        .returning(),
+    );
+    await audit(user, done ? "أنهى رسالة من «تواصل»" : "رجّع رسالة لقائمة الانتظار", m.topic);
+    return ok;
+  },
+);
+export const contactDelete = action(p("inbox"), z.object({ id }), async ({ id }, user) => {
+  const m = one(await db.delete(contactMessages).where(eq(contactMessages.id, id)).returning());
+  await audit(user, "حذف رسالة من «تواصل»", m.topic);
+  return ok;
+});
+export const waitlistRemove = action(p("inbox"), z.object({ id }), async ({ id }, user) => {
+  const w = one(await db.delete(waitlist).where(eq(waitlist.id, id)).returning());
+  await audit(user, "شال شخص من قائمة «نبّهني»", (await theCourse(w.courseId)).name);
   return ok;
 });

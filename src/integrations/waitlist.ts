@@ -1,15 +1,13 @@
-import { NOT_CONNECTED, type Outcome } from "./types";
+import { call } from "@/components/client";
+import type { Outcome } from "./types";
 
 export type WaitlistInput = { courseId: string; contact: string };
-/**
- * «نبّهني إذا نزلت» لمادة ما نزل محتواها.
- *
- * TODO(backend): احفظ (courseId, contact, userId?) بدون تكرار، وأرسل للمسجّلين أول ما ينزل أول درس داخل Chapter.
- * الربط المقترح: عملية باسم `waitlistJoin` في src/actions/student.ts، وهنا:
- *   try { await call("waitlistJoin", input); return { state: "done" }; }
- *   catch (e) { return { state: "failed", message: (e as Error).message }; }
- */
+/** «نبّهني إذا نزلت»: ينحفظ مرة لكل مادة وشخص، والمهمة الدورية ترسل له أول ما ينزل أول درس (tellWaiting في jobs.ts) */
 export async function joinWaitlist(input: WaitlistInput): Promise<Outcome> {
-  void input;
-  return NOT_CONNECTED;
+  try {
+    await call("waitlistJoin", input);
+    return { state: "done" };
+  } catch (e) {
+    return { state: "failed", message: (e as Error).message };
+  }
 }

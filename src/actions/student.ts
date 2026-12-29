@@ -36,11 +36,13 @@ import {
   items,
   type AnswerValue,
   type DrillState,
+  contactMessages,
+  waitlist,
 } from "@/db";
 import { joinable, openGroup, pendingGroups } from "@/lib/groups";
 import { ApiError, bad, forbidden, missing } from "@/lib/api";
 import { HTML_STATE_MAX } from "@/lib/html";
-import { clientInfo, endSession, type User } from "@/lib/auth";
+import { clientInfo, endSession, sessionTag, type User } from "@/lib/auth";
 import {
   accessTo,
   activeEnrollments,
@@ -50,11 +52,13 @@ import {
   owns,
   planById,
   publicTree,
+  readiness,
 } from "@/lib/content";
 import { planOf, isAuto, stepKey } from "@/lib/plan";
 import { env } from "@/lib/env";
 import { clock, today } from "@/lib/fmt";
 import { gradeAnswer, gradeBlanks, isBlank, isClose, manual, normOutput } from "@/lib/grade";
+import { sendEmail } from "@/lib/messaging";
 import { fileUrl, playbackUrl, saveSize } from "@/lib/media";
 import { unkey, VKEY } from "@/lib/offline-key";
 import { couponFits, createCheckout, discountOf, findCoupon, reconcile, settle } from "@/lib/pay";
@@ -76,6 +80,7 @@ import { limit } from "@/lib/ratelimit";
 import { check } from "@/lib/bank";
 import { full, grade, toBQ } from "@/lib/bank-q";
 import { answer } from "./answer";
+import { email, phone } from "./auth";
 import { action } from "./define";
 
 const id = z.uuid("معرّف غير صحيح");
@@ -107,7 +112,7 @@ export const video = action(
     }
     const [a] = m ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, m)) : [];
     if (!a) throw missing("ما انرفع الفيديو للحين");
-    return { url: playbackUrl(a), duration: a.durationSec };
+    return { url: playbackUrl(a, await sessionTag()), duration: a.durationSec };
   },
 );
 
@@ -162,7 +167,7 @@ export const offlineGet = action("user", z.object({ key: vkey }), async ({ key }
   return {
     uid: user.id,
     now: Date.now(),
-    url: playbackUrl(a.asset),
+    url: playbackUrl(a.asset, await sessionTag()),
     duration: a.asset.durationSec,
     title: a.title ? `${i.title} - ${a.title}` : i.title,
     place: await placeOf(itemId, i.courseId, mediaId),
@@ -229,7 +234,7 @@ export const introVideo = action("any", z.object({ mediaId: id }), async ({ medi
   );
   const [a] = ok ? await db.select().from(mediaAssets).where(eq(mediaAssets.id, mediaId)) : [];
   if (!a) throw missing();
-  return { url: playbackUrl(a), duration: a.durationSec };
+  return { url: playbackUrl(a, await sessionTag()), duration: a.durationSec };
 });
 
 export const file = action(
@@ -714,6 +719,11 @@ export const coupon = action(
     return { code: k.code, discount, total: price - discount };
   },
 );
+const NOT_YET = "ما نزل من دروس المادة شيء للحين، فالاشتراك مقفل. اضغط «نبّهني إذا نزلت» ونرسل لك.";
+/** مادة ما نزل منها درس: ما نبيعها حتى لو وصل الطلب بدون الصفحة */
+const sellable = async (c: typeof courses.$inferSelect) => {
+  if (readiness(await publicTree(c)).soon) throw bad(NOT_YET);
+};
 export const checkout = action(
   "student",
   z.object({
@@ -732,6 +742,7 @@ export const checkout = action(
     if (!term) throw bad("التسجيل مقفل لين يبدأ الفصل الجاي");
     if ((await pendingGroups(user.id)).some((g) => g.courseId === c.id))
       throw bad("دفعت ضمن مجموعة، والمادة تنفتح لك أول ما تتفعل");
+    await sellable(c);
     const g = group ? await joinable(group, c.id, term.id) : null;
     // محاولاتي السابقة غير المدفوعة ما تحجز من حد الكوبون
     await db
@@ -783,6 +794,7 @@ export const groupCreate = action("student", z.object({ courseId: id }), async (
   if (!term) throw bad("التسجيل مقفل لين يبدأ الفصل الجاي");
   if ((await activeEnrollments(user.id)).some((e) => e.courseId === c.id))
     throw bad("أنت مشترك في هذه المادة");
+  await sellable(c);
   return {
     code: await openGroup(user.id, { id: c.id, groupPrice: c.groupPrice, groupMin: c.groupMin }, term.id),
   };
@@ -866,6 +878,8 @@ export const deleteAccount = action(
         pendingReviews,
         sessions,
         devices,
+        waitlist,
+        contactMessages,
       ] as const)
         await tx.delete(t).where(eq(t.userId, user.id));
       await tx.delete(attempts).where(eq(attempts.userId, user.id));
@@ -932,6 +946,70 @@ export const pushOff = action(
     await db
       .delete(pushSubscriptions)
       .where(and(eq(pushSubscriptions.endpoint, endpoint), eq(pushSubscriptions.userId, user.id)));
+    return { ok: true };
+  },
+);
+
+/* ---------- «نبّهني إذا نزلت» و«تواصل» ---------- */
+/** جوال أو بريد، ويرجع بصيغة وحدة عشان ما يتكرر نفس الشخص */
+const reach = z
+  .string()
+  .trim()
+  .max(200)
+  .transform((s, ctx) => {
+    const via = s.includes("@") ? ("email" as const) : ("phone" as const),
+      p = (via === "email" ? email : phone).safeParse(s);
+    if (p.success) return { via, contact: p.data };
+    ctx.addIssue({ code: "custom", message: "اكتب رقم جوال يبدأ بـ 05 أو بريد صحيح" });
+    return z.NEVER;
+  });
+const onlyMine = (user: User | null) => (user?.role === "student" ? user.id : null);
+export const waitlistJoin = action(
+  "any",
+  z.object({ courseId: id, contact: reach }),
+  async ({ courseId, contact }, user) => {
+    await limit(`wait:${(await clientInfo()).ip}`, 20, 3600);
+    const c = await courseById(courseId);
+    if (!c || c.hidden) throw missing();
+    if (!readiness(await publicTree(c)).soon) throw bad("المادة نزلت. حدّث الصفحة وتقدر تشترك الحين.");
+    // نفس الرد لو كان مسجّل من قبل، عشان ما ينعرف مين سجّل
+    await db
+      .insert(waitlist)
+      .values({ courseId, userId: onlyMine(user), ...contact })
+      .onConflictDoNothing();
+    return { ok: true };
+  },
+);
+export const contactSend = action(
+  "any",
+  z.object({
+    topic: z.string().trim().min(1).max(60),
+    name: z.string().trim().max(80).default(""),
+    reply: reach,
+    message: z.string().trim().min(10, "اكتب رسالتك بتفصيل أكثر شوي").max(2000),
+  }),
+  async ({ topic, name, reply, message }, user) => {
+    await limit(
+      `contact:${(await clientInfo()).ip}`,
+      6,
+      3600,
+      "أرسلت رسائل كثيرة. حاول بعد ساعة، أو كلّمنا من الحسابات اللي في الصفحة.",
+    );
+    await db
+      .insert(contactMessages)
+      .values({ userId: onlyMine(user), topic, name, reply: reply.contact, body: message });
+    const { site } = await readSettings();
+    // الرسالة محفوظة في لوحة التحكم. البريد زيادة، ولو تعذّر ما نقول للطالب إن رسالته ما وصلت
+    if (site.email)
+      await sendEmail(
+        site.email,
+        `رسالة من الموقع: ${topic}`,
+        `${name || "بدون اسم"} (${reply.contact})\n${message}`,
+        {
+          label: "افتح الرسائل",
+          path: "/admin/inbox",
+        },
+      ).catch(console.error);
     return { ok: true };
   },
 );

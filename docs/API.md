@@ -71,6 +71,8 @@ Shared shapes:
 | `notifsRead` | user | `{ id: id.optional }` |
 | `pushOn` | user | `{ endpoint: url.max(1000).refine((u) => u.startsWith("https://") && PUSH_HOSTS.test(new URL(u).hostname)), p256dh: string.max(200), auth: string.max(100) }` |
 | `pushOff` | user | `{ endpoint: string.max(1000) }` |
+| `waitlistJoin` | any | `{ courseId: id, contact: reach }` |
+| `contactSend` | any | `{ topic: string.trim.min(1).max(60), name: string.trim.max(80).default(""), reply: reach, message: string.trim.min(10).max(2000) }` |
 
 Shared shapes:
 
@@ -79,6 +81,7 @@ Shared shapes:
 - `vkey`: `string.regex(VKEY)`
 - `keysIn`: `object({ keys: array(vkey).max(1000) })`
 - `noteText`: `string.trim.min(1).max(1000)`
+- `reach`: `string.trim.max(200).transform((s, ctx) => { const via = s.includes("@") ? ("email" as const) : ("phone" as const), p = (via === "email" ? email : phone).safeParse(s)`
 
 ## Admin: content
 
@@ -195,6 +198,9 @@ Shared shapes:
 | `legalSave` | cfg | `{ terms: opt(30_000), privacy: opt(30_000), refund: opt(30_000), approved: boolean }` |
 | `testimonialAdd` | cfg | `{ text: line(, 600) }` |
 | `testimonialDelete` | cfg | `{ id }` |
+| `contactDone` | perm: inbox | `{ id, done: boolean }` |
+| `contactDelete` | perm: inbox | `{ id }` |
+| `waitlistRemove` | perm: inbox | `{ id }` |
 
 Shared shapes:
 

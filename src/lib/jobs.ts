@@ -1,10 +1,78 @@
 /** المهام الدورية: تُستدعى من /api/cron أو من npm run cron */
-import { and, eq, inArray, isNull, lte, sql, gte } from "drizzle-orm";
-import { courses, db, enrollments, items, mediaAssets, users } from "@/db";
+import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { courses, db, enrollments, items, mediaAssets, users, waitlist } from "@/db";
+import { freshTrees, publicTree, readiness } from "./content";
+import { env, siteUrl } from "./env";
 import { addDays, daysUntil, days, elements, fdate, today } from "./fmt";
 import { refreshAsset } from "./media";
-import { audience, notify, sendEmail } from "./messaging";
+import { audience, notify, sendEmail, sendSms } from "./messaging";
 import { closeOverdue } from "./quiz";
+
+const BATCH = 100,
+  TRIES = 3;
+/** اللي ضغطوا «نبّهني إذا نزلت»: أول ما ينزل أول درس يوصلهم، مرة وحدة */
+export async function tellWaiting() {
+  let sent = 0;
+  for (const c of await db.select().from(courses)) {
+    const l = await db
+      .select()
+      .from(waitlist)
+      .where(
+        and(
+          eq(waitlist.courseId, c.id),
+          isNull(waitlist.sentAt),
+          lt(waitlist.tries, TRIES),
+          // بدون مزوّد حقيقي ما نعتبرها انرسلت: تبقى تنتظر لين يرتبط، واللي له حساب يكفيه إشعار الموقع
+          or(
+            and(isNotNull(waitlist.userId), isNull(waitlist.toldAt)),
+            env.sms() === "console" ? undefined : eq(waitlist.via, "phone"),
+            env.email() === "console" ? undefined : eq(waitlist.via, "email"),
+          ),
+        ),
+      )
+      .orderBy(waitlist.createdAt)
+      .limit(BATCH);
+    if (!l.length || c.hidden || readiness(await publicTree(c)).soon) continue;
+    const text = `نزلت أول دروس ${c.name} في ديتيلز`,
+      path = `/courses/${c.slug}`;
+    const mine = l.filter((w) => w.userId && !w.toldAt);
+    if (mine.length) {
+      await db
+        .update(waitlist)
+        .set({ toldAt: new Date() })
+        .where(
+          inArray(
+            waitlist.id,
+            mine.map((w) => w.id),
+          ),
+        );
+      await notify([...new Set(mine.map((w) => w.userId!))], "reply", text, path);
+    }
+    for (const w of l) {
+      if ((w.via === "phone" ? env.sms() : env.email()) === "console") continue;
+      // نحجزها قبل الإرسال عشان ما تنرسل مرتين لو اشتغلت المهمة مرتين
+      const [got] = await db
+        .update(waitlist)
+        .set({ sentAt: new Date(), tries: w.tries + 1 })
+        .where(and(eq(waitlist.id, w.id), isNull(waitlist.sentAt)))
+        .returning();
+      if (!got) continue;
+      try {
+        if (w.via === "phone") await sendSms(w.contact, `${text}\n${siteUrl()}${path}`);
+        else
+          await sendEmail(w.contact, text, `${text}. افتح المادة وشوف دروسها.`, {
+            label: "افتح المادة",
+            path,
+          });
+        sent++;
+      } catch (e) {
+        console.error("waitlist", w.id, e);
+        await db.update(waitlist).set({ sentAt: null }).where(eq(waitlist.id, w.id));
+      }
+    }
+  }
+  return sent;
+}
 
 export async function runJobs() {
   const day = today();
@@ -12,6 +80,8 @@ export async function runJobs() {
     .update(items)
     .set({ status: "published" })
     .where(and(eq(items.status, "scheduled"), lte(items.publishOn, day)));
+
+  freshTrees();
 
   // محتوى جديد: إشعار واحد مجمّع لكل مادة بدل إشعار لكل درس
   const fresh = await db
@@ -65,11 +135,14 @@ export async function runJobs() {
     .where(inArray(mediaAssets.status, ["processing"]));
   for (const a of waiting) await refreshAsset(a).catch(console.error);
 
+  const waiters = await tellWaiting().catch((e) => (console.error("waitlist", e), 0));
   const closed = await closeOverdue();
   await db.execute(sql`delete from otp_codes where created_at < now() - interval '2 days'`);
   await db.execute(sql`delete from rate_limits where reset_at < now() - interval '1 day'`);
   await db.execute(sql`delete from sessions where expires_at < now()`);
   await db.execute(sql`delete from login_events where created_at < now() - interval '90 days'`);
   await db.execute(sql`delete from notifications where created_at < now() - interval '180 days'`);
-  return { published: fresh.length, reminded: ending.length, closedAttempts: closed };
+  await db.execute(sql`delete from waitlist where sent_at < now() - interval '30 days'`);
+  await db.execute(sql`delete from contact_messages where done_at < now() - interval '1 year'`);
+  return { published: fresh.length, reminded: ending.length, closedAttempts: closed, waitlist: waiters };
 }

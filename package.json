@@ -11,6 +11,7 @@
     "build": "next build",
     "start": "next start",
     "postinstall": "node scripts/copy-assets.mjs",
+    "test:load": "tsx --env-file-if-exists=.env scripts/load.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "db:setup": "tsx --env-file-if-exists=.env scripts/setup.ts",

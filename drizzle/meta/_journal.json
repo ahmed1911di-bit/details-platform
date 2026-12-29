@@ -148,6 +148,13 @@
       "when": 1798413497396,
       "tag": "0020_student_ideas",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798500137988,
+      "tag": "0021_inbox",
+      "breakpoints": true
     }
   ]
 }

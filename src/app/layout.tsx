@@ -6,6 +6,7 @@ import { Suspense, type ReactNode } from "react";
 import { Toaster } from "@/components/client";
 import { Motion } from "@/components/motion";
 import { Folds } from "@/components/folds";
+import { SavedMarks } from "@/components/offline";
 import { NavProgress } from "@/components/nav";
 import { Header } from "@/components/shell";
 import { Reveal } from "@/components/reveal";
@@ -190,6 +191,7 @@ export default async function Root({ children }: { children: ReactNode }) {
         )}
         <Reveal />
         <Folds />
+        {user && <SavedMarks />}
         <Motion />
         <Suspense>
           <NavProgress />

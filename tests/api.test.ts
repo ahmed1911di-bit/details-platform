@@ -10,6 +10,8 @@ import {
   enrollments,
   items,
   notifications,
+  contactMessages,
+  waitlist,
   orders,
   otpCodes,
   passwords,
@@ -3104,4 +3106,76 @@ test("التحميل داخل الموقع: لصاحب الاشتراك، وبت
   } finally {
     await admin.call("offlineSet", { on: true });
   }
+});
+test("مادة ما نزلت: ما تنباع حتى بطلب مباشر، و«نبّهني» ينحفظ مرة وحدة ويطلع للمدير بس", async () => {
+  const [c3] = await db.select().from(courses).where(eq(courses.slug, "java-3")),
+    st = new Client(),
+    ph = rnd(),
+    mail = `w${crypto.randomUUID().slice(0, 8)}@example.com`;
+  await db.execute(sql`delete from rate_limits`); // الاختبارات قبلنا وصلت حد رموز الدخول من نفس الجهاز
+  await st.login(ph);
+  const buy = await st.call("checkout", { courseId: c3.id, expected: c3.price });
+  assert.equal(buy.status, 400);
+  assert.match(buy.body.error, /ما نزل من دروس/);
+  assert.equal((await st.call("groupCreate", { courseId: c3.id })).status, 400);
+  const v = new Client(),
+    mine = () =>
+      db
+        .select()
+        .from(waitlist)
+        .where(inArray(waitlist.contact, [ph, mail]));
+  assert.equal((await v.call("waitlistJoin", { courseId: c3.id, contact: "055" })).status, 400);
+  assert.equal((await v.call("waitlistJoin", { courseId: c3.id, contact: mail.toUpperCase() })).status, 200);
+  assert.equal(
+    (await v.call("waitlistJoin", { courseId: c3.id, contact: ` ${mail}` })).status,
+    200,
+    "نفس الرد",
+  );
+  assert.equal(
+    (await st.call("waitlistJoin", { courseId: c3.id, contact: `+966${ph.slice(1)}` })).status,
+    200,
+  );
+  const l = await mine();
+  assert.deepEqual(l.map((w) => w.contact).sort(), [mail, ph].sort());
+  assert.ok(l.find((w) => w.contact === ph)!.userId && !l.find((w) => w.contact === mail)!.userId);
+  assert.equal((await v.call("waitlistJoin", { courseId: c2.id, contact: mail })).status, 400, "نزلت من قبل");
+  assert.ok((await admin.text("/admin/inbox?t=wait")).includes(mail));
+  assert.ok(!(await st.text("/admin/inbox?t=wait")).includes(mail));
+  assert.equal((await st.call("waitlistRemove", { id: l[0].id })).status, 403);
+  for (const w of l) assert.equal((await admin.call("waitlistRemove", { id: w.id })).status, 200);
+  assert.equal((await mine()).length, 0);
+});
+test("رسالة «تواصل»: تنحفظ للمدير، ولها حد، وتنحذف مع حساب صاحبها", async () => {
+  await db.execute(sql`delete from rate_limits where key like 'contact:%'`);
+  const st = new Client(),
+    ph = rnd(),
+    m = `رسالة فحص ${crypto.randomUUID().slice(0, 8)}`,
+    msg = { topic: "شيء ثاني", name: "نورة", reply: ph, message: m };
+  await st.login(ph);
+  assert.equal((await st.call("contactSend", { ...msg, message: "قصيرة" })).status, 400);
+  assert.equal((await st.call("contactSend", msg)).status, 200);
+  assert.ok((await admin.text("/admin/inbox")).includes(m));
+  const [x] = await db.select().from(contactMessages).where(eq(contactMessages.body, m));
+  assert.equal((await st.call("contactDone", { id: x.id, done: true })).status, 403);
+  assert.equal((await admin.call("contactDone", { id: x.id, done: true })).status, 200);
+  for (let i = 0; i < 5; i++) await st.call("contactSend", msg);
+  assert.equal((await st.call("contactSend", msg)).status, 429);
+  await db.execute(sql`delete from rate_limits where key like 'contact:%'`);
+  assert.equal((await st.call("deleteAccount", { confirm: "حذف" })).status, 200);
+  assert.equal((await db.select().from(contactMessages).where(eq(contactMessages.body, m))).length, 0);
+});
+test("رابط الفيديو: يشتغل مع جلسة صاحبه بس، ويوقف إذا سجّل خروج", async () => {
+  const st = new Client(),
+    other = new Client();
+  await st.login(rnd());
+  await other.login(rnd());
+  const { url } = (await st.call("video", { itemId: free.id })).body;
+  assert.equal((await st.fetch(url)).status, 200);
+  assert.equal((await other.fetch(url)).status, 403, "طالب ثاني");
+  assert.equal((await new Client().fetch(url)).status, 403, "زائر");
+  assert.equal((await st.call("logout")).status, 200);
+  assert.equal((await st.fetch(url)).status, 403, "بعد الخروج");
+  const guest = new Client(),
+    g = (await guest.call("video", { itemId: free.id })).body.url;
+  assert.equal((await guest.fetch(g)).status, 200, "المجاني للزائر");
 });

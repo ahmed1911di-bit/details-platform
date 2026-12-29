@@ -13,6 +13,7 @@ import { AwsClient } from "aws4fetch";
 import { eq } from "drizzle-orm";
 import { db, mediaAssets, users } from "@/db";
 import { bad } from "./api";
+import { sessionHolds } from "./auth";
 import { sign, verify } from "./crypto";
 import { env, need } from "./env";
 import { canStamp, stampPdf } from "./stamp";
@@ -337,7 +338,8 @@ export async function saveSize(a: Pick<Asset, "id" | "provider" | "durationSec">
 }
 
 /* ---------- التشغيل والتحميل ---------- */
-export function playbackUrl(a: Asset) {
+/** tag: بصمة جلسة الطالب. الرابط ما يشتغل إلا مع نفس جلسته، والزائر ما له بصمة (دروسه مجانية للكل) */
+export function playbackUrl(a: Asset, tag: string | null = null) {
   if (a.kind !== "video" || a.status !== "ready") throw bad("الفيديو لسا يتجهز. جرّب بعد دقائق.");
   if (a.provider === "bunny")
     return bunnyUrl(
@@ -346,7 +348,7 @@ export function playbackUrl(a: Asset) {
       a.ref,
       Math.floor(Date.now() / 1000) + PLAY_TTL,
     );
-  return `/api/stream/${sign({ m: a.id }, "stream", PLAY_TTL)}/playlist.m3u8`;
+  return `/api/stream/${sign({ m: a.id, ...(tag && { s: tag }) }, "stream", PLAY_TTL)}/playlist.m3u8`;
 }
 export async function fileUrl(a: Asset, download: boolean, mark: string | null = null) {
   if (a.kind === "html")
@@ -360,8 +362,9 @@ export async function fileUrl(a: Asset, download: boolean, mark: string | null =
   return `/api/file/${sign({ m: a.id, d: download, ...(mark && { w: mark }) }, "file", FILE_TTL)}`;
 }
 export async function streamFile(ticket: string, parts: string[]) {
-  const t = verify<{ m: string }>(ticket, "stream");
+  const t = verify<{ m: string; s?: string }>(ticket, "stream");
   if (!t) return new Response("انتهت صلاحية الرابط", { status: 403 });
+  if (t.s && !(await sessionHolds(t.s))) return new Response("الرابط لصاحبه بس", { status: 403 });
   const rel = parts.join("/");
   if (!/^(playlist\.m3u8|\d{3,4}\/(index\.m3u8|s\d{4}\.ts))$/.test(rel) || !/^[0-9a-f-]{36}$/.test(t.m))
     return new Response("غير موجود", { status: 404 });

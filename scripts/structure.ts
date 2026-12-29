@@ -494,3 +494,22 @@ export async function applyFaqOffline() {
     await tx.insert(settings).values({ key: K, value: 1 });
   });
 }
+
+/** قسم «نبّهني» و«تواصل» في سياسة الخصوصية. إذا النص معتمد ما نلمسه */
+export async function applyPrivacyInbox() {
+  const K = "privacyInbox";
+  if ((await db.select().from(settings).where(eq(settings.key, K)))[0]) return;
+  await db.transaction(async (tx) => {
+    const [l] = await tx.select().from(settings).where(eq(settings.key, "legal")),
+      v = l?.value as Legal | undefined,
+      at = "## اسمك على الملفات\n",
+      head = "## «نبّهني إذا نزلت»",
+      sec = LEGAL.privacy.slice(LEGAL.privacy.indexOf(head), LEGAL.privacy.indexOf(at));
+    if (v && !v.approved && !v.privacy.includes(head) && v.privacy.includes(at))
+      await tx
+        .update(settings)
+        .set({ value: { ...v, privacy: v.privacy.replace(at, sec + at) } })
+        .where(eq(settings.key, "legal"));
+    await tx.insert(settings).values({ key: K, value: 1 });
+  });
+}

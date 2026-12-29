@@ -3,7 +3,7 @@ import { and, asc, eq, gt, isNull, ne, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { cache } from "react";
 import { db, devices, loginEvents, sessions, staffPermissions, users } from "@/db";
-import { sha, token } from "./crypto";
+import { hmac, safeEqual, sha, token } from "./crypto";
 import { appEnv } from "./env";
 import { can, type Perm } from "./perms";
 
@@ -62,6 +62,27 @@ export const realUser = cache(async (): Promise<User | null> => {
   }
   return { ...row.u, perms, deviceId: row.deviceId };
 });
+/** بصمة الجلسة الحالية لروابط الفيديو. ما ينعرف منها رمز الدخول */
+const tagOf = (raw: string) => hmac(raw, "video-session").slice(0, 22);
+export async function sessionTag() {
+  const raw = (await cookies()).get(SID)?.value;
+  return raw && (await realUser()) ? tagOf(raw) : null;
+}
+/** كل مقطع من الفيديو طلب لحاله، فنسأل قاعدة البيانات عن الجلسة مرة كل نص دقيقة بس */
+const LIVE = new Map<string, { ok: boolean; at: number }>();
+const LIVE_MS = 30_000;
+/** هل صاحب الطلب هو نفسه صاحب الرابط، وجلسته لسا شغّالة؟ (سجّل خروج أو انشال جهازه = يوقف) */
+export async function sessionHolds(tag: string) {
+  const raw = (await cookies()).get(SID)?.value;
+  if (!raw || !safeEqual(tagOf(raw), tag)) return false;
+  const key = sha(raw),
+    was = LIVE.get(key);
+  if (was && Date.now() - was.at < LIVE_MS) return was.ok;
+  const ok = !!(await realUser());
+  if (LIVE.size > 5000) LIVE.clear();
+  LIVE.set(key, { ok, at: Date.now() });
+  return ok;
+}
 export const PREVIEW = "details_preview";
 export type Preview = "member" | "visitor";
 /** معاينة كطالب: ما تشتغل إلا لحساب إدارة، وما تعطي أحد صلاحية زيادة */

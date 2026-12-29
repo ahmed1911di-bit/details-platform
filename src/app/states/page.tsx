@@ -8,7 +8,7 @@ import { PayState, PayWait } from "@/components/pay-state";
 import { NotifRow } from "@/components/shell";
 import { Empty } from "@/components/ui";
 import { VideoState } from "@/components/video-state";
-import { NotifyMe, OutcomeNote } from "@/components/waitlist";
+import { OutcomeNote } from "@/components/waitlist";
 import { isProd } from "@/lib/env";
 import {
   MOCK_COURSE as C,
@@ -102,15 +102,12 @@ export default function States() {
               </One>
             ))}
           </Group>
-          <Group t="نماذج ما لها خادم للحين" d="ردود الدوال في src/integrations.">
+          <Group t="«نبّهني» و«تواصل»" d="ردود الدوال في src/integrations.">
             {MOCK_OUTCOMES.map((x) => (
               <One key={x.label} l={x.label} w={`state: ${x.r.state}`}>
                 <OutcomeNote r={x.r} />
               </One>
             ))}
-            <One l="جرّبه" w="joinWaitlist" live>
-              <NotifyMe courseId="mock" course={C.name} />
-            </One>
           </Group>
           <Group t="تحميل وخطأ" d="هيكل التحميل، وصفحة فاضية.">
             <One l="تحميل" w="loading.tsx">

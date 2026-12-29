@@ -4,6 +4,7 @@ import { createHmac } from "node:crypto";
 import { after, test } from "node:test";
 import { eq } from "drizzle-orm";
 Object.assign(process.env, {
+  TREE_CACHE_SECONDS: "0",
   PAYMENT_PROVIDER: "moyasar",
   MOYASAR_SECRET_KEY: "sk_test_x",
   SMS_PROVIDER: "taqnyat",
@@ -146,4 +147,57 @@ test("Taqnyat: الرقم بصيغة 966 والمرسل المعتمد", async (
   const r = seen.at(-1)!;
   assert.deepEqual(r.body, { recipients: ["966551234567"], body: "رمز", sender: "DETAILS" });
   assert.equal(r.headers.get("authorization"), "Bearer tok");
+});
+test("«نبّهني»: ما يرسل قبل ما ينزل درس، ثم مرة وحدة بالجوال والبريد، والفاشل يعيد ثم يوقف", async () => {
+  const { items, sections, waitlist, notifications } = await import("../src/db"),
+    { tellWaiting } = await import("../src/lib/jobs"),
+    m = Date.now();
+  const [k] = await db
+    .insert(courses)
+    .values({ slug: `w-${m}`, name: "Wait", nameAr: "ت", code: "X", price: 10000, position: 99 })
+    .returning();
+  const [s] = await db
+    .insert(sections)
+    .values({ courseId: k.id, kind: "chapter", number: 1, title: "Chapter 1", position: 0 })
+    .returning();
+  await db.insert(waitlist).values([
+    { courseId: k.id, via: "phone", contact: "0551112223", userId: u.id },
+    { courseId: k.id, via: "email", contact: `a${m}@example.com` },
+  ]);
+  const rows = () => db.select().from(waitlist).where(eq(waitlist.courseId, k.id)),
+    n0 = seen.length;
+  reply = () => ({});
+  try {
+    await tellWaiting();
+    assert.equal(seen.length, n0, "ما نزل شيء");
+    await db.insert(items).values({
+      courseId: k.id,
+      sectionId: s.id,
+      type: "text",
+      title: "درس",
+      status: "published",
+      position: 0,
+    });
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (a: string, b?: RequestInit) =>
+      String(a).includes("resend") ? new Response("", { status: 500 }) : real(a, b)) as typeof fetch;
+    for (let i = 0; i < 5; i++) await tellWaiting();
+    globalThis.fetch = real;
+    const l = await rows(),
+      sms = seen.slice(n0).filter((x) => x.url.includes("taqnyat"));
+    assert.equal(sms.length, 1, "رسالة وحدة");
+    assert.match(sms[0].body.body, new RegExp(`/courses/w-${m}`));
+    assert.ok(l.find((w) => w.via === "phone")!.sentAt && l.find((w) => w.via === "phone")!.toldAt);
+    const e = l.find((w) => w.via === "email")!;
+    assert.deepEqual([e.sentAt, e.tries], [null, 3], "ثلاث محاولات ويوقف");
+    assert.equal(
+      (await db.select().from(notifications).where(eq(notifications.userId, u.id))).filter((x) =>
+        x.link.endsWith(`w-${m}`),
+      ).length,
+      1,
+    );
+  } finally {
+    await db.delete(courses).where(eq(courses.id, k.id));
+    await db.delete(notifications).where(eq(notifications.userId, u.id));
+  }
 });

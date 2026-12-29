@@ -3,19 +3,22 @@ import type { Course, Item, Section, Tree } from "@/lib/content";
 import { percent, readiness, withDividers } from "@/lib/content";
 import { count, daysUntil, duration, examWhen, fdateS, people, sar, lessonsN } from "@/lib/fmt";
 import type { Pace } from "@/lib/pace";
-import { DRILL, shortTitle, splitTitle } from "@/lib/labels";
+import { BADGES, DRILL, shortTitle, splitTitle } from "@/lib/labels";
 import { priceNow } from "@/lib/price";
 import { CourseArt, coverOf } from "./cover";
 import { Left } from "./left";
-import { SavedMark } from "./offline";
 import { Price } from "./price";
 import { NotifyMe } from "./waitlist";
-import { BadgeChip, Bar, Bd, Ic, TYPE_LABEL, TypeIcon } from "./ui";
+import { Bar, Bd, bdHtml, Ic, icHtml, TYPE_LABEL } from "./ui";
 
 export type View = { own: boolean; student: boolean; staff: boolean; done: Set<string> };
 export const canOpen = (i: Item, v: View) => (v.staff && v.own) || (i.live && (i.isFree || v.own));
 
 /** full: برا صفحة المادة، نكتب التشابتر جنب العنوان */
+/**
+ * سطر درس. قائمة المادة فيها مئات الأسطر وتنرسم مع كل صفحة درس، فالسطر كله نص HTML جاهز بدل عشرات المكونات.
+ * full: برا صفحة المادة، نكتب التشابتر جنب العنوان. وكلمة «محمّل» يحطها SavedMarks من data-sv
+ */
 export function ItemRow({ i, v, cur, full }: { i: Item; v: View; cur?: boolean; full?: boolean }) {
   const st = splitTitle(i.title);
   const open = canOpen(i, v),
@@ -25,67 +28,40 @@ export function ItemRow({ i, v, cur, full }: { i: Item; v: View; cur?: boolean; 
     meta.push(count(i.videoCount, "فيديو حل واحد", "فيديوهان للحل", "فيديوهات حل", "فيديو حل"));
   if (i.type === "code" && i.javaCount) meta.push(count(i.javaCount, "ملف واحد", "ملفان", "ملفات", "ملفًا"));
   if (i.minutes) meta.push(`تجريبي · ${i.minutes} دقيقة`);
-  const inner = (
-    <>
-      <TypeIcon t={i.type} />
-      <span className="ti">
-        <b>
-          <Bd>{full ? st.title : shortTitle(i.title)}</Bd>
-        </b>
-        <span className="xs mut">
-          {meta.map((m, k) => (
-            <span key={k}>
-              {k > 0 && " · "}
-              <bdi>{m}</bdi>
-            </span>
-          ))}
-          {open && ((i.type === "video" && !!i.mediaId) || (i.type === "exam" && i.videoCount > 0)) && (
-            <SavedMark id={i.id} />
-          )}
-        </span>
-        {i.note && (
-          <span className="inote">
-            <Bd>{i.note}</Bd>
-          </span>
-        )}
-      </span>
-      <span className="st">
-        <BadgeChip b={i.badge} />
-        {cur && <span className="chip pri">أنت هنا</span>}
-        {i.isFree && !i.soon && !v.own && <span className="chip ok">مجاني</span>}
-        {i.status === "draft" ? (
-          <span className="chip">مسودة</span>
-        ) : i.soon ? (
-          <span className="chip warn">
-            <Ic n="clock" /> قريبًا{i.publishOn ? ` · ${fdateS(i.publishOn)}` : ""}
-          </span>
-        ) : (
-          !open && (
-            <span className="chip">
-              <Ic n="lock" /> مقفل
-            </span>
-          )
-        )}
-        {v.student && v.done.has(i.id) && (
-          <span className="donec" title="مكتمل">
-            <Ic n="check" />
-            <span className="sr">مكتمل</span>
-          </span>
-        )}
-      </span>
-    </>
-  );
+  const badge = i.badge && BADGES[i.badge],
+    chip = (t: string, cls = "") => `<span class="chip ${cls}">${t}</span>`,
+    video = open && ((i.type === "video" && !!i.mediaId) || (i.type === "exam" && i.videoCount > 0));
+  const __html = `<span class="tic t-${i.type}">${icHtml(i.type)}</span><span class="ti"><b>${bdHtml(
+    full ? st.title : shortTitle(i.title),
+  )}</b><span class="xs mut"${video ? ` data-sv="${i.id}"` : ""}>${meta
+    .map((m) => `<bdi>${m}</bdi>`)
+    .join(
+      " · ",
+    )}</span>${i.note ? `<span class="inote">${bdHtml(i.note)}</span>` : ""}</span><span class="st">${
+    badge ? chip(badge.label, badge.cls) : ""
+  }${cur ? chip("أنت هنا", "pri") : ""}${i.isFree && !i.soon && !v.own ? chip("مجاني", "ok") : ""}${
+    i.status === "draft"
+      ? chip("مسودة")
+      : i.soon
+        ? chip(`${icHtml("clock")} قريبًا${i.publishOn ? ` · ${fdateS(i.publishOn)}` : ""}`, "warn")
+        : open
+          ? ""
+          : chip(`${icHtml("lock")} مقفل`)
+  }${
+    v.student && v.done.has(i.id)
+      ? `<span class="donec" title="مكتمل">${icHtml("check")}<span class="sr">مكتمل</span></span>`
+      : ""
+  }</span>`;
   return i.soon && !(v.staff && v.own) ? (
-    <div className="it soon">{inner}</div>
+    <div className="it soon" dangerouslySetInnerHTML={{ __html }} />
   ) : (
     <Link
       className={`it ${cur ? "cur" : ""}`}
       href={`/lesson/${i.id}`}
       prefetch={false}
       aria-current={cur ? "true" : undefined}
-    >
-      {inner}
-    </Link>
+      dangerouslySetInnerHTML={{ __html }}
+    />
   );
 }
 

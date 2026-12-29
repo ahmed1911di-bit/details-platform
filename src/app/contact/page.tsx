@@ -60,7 +60,6 @@ export default async function Contact() {
           )}
           <ContactForm
             whatsapp={s.whatsapp}
-            email={s.email}
             name={user?.name ?? ""}
             contact={user?.phone ?? user?.email ?? ""}
           />

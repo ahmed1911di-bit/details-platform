@@ -13,6 +13,7 @@ import {
   applyWords,
   applyHeads,
   applyFaqOffline,
+  applyPrivacyInbox,
   applyPlanModel,
   applyPrices,
 } from "./structure";
@@ -142,6 +143,7 @@ await applyHeads();
 await applyPrices();
 await applyPlanModel();
 await applyFaqOffline();
+await applyPrivacyInbox();
 // الفيديو النموذج كماليات: لو تعذّر ما يوقف تشغيل الموقع
 await applyIntros().catch((e) => console.error("تعذّر فيديو التعريف النموذج", e));
 

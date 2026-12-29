@@ -5,6 +5,7 @@ import {
   attempts,
   courses,
   db,
+  inOp,
   dividers,
   enrollments,
   examDates,
@@ -167,7 +168,28 @@ export async function loadTree(course: Course, opts: { drafts?: boolean } = {}):
   });
   return { course, sections: out, items: out.flatMap((s) => s.items) };
 }
-export const publicTree = cache((c: Course) => loadTree(c));
+/**
+ * شجرة المادة نفسها لكل الطلاب، وبناؤها أثقل شيء في الصفحات. نحفظها ثواني قليلة في الذاكرة ويقراها الكل.
+ * أي تعديل من لوحة التحكم يمسحها على طول (freshTrees). ومع أكثر من خادم أقصى تأخير هو المدة نفسها.
+ * الصلاحية ما تعتمد عليها: كل درس ينفحص من قاعدة البيانات وقت فتحه.
+ */
+const TREE_MS = Number(process.env.TREE_CACHE_SECONDS ?? 5) * 1000;
+type Shared = Map<string, { at: number; day: string; tree: Promise<Tree> }>;
+// على globalThis: الصفحات والعمليات حزم منفصلة، ولازم يشوفون نفس النسخة
+const TREES = ((globalThis as unknown as { __details_trees?: Shared }).__details_trees ??= new Map());
+export const freshTrees = () => TREES.clear();
+async function sharedTree(c: Course): Promise<Tree> {
+  if (!TREE_MS || inOp()) return loadTree(c);
+  let hit = TREES.get(c.id);
+  if (!hit || Date.now() - hit.at > TREE_MS || hit.day !== today()) {
+    hit = { at: Date.now(), day: today(), tree: loadTree(c) };
+    TREES.set(c.id, hit);
+    const mine = hit;
+    hit.tree.catch(() => TREES.get(c.id) === mine && TREES.delete(c.id));
+  }
+  return { ...(await hit.tree), course: c };
+}
+export const publicTree = cache((c: Course) => sharedTree(c));
 
 /** الدروس ومعها العناوين الفاصلة بترتيبها. العنوان اللي ما تحته شي ما يطلع للطالب */
 export function withDividers<T extends { position: number }>(

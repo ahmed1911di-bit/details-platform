@@ -110,6 +110,5 @@ export const MOCK_QUESTIONS: MyQ[] = [
   },
 ];
 export const MOCK_OUTCOMES: { label: string; r: Outcome }[] = [
-  { label: "ما فيه خادم للحين", r: { state: "not-connected" } },
   { label: "رفض الخادم", r: { state: "failed", message: "أرسلت طلبات كثيرة. حاول بعد ساعة." } },
 ];

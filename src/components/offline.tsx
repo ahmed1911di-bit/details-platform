@@ -71,13 +71,13 @@ const useSnap = () =>
     () => NONE,
   );
 /** كلمة «محمّل» جنب الدرس في الفهرس */
-export function SavedMark({ id }: { id: string }) {
-  const on = useSyncExternalStore(
-    sub,
-    () => snap.ready.has(id),
-    () => false,
-  );
-  return on ? <span className="ofm"> · محمّل</span> : null;
+/** «محمّل» جنب كل مقطع محفوظ في هذا الجهاز، في كل القوائم. ستايل واحد بدل مكوّن في كل سطر */
+export function SavedMarks() {
+  const { ready } = useSnap(),
+    l = [...ready].filter((x) => /^[0-9a-f-]{36}$/.test(x));
+  return l.length ? (
+    <style>{`${l.map((x) => `[data-sv="${x}"]::after`).join(",")}{content:" · محمّل";color:var(--ok)}`}</style>
+  ) : null;
 }
 
 const Going = ({

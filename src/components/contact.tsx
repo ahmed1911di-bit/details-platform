@@ -6,15 +6,13 @@ import { Ic } from "./ui";
 import { OutcomeNote } from "./waitlist";
 
 const TOPICS = ["الاشتراك والدفع", "الدخول والحساب", "مشكلة في درس أو ملف", "استرجاع مبلغ", "شيء ثاني"];
-/** رسالة للمدرّس. فيه واتساب أو بريد في الإعدادات: نفتحه برسالة جاهزة. ما فيه: تروح لـ src/integrations/contact.ts */
+/** رسالة للمدرّس: تنحفظ في لوحة التحكم. وإذا فيه واتساب في الإعدادات يقدر يرسلها منه بدل النموذج */
 export function ContactForm({
   whatsapp,
-  email,
   name: n0,
   contact,
 }: {
   whatsapp: string;
-  email: string;
   name: string;
   contact: string;
 }) {
@@ -25,10 +23,9 @@ export function ContactForm({
     [bad, setBad] = useState(""),
     [busy, setBusy] = useState(false),
     [r, setR] = useState<Outcome | null>(null);
-  const direct = !!(whatsapp || email),
-    body = [`الموضوع: ${topic}`, ...(name.trim() ? [`الاسم: ${name.trim()}`] : []), "", text.trim()].join(
-      "\n",
-    );
+  const body = [`الموضوع: ${topic}`, ...(name.trim() ? [`الاسم: ${name.trim()}`] : []), "", text.trim()].join(
+    "\n",
+  );
   const ok = () => {
     if (text.trim().length >= 10) return true;
     setBad("اكتب رسالتك بتفصيل أكثر شوي");
@@ -37,16 +34,6 @@ export function ContactForm({
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ok()) return;
-    if (whatsapp)
-      return void window.open(
-        `https://wa.me/${whatsapp}?text=${encodeURIComponent(body)}`,
-        "_blank",
-        "noopener",
-      );
-    if (email)
-      return void window.location.assign(
-        `mailto:${email}?subject=${encodeURIComponent(`ديتيلز: ${topic}`)}&body=${encodeURIComponent(body)}`,
-      );
     if (!/^(\+?966|0)?5\d{8}$/.test(reply.replace(/[\s-]/g, "")) && !/^\S+@\S+\.\S+$/.test(reply.trim()))
       return setBad("اكتب جوالك أو بريدك عشان نرد عليك");
     setBusy(true);
@@ -95,29 +82,22 @@ export function ContactForm({
           </label>
         ))}
       </fieldset>
-      {!direct && (
-        <div className="grid g2" style={{ gap: 12 }}>
-          <label>
-            الاسم
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoComplete="name"
-              maxLength={80}
-            />
-          </label>
-          <label>
-            جوالك أو بريدك
-            <input
-              dir="ltr"
-              value={reply}
-              onChange={(e) => setReply(e.target.value)}
-              placeholder="05XXXXXXXX"
-              maxLength={200}
-            />
-          </label>
-        </div>
-      )}
+      <div className="grid g2" style={{ gap: 12 }}>
+        <label>
+          الاسم
+          <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={80} />
+        </label>
+        <label>
+          جوالك أو بريدك
+          <input
+            dir="ltr"
+            value={reply}
+            onChange={(e) => setReply(e.target.value)}
+            placeholder="05XXXXXXXX"
+            maxLength={200}
+          />
+        </label>
+      </div>
       <label>
         الرسالة
         <textarea
@@ -139,23 +119,18 @@ export function ContactForm({
         </div>
       )}
       <OutcomeNote r={r} />
-      <button className={`btn pri big ${busy ? "busy" : ""}`}>
-        {whatsapp ? (
-          <>
-            <Ic n="wa" /> افتح الواتساب
-          </>
-        ) : email ? (
-          <>
-            <Ic n="mail" /> افتح البريد
-          </>
-        ) : (
-          "إرسال"
-        )}
-      </button>
-      {direct && (
-        <p className="xs mut" style={{ margin: 0 }}>
-          تنفتح لك رسالة جاهزة، وأنت ترسلها.
-        </p>
+      <button className={`btn pri big ${busy ? "busy" : ""}`}>إرسال</button>
+      {whatsapp && (
+        <button
+          type="button"
+          className="btn"
+          onClick={() =>
+            ok() &&
+            window.open(`https://wa.me/${whatsapp}?text=${encodeURIComponent(body)}`, "_blank", "noopener")
+          }
+        >
+          <Ic n="wa" /> أرسلها بالواتساب بدالها
+        </button>
       )}
     </form>
   );

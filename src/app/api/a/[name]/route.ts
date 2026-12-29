@@ -1,6 +1,7 @@
 import { registry } from "@/actions";
 import { ApiError, bad } from "@/lib/api";
 import { previewMode, realUser } from "@/lib/auth";
+import { freshTrees } from "@/lib/content";
 import { respond, sameOrigin } from "@/lib/http";
 import { canUndo, undoable } from "@/lib/undo";
 
@@ -22,8 +23,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ name: s
     const body = await req.json().catch(() => {
       throw new ApiError(400, "بيانات غير صحيحة");
     });
-    const run = () => registry[name as keyof typeof registry](body) as Promise<unknown>;
+    const op = registry[name as keyof typeof registry],
+      run = () => op(body) as Promise<unknown>;
     const user = canUndo(name) ? await realUser() : null;
-    return user ? undoable(user.id, run) : run();
+    try {
+      return await (user ? undoable(user.id, run) : run());
+    } finally {
+      if (op.staff) freshTrees();
+    }
   });
 }

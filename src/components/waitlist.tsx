@@ -98,21 +98,10 @@ export function NotifyMe({
     </>
   );
 }
-/** رد نقطة الربط لما ما ينحفظ الطلب */
+/** رد الخادم لما ما ينحفظ الطلب */
 export const OutcomeNote = ({ r }: { r: Outcome | null }) =>
   r?.state === "failed" ? (
     <div className="alert bad sm" role="alert">
       {r.message}
     </div>
-  ) : r?.state === "not-connected" ? (
-    <NotSaved />
   ) : null;
-/** نقولها بوضوح: هذا نموذج، وما انحفظ شيء */
-export const NotSaved = () => (
-  <div className="alert warn sm" role="status">
-    <Ic n="note" />
-    <span>
-      <b>نسخة تجربة: ما انحفظ شيء.</b> هذا الجزء ينتظر الربط.
-    </span>
-  </div>
-);

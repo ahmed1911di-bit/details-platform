@@ -37,9 +37,9 @@ export const TypeIcon = ({ t }: { t: ItemKind }) => (
 );
 
 /** يعزل النص الإنجليزي والأرقام داخل العربي عشان ما تنقلب الأقواس: Chapter 7 (Part 3) | Processing Arrays */
-export function Bd({ children }: { children: string | null | undefined }) {
+function bdParts(text: string): string[] {
   // ما نحط ^ داخل النمط: محرك الآيفون يطلع نتيجة غير السيرفر، والصفحة تنرسم مرتين
-  const all = String(children ?? ""),
+  const all = text,
     num = /^\d+- (?=[A-Za-z@])/.exec(all)?.[0] ?? ""; // «2- Loops» رقمها يسار العنوان الإنجليزي
   const parts = all
     .slice(num.length)
@@ -54,7 +54,12 @@ export function Bd({ children }: { children: string | null | undefined }) {
       parts[i] = parts[i].slice(0, -1);
       parts[i + 1] = ")" + parts[i + 1];
     }
-  if (parts.length === 3 && !parts[0] && !parts[2])
+  return parts;
+}
+const allLatin = (p: string[]) => p.length === 3 && !p[0] && !p[2];
+export function Bd({ children }: { children: string | null | undefined }) {
+  const parts = bdParts(String(children ?? ""));
+  if (allLatin(parts))
     return (
       <bdi dir="ltr" className="bl">
         {parts[1]}
@@ -74,6 +79,16 @@ export function Bd({ children }: { children: string | null | undefined }) {
     </>
   );
 }
+const escHtml = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+/** نفس Bd كنص HTML، للقوائم الطويلة */
+export function bdHtml(text: string) {
+  const p = bdParts(text);
+  return allLatin(p)
+    ? `<bdi dir="ltr" class="bl">${escHtml(p[1])}</bdi>`
+    : p.map((x, i) => (i % 2 ? `<bdi dir="ltr">${escHtml(x)}</bdi>` : escHtml(x))).join("");
+}
+export const icHtml = (n: IconName, c = "") =>
+  `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 export const Clock = ({ children }: { children: string }) => (
   <bdi dir="ltr" className="mono">
     {children}

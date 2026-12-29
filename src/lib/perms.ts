@@ -10,6 +10,7 @@ export const ADMIN_PAGES = [
   { key: "plans", label: "خطط المذاكرة", icon: "list" },
   { key: "answers", label: "إجابات للمراجعة", icon: "check" },
   { key: "questions", label: "أسئلة الطلاب", icon: "note" },
+  { key: "inbox", label: "الرسائل والطلبات", icon: "mail" },
   { key: "surveys", label: "الاستبيانات", icon: "survey" },
   { key: "replays", label: "أكثر المقاطع إعادة", icon: "repeat" },
   { key: "students", label: "الطلاب", icon: "users" },
@@ -53,7 +54,7 @@ export function can(u: { role: string; perms: string[] } | null, perm: Perm) {
 export const ADMIN_GROUPS: [string, string[]][] = [
   ["", ["home"]],
   ["المحتوى", ["content", "quizzes", "bank", "plans", "media", "bulk", "announcements"]],
-  ["الطلاب", ["students", "questions", "answers", "groups", "surveys"]],
+  ["الطلاب", ["students", "questions", "answers", "inbox", "groups", "surveys"]],
   ["المبيعات", ["sales", "coupons", "marketers", "refunds"]],
   ["المتابعة", ["reports", "replays", "log"]],
   ["الإدارة", ["assistants", "terms", "settings"]],

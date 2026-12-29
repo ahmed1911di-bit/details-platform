@@ -27,6 +27,8 @@ export const inOneTx = <T>(run: (box: { label: string }) => Promise<T>) =>
     const box = { tx, label: "" };
     return scope.run(box, () => run(box));
   });
+/** داخل عملية ما انحفظت للحين؟ اللي نقراه فيها ما ينعرض لغيرها */
+export const inOp = () => !!scope.getStore();
 export const nameOp = (label: string) => {
   const s = scope.getStore();
   if (s) s.label = label;

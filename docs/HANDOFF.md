@@ -20,10 +20,10 @@ Stack: Next.js 16 (App Router), React 19, TypeScript, PostgreSQL with Drizzle, z
 | Email | **Not connected.** Goes to the server log | `sendEmail` in `src/lib/messaging.ts` |
 | Real payment | **Not connected.** Moyasar code is written, tested only against simulated replies | `src/lib/pay.ts` |
 | Video hosting | Local disk. Bunny Stream code is written, tested only against simulated replies | `src/lib/media.ts` |
-| Stronger video protection | **Not built** (section 2.4) | |
+| Video link tied to the student | Works for videos served by this app. **Not for Bunny** (section 2.4) | `sessionHolds` in `src/lib/auth.ts` |
 | Backups | **None configured** on the trial host | |
-| "Notify me when it opens" list | **Interface only** | `src/integrations/waitlist.ts` |
-| Contact form with no WhatsApp or email set | **Interface only** | `src/integrations/contact.ts` |
+| "Notify me when it opens" list | Works. SMS and email go out once a provider is set | `waitlistJoin`, `tellWaiting` in `src/lib/jobs.ts` |
+| Contact form | Works. Messages land in Admin > "الرسائل والطلبات" | `contactSend`, `src/app/admin/inbox` |
 
 ## 2. What you need to do
 
@@ -39,7 +39,7 @@ Stack: Next.js 16 (App Router), React 19, TypeScript, PostgreSQL with Drizzle, z
 - For another gateway, change `createCheckout(order, title)`, which returns the URL to send the student to, and `reconcile(orderId)`, which asks the gateway for the real status.
 - Access opens only in `settle()`, after the server confirms amount and currency. Never open access from the browser return.
 - Test with real sandbox keys: success, decline, close the page mid-payment, webhook sent twice, full refund.
-- `checkout` still accepts a course with no published lessons. The page hides the button, the server does not refuse. Add the check: `if (readiness(await publicTree(c)).soon) throw bad(...)`.
+- `checkout` and `groupCreate` refuse a course with no published lessons (`sellable` in `src/actions/student.ts`).
 
 ### 2.3 Notifications
 
@@ -53,25 +53,27 @@ Stack: Next.js 16 (App Router), React 19, TypeScript, PostgreSQL with Drizzle, z
 
 The interface shows access states. It does not protect anything by itself.
 
-- Today: `video` checks access and returns `{ url, duration }`. The URL is signed and lasts 2 hours, but **it works for anyone who has it**.
-- Needed: tie the URL to the session or device, shorten it, and renew it during playback. With Bunny, use token authentication and disable MP4 fallback.
+- `video` checks access and returns `{ url, duration }`. The URL is signed, lasts 2 hours, and carries a fingerprint of the student's session. Every playlist and segment request must come with the same session cookie. Another student, a signed-out browser, or a removed device gets 403 (within 30 seconds at most, the session check is cached that long).
+- Guests get an untied link, only for lessons that are free for everyone.
+- **This does not carry over to Bunny.** Bunny never sees our cookie, so `bunnyUrl` links work for anyone until they expire. Options, in order of strength: MediaCage DRM, a Bunny edge rule or middleware that asks this app before serving, or a shorter `PLAY_TTL`. Always turn on token authentication and disable MP4 fallback.
+- A refund closes access to new links at once. A link already open keeps working until it expires.
 - There is no visible watermark, by the owner's decision (section 11 of the requirements). Do not add one over the video. Protection has to come from the link and, if needed, DRM from the video host.
 - The player reads the HTTP status of `video`: 401 signed out, 403 no subscription, 410 link expired or revoked, 429 too many, 0 offline. 410 is not sent today; use it if you add revocation.
 
-### 2.5 Interface-only features
+### 2.5 Waiting list and contact messages
 
-Both functions return `{ state: "not-connected" }`, and the page then says that nothing was saved. Return `{ state: "done" }` or `{ state: "failed", message }` and the page shows the right screen. No component change is needed.
-
-| Function | Input | Must do |
-|---|---|---|
-| `joinWaitlist` | `{ courseId, contact }` | Store once per course and contact, rate limit, then notify when the first lesson is published |
-| `sendContact` | `{ topic, name, reply, message }` | Store or email it, rate limit by IP |
+- `waitlist` keeps one row per course and contact. `tellWaiting()` runs inside the scheduled job. When the first lesson is published it sends an in-site notice to people with an account, and an SMS or email to everyone once a real provider is set. With the console provider nothing is marked as sent, so nobody is lost. Three failed tries stop a row.
+- `contact_messages` holds messages from the contact page. If the site has an email in settings, a copy goes there too.
+- Limits per IP: 20 waiting list requests and 6 messages an hour. Rows are deleted with the student's account, 30 days after the waiting list message is sent, and a year after a contact message is answered.
 
 ### 2.6 Operations
 
 - Daily database backup and one tested restore. Back up uploaded media too.
 - `APP_ENV=production` refuses the test gateway and console messages, turns on HSTS and lets search engines in.
-- Load test before exam week. This was not done.
+- Load test on your host before exam week: `npm run test:load -- 200 60` (students, seconds). It creates temporary students, then deletes them. It refuses to run with `APP_ENV=production`. Run it from another machine.
+- Result on a 2-core machine that also ran the database and the test itself, with students who open a new page about every 4 seconds: 100 students, 95% of requests under 0.15 s. 200 students, under 1.6 s. 300 students, under 4.5 s. No errors in any run. Those are very active students, so real numbers per student are lower.
+- One Node process does all the page rendering, so a faster core helps more than extra cores. To go further, move files to S3 and Bunny, then run more than one instance.
+- The course tree is shared in memory for 5 seconds (`TREE_CACHE_SECONDS`, 0 turns it off) and cleared on every admin edit. With several instances an edit can take up to 5 seconds to show on the others.
 
 ## 3. How the frontend talks to the server
 
@@ -96,7 +98,7 @@ Both functions return `{ state: "not-connected" }`, and the page then says that 
 
 ## 5. Screens for every server state
 
-Open `/states` on any non-production copy. It shows every state that depends on a server reply: code screens, payment results, video errors, notifications, question states and the interface-only forms. Its data is in `src/mock` and is used nowhere else.
+Open `/states` on any non-production copy. It shows every state that depends on a server reply: code screens, payment results, video errors, notifications, question states and form errors. Its data is in `src/mock` and is used nowhere else.
 
 ## 6. Course readiness
 
@@ -107,7 +109,6 @@ Open `/states` on any non-production copy. It shows every state that depends on 
 - In the admin course tree, section headers contain buttons. They work by keyboard, but some screen readers may not announce them well.
 - Sign-up reveals that a number or email is already registered. Sign-in and password reset do not.
 - Tested in Chromium and in the WebKit engine that Safari uses, both on Linux. Not tested: Firefox, Edge, a systematic pass on physical phones, a real screen reader user, real payment, real SMS, real email.
-- Not load tested.
 
 ## 8. Run and test
 
@@ -129,7 +130,7 @@ npm run test:e2e
 | `src/components/admin` | Admin interface |
 | `src/actions` | Every write, one function per operation. Input checked with zod, permission checked in `define.ts` |
 | `src/lib` | Rules and data reading, no interface |
-| `src/integrations` | The two functions that wait for you (section 2.5) |
+| `src/integrations` | Two small functions that send the waiting list and contact forms |
 | `src/mock` | Sample data for `/states` only |
 
 Styles are plain CSS: `src/app/globals.css` (tokens at the top, light and dark through `light-dark()`) and `src/app/bank.css` (questions, quizzes, mistakes). There is no CSS framework. Reuse these before writing new ones:
@@ -176,8 +177,6 @@ Rules worth keeping:
 2. SMS provider, then test sign-up, new device and password reset with a real number.
 3. Payment sandbox, then the five cases in section 2.2.
 4. Video host, playback, then the offline download from that host on a real iPhone.
-5. Video link tied to the student (section 2.4).
-6. `joinWaitlist` and `sendContact`.
-7. Refuse checkout for a course with no lessons (section 2.2).
-8. Scheduled job for `/api/cron`, then load test.
-9. `APP_ENV=production` and the domain.
+5. Protection of Bunny links (section 2.4).
+6. Scheduled job for `/api/cron`, then the load test on the new host.
+7. `APP_ENV=production` and the domain.

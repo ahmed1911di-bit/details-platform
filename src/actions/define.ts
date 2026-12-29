@@ -34,7 +34,7 @@ export function action<I extends z.ZodType, N extends Need, O>(
   input: I,
   run: (input: z.infer<I>, user: UserFor<N>) => Promise<O>,
 ) {
-  return async (raw: unknown): Promise<O> => {
+  const go = async (raw: unknown): Promise<O> => {
     const user = typeof need === "object" ? await realUser() : await currentUser();
     if (need !== "any") {
       if (!user) throw new ApiError(401, "سجّل دخولك أولًا");
@@ -45,4 +45,6 @@ export function action<I extends z.ZodType, N extends Need, O>(
     if (!p.success) throw new ApiError(400, say(p.error.issues[0]));
     return run(p.data, user as UserFor<N>);
   };
+  /** عملية إدارة: بعدها نمسح المحفوظ من محتوى المواد (الراوت يسويها بعد ما تنحفظ العملية) */
+  return Object.assign(go, { staff: typeof need === "object" });
 }

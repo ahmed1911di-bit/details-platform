@@ -82,7 +82,12 @@ export default async function Home() {
       .map((x) => ({
         href: `/admin/${x.key}`,
         icon: x.icon,
-        label: x.key === "questions" ? "أسئلة طلاب بدون جواب" : "إجابات تنتظر تصحيحك",
+        label:
+          x.key === "questions"
+            ? "أسئلة طلاب بدون جواب"
+            : x.key === "inbox"
+              ? "رسائل من «تواصل» بدون رد"
+              : "إجابات تنتظر تصحيحك",
         n: x.open,
       }));
   if (can(u, "groups") && w.groups)

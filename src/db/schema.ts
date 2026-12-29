@@ -1061,3 +1061,37 @@ export const undoRows = pgTable(
   },
   (t) => [index("undo_rows_op").on(t.op)],
 );
+
+/** «نبّهني إذا نزلت»: جوال أو بريد ينتظر أول درس في المادة */
+export const waitlist = pgTable(
+  "waitlist",
+  {
+    id: id(),
+    courseId: uuid("course_id")
+      .notNull()
+      .references(() => courses.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    via: text("via").$type<"phone" | "email">().notNull(),
+    contact: text("contact").notNull(),
+    createdAt: created(),
+    /** وصله إشعار داخل الموقع (إذا كان مسجّل) */ toldAt: at("told_at"),
+    /** انرسلت له رسالة أو بريد فعلًا */ sentAt: at("sent_at"),
+    tries: integer("tries").notNull().default(0),
+  },
+  (t) => [uniqueIndex("waitlist_once").on(t.courseId, t.contact)],
+);
+/** رسائل صفحة «تواصل» */
+export const contactMessages = pgTable(
+  "contact_messages",
+  {
+    id: id(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    topic: text("topic").notNull(),
+    name: text("name").notNull().default(""),
+    reply: text("reply").notNull(),
+    body: text("body").notNull(),
+    createdAt: created(),
+    doneAt: at("done_at"),
+  },
+  (t) => [index("contact_messages_open").on(t.doneAt, t.createdAt)],
+);

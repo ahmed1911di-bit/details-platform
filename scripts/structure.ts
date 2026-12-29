@@ -517,7 +517,7 @@ export async function applyPrivacyInbox() {
 
 /** التخصص وتذكير الصلاحية انشالوا من الموقع، فينشالون من سياسة الخصوصية. إذا النص معتمد ما نلمسه */
 export async function applyPrivacyTrim() {
-  const K = "privacyTrim";
+  const K = "privacyTrim2";
   if ((await db.select().from(settings).where(eq(settings.key, K)))[0]) return;
   await db.transaction(async (tx) => {
     const [l] = await tx.select().from(settings).where(eq(settings.key, "legal")),
@@ -532,6 +532,10 @@ export async function applyPrivacyTrim() {
               .replace(
                 "1. بيانات الحساب: الاسم والجوال والبريد، والتخصص إذا كتبته. الاسم والجوال والبريد إلزامية لإنشاء الحساب، والتخصص اختياري.",
                 "1. بيانات الحساب: الاسم والجوال والبريد، وكلها إلزامية لإنشاء الحساب.",
+              )
+              .replace(
+                "وطريقة عرض صفحة الدرس. ما نستخدم",
+                "وطريقة عرض صفحة الدرس، والفترة اللي اخترتها في خطة المذاكرة. ما نستخدم",
               )
               .replace(
                 "المحتوى الجديد وقرب انتهاء الصلاحية، وتقدر توقفها",

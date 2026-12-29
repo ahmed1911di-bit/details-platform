@@ -1,11 +1,11 @@
 import { PageTop } from "@/components/pagetop";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, asc, eq, ilike } from "drizzle-orm";
+import { and, asc, eq, ilike, sql } from "drizzle-orm";
 import { CourseSearch } from "@/components/course-client";
 import { NoteRow } from "@/components/lesson";
 import { Bd, Empty, Ic, NeedLogin } from "@/components/ui";
-import { courses, db, items, notes, sections } from "@/db";
+import { courses, db, items, notes, sections, itemOff } from "@/db";
 import { currentUser } from "@/lib/auth";
 export const metadata: Metadata = { title: "ملاحظاتي", robots: { index: false } };
 export default async function Notes({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
@@ -19,6 +19,7 @@ export default async function Notes({ searchParams }: { searchParams: Promise<{ 
       text: notes.text,
       itemId: notes.itemId,
       title: items.title,
+      off: sql<boolean>`${itemOff()} or ${items.status} = 'draft'`,
       course: courses.name,
     })
     .from(notes)
@@ -42,9 +43,15 @@ export default async function Notes({ searchParams }: { searchParams: Promise<{ 
                 <span className="chip">
                   <Bd>{l[0].course}</Bd>
                 </span>
-                <Link href={`/lesson/${k}`} style={{ color: "var(--ink)", fontWeight: 700 }}>
-                  <Bd>{l[0].title}</Bd>
-                </Link>
+                {l[0].off ? (
+                  <b>
+                    <Bd>{l[0].title}</Bd>
+                  </b>
+                ) : (
+                  <Link href={`/lesson/${k}`} style={{ color: "var(--ink)", fontWeight: 700 }}>
+                    <Bd>{l[0].title}</Bd>
+                  </Link>
+                )}
               </div>
               {l.map((n) => (
                 <NoteRow key={n.id} n={n} />

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import { cascade, grow, shown } from "./grow";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const EASE = "cubic-bezier(.3,.8,.3,1)";
@@ -43,13 +44,16 @@ export const enter = (l: Iterable<Element>, x = 0, y = 0, from = 0) => {
       );
 };
 /** كل اللي تحت شريط التبويبات داخل نفس الصفحة */
-export const below = (box: Element, y = 10) => {
+const under = (box: Element) => {
   const end = box.closest(".adm>.stackg,#main,dialog,.card") ?? document.body,
     l: Element[] = [];
   for (let n: Element | null = box; n && n !== end; n = n.parentElement)
     for (let s = n.nextElementSibling; s; s = s.nextElementSibling) l.push(s);
-  enter(l, 0, y);
+  return l;
 };
+export const shownBelow = (box: Element) => shown(under(box));
+/** المحتوى الجديد تحت الشريط يطلع سطر بعد سطر. was: اللي كان ظاهر، واللي ما تغيّر منه يبقى ثابت */
+export const below = (box: Element, was?: Map<Element, string | null>) => cascade(under(box), was);
 function slide(box: Element, from: DOMRect, to: HTMLElement, old: HTMLElement | null, skip = 0) {
   if (calm() || !from.width || !to.offsetWidth) return;
   const was = LIVE.get(box),
@@ -178,18 +182,18 @@ export const fadeOver = (now: HTMLElement, old: HTMLElement, x: number, y: numbe
     fill: "forwards",
   }).onfinish = () => old.remove();
 };
-const SIZE = new WeakMap<HTMLElement, Animation>();
+const SIZE = new WeakMap<HTMLElement, () => void>();
 /** المحتوى تبدّل وصار أطول أو أقصر: المربع يتغير ارتفاعه بنعومة من الارتفاع القديم */
 export const resize = (e: HTMLElement, from: number) => {
-  SIZE.get(e)?.cancel();
+  SIZE.get(e)?.();
+  e.style.height = "";
   const to = e.offsetHeight;
   if (calm() || !from || Math.abs(to - from) < 3) return;
-  const a = e.animate([{ height: `${from}px` }, { height: `${to}px` }], {
-    duration: Math.min(440, 260 + Math.abs(to - from) * 0.4),
-    easing: "cubic-bezier(.35,.15,.2,1)",
+  const halt = grow(e, from, to, Math.min(440, 260 + Math.abs(to - from) * 0.4), () => {
+    e.style.height = "";
+    SIZE.delete(e);
   });
-  SIZE.set(e, a);
-  a.onfinish = () => SIZE.delete(e);
+  SIZE.set(e, halt);
 };
 /** عنصرين تبادلوا المحتوى: كل واحد يتحرك من مكان الثاني */
 export const swap = (a: HTMLElement, b: HTMLElement) => {

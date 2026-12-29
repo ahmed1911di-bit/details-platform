@@ -3277,3 +3277,92 @@ test("الاختبارات: الحل التفاعلي تحت ورقته في ن�
     await db.delete(bankExams).where(inArray(bankExams.id, [solo, past]));
   }
 });
+
+test("الإخفاء: تبويب وقسم ومجلد ودرس وخطة، ما يوصل للطالب من أي طريق، ويرجع مثل ما كان", async () => {
+  // حروف عربية بس: الإنجليزي ينلف لحاله في الصفحة فما ينلقى كنص واحد
+  const m = [...crypto.randomUUID().slice(0, 6)].map((x) => "ابتثجحخدذرزسشصضط"[parseInt(x, 16)]).join("");
+  const add = async (kind: string, title: string) =>
+    (await admin.call("sectionAdd", { courseId: c2.id, kind, title })).body.id as string;
+  const head = await add("head", `تب-${m}`),
+    sec = await add("tutorials", `قسم-${m}`);
+  await admin.call("folderAdd", { sectionId: sec, names: [`مج-${m}`], subs: [`داخل-${m}`] });
+  const fs = await db.select().from(folders).where(eq(folders.sectionId, sec)),
+    top = fs.find((f) => !f.parentId)!,
+    sub = fs.find((f) => f.parentId)!;
+  const it = (
+    await admin.call("itemAdd", { sectionId: sec, folderId: sub.id, type: "text", title: `درس-${m}` })
+  ).body.id as string;
+  await admin.call("itemSave", { id: it, status: "published", isFree: true });
+  const [plan] = await db
+    .insert(studyPlans)
+    .values({ courseId: c2.id, sectionId: sec, title: `خطة-${m}`, body: "نص" })
+    .returning();
+  const hide = (kind: string, id: string, hidden: boolean) =>
+    admin.call("contentHide", { kind, ids: [id], hidden });
+  const shown = async () => {
+    const [page, find, map, lesson] = await Promise.all([
+      visitor.text("/courses/java-2"),
+      visitor.text(`/courses/java-2?q=${encodeURIComponent(`درس-${m}`)}`),
+      visitor.text("/sitemap.xml"),
+      visitor.fetch(`/lesson/${it}`),
+    ]);
+    return [
+      page.includes(`درس-${m}`),
+      find.includes(`/lesson/${it}`),
+      map.includes(it),
+      lesson.status === 200 && (await lesson.text()).includes(`درس-${m}`),
+    ];
+  };
+  const [ns] = await db.select().from(sections).where(eq(sections.id, sec));
+  try {
+    assert.deepEqual(await shown(), [true, true, true, true], "ظاهر قبل الإخفاء");
+    const before = await visitor.text("/courses/java-2");
+    for (const x of ["قسم", "مج", "داخل", "خطة"]) assert.ok(before.includes(`${x}-${m}`), x);
+    assert.ok(ns.position > (await db.select().from(sections).where(eq(sections.id, head)))[0].position);
+    for (const [kind, id] of [
+      ["item", it],
+      ["folder", sub.id],
+      ["folder", top.id],
+      ["section", sec],
+      ["section", head],
+    ]) {
+      assert.equal((await hide(kind, id, true)).status, 200);
+      assert.deepEqual(await shown(), [false, false, false, false], `${kind} مخفي`);
+      const page = await visitor.text("/courses/java-2");
+      if (id === sub.id) assert.ok(!page.includes(`داخل-${m}`), "اسم المجلد ما يطلع");
+      if (id === top.id) assert.ok(!page.includes(`مج-${m}`) && !page.includes(`داخل-${m}`));
+      if (id === sec || id === head) {
+        assert.ok(!page.includes(`قسم-${m}`) && !page.includes(`خطة-${m}`), "ولا القسم ولا خطته");
+        assert.equal((await visitor.fetch(`/plan/${plan.id}`)).status, 404);
+      }
+      // المدير يشوفه في لوحة التحكم
+      assert.ok((await admin.text("/admin/content?course=java-2")).includes(`درس-${m}`));
+      assert.equal((await hide(kind, id, false)).status, 200);
+      assert.deepEqual(await shown(), [true, true, true, true], `${kind} رجع`);
+    }
+    const [i] = await db.select().from(items).where(eq(items.id, it));
+    assert.deepEqual([i.status, i.isFree], ["published", true], "حالته ما تغيرت");
+    // الخطة لحالها
+    await hide("plan", plan.id, true);
+    assert.equal((await visitor.fetch(`/plan/${plan.id}`)).status, 404);
+    assert.deepEqual(await shown(), [true, true, true, true]);
+    // تراجع
+    await hide("item", it, true);
+    const [o] = await db.execute<{ id: string; label: string }>(
+      sql`select id, label from undo_ops where undone_at is null order by created_at desc limit 1`,
+    );
+    assert.ok(o.label.includes("أخفى"), o.label);
+    assert.equal((await admin.call("undo", { id: o.id })).status, 200);
+    assert.deepEqual(await shown(), [true, true, true, true], "التراجع يرجّعه");
+    // الطالب والزائر ما يقدرون
+    assert.ok(
+      [401, 403].includes(
+        (await visitor.call("contentHide", { kind: "item", ids: [it], hidden: true })).status,
+      ),
+    );
+  } finally {
+    await db.delete(studyPlans).where(eq(studyPlans.id, plan.id));
+    await db.delete(items).where(eq(items.id, it));
+    await db.delete(sections).where(inArray(sections.id, [sec, head]));
+  }
+});

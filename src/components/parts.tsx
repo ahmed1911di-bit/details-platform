@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { swap } from "./slide";
+import { cascade } from "./grow";
 import { intoView } from "./tabs";
 
 /** أقسام المادة جنب بعض: كل زر يعرض اللي يخصه بس. إذا كثرت ينسحب الشريط، وتقدر تسحب المحتوى نفسه يمين ويسار */
@@ -14,9 +14,6 @@ export function Parts({
   const [at, setAt] = useState(start),
     box = useRef<HTMLDivElement>(null),
     was = useRef(start),
-    pans = useRef<HTMLDivElement>(null),
-    last = useRef({ h: 0, y: 0 }),
-    stop = useRef<() => void>(undefined),
     touch = useRef<{ x: number; y: number } | null>(null);
   // رجع من درس: المتصفح يعرض نسخة الصفحة القديمة، فنقرأ القسم من الرابط
   useLayoutEffect(() => {
@@ -29,8 +26,6 @@ export function Parts({
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const go = (k: number) => {
     if (k === at || !list[k]) return;
-    stop.current?.();
-    last.current = { h: pans.current!.offsetHeight, y: scrollY };
     setAt(k);
     // ينحفظ في الرابط: إذا دخل درس ورجع يلقى نفس القسم
     const u = new URL(location.href);
@@ -43,26 +38,15 @@ export function Parts({
     const e = box.current!;
     intoView(e.querySelector<HTMLElement>("[role=tab][aria-selected=true]"), was.current !== at);
     if (was.current === at) return;
-    const old = e.querySelector<HTMLElement>(`#pp${was.current}`)!,
-      now = e.querySelector<HTMLElement>(`#pp${at}`)!,
-      { h, y } = last.current;
+    const now = e.querySelector<HTMLElement>(`#pp${at}`)!;
     was.current = at;
     for (const c of now.children) if (c.classList.contains("rv")) c.classList.add("in", "still");
     document.getElementById("secs")?.classList.add("seen");
     // كان نازل تحت: نرجع لأول القائمة، وشريط الأقسام يبقى مكانه
     const top = e.getBoundingClientRect().top;
     if (top < 0) window.scrollTo({ top: scrollY + top - 84, behavior: "auto" });
-    if (!h || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    old.hidden = false;
-    old.inert = true;
-    stop.current = swap(pans.current!, old, now, {
-      from: h,
-      shift: Math.max(0, y - scrollY),
-      end: () => {
-        old.hidden = true;
-        old.inert = false;
-      },
-    });
+    // كل قسم يطلع بعد اللي فوقه
+    cascade(now.children);
   }, [at]);
   useEffect(() => {
     const e = box.current!;
@@ -125,7 +109,7 @@ export function Parts({
           </button>
         ))}
       </div>
-      <div className="ppanels" ref={pans}>
+      <div className="ppanels">
         {list.map((x, k) => (
           <div
             key={k}

@@ -3,7 +3,7 @@ import { LockedLesson } from "@/components/locked";
 import { priceNow } from "@/lib/price";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, not } from "drizzle-orm";
 import { Cheer } from "@/components/cheer";
 import { bankList, examsOf, examSize } from "@/lib/bank";
 import { cookies } from "next/headers";
@@ -40,6 +40,7 @@ import {
   progress,
   surveyQuestions,
   surveyResponses,
+  itemOff,
 } from "@/db";
 import { currentUser } from "@/lib/auth";
 import {
@@ -141,7 +142,7 @@ export default async function Lesson({ params, searchParams }: P) {
       ? db
           .select({ id: items.id, title: items.title })
           .from(items)
-          .where(and(eq(items.solutionItemId, id), eq(items.status, "published")))
+          .where(and(eq(items.solutionItemId, id), eq(items.status, "published"), not(itemOff())))
           .limit(1)
       : [],
     cookies(),

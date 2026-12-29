@@ -92,6 +92,7 @@ Shared shapes:
 | `sectionRename` | perm: content | `{ id, title }` |
 | `sectionDelete` | perm: content | `{ id }` |
 | `sectionOrder` | perm: content | `{ courseId: id, ids: array(id).max(200) }` |
+| `contentHide` | perm: content | `{ kind: enum(["section", "folder", "item", "plan"]), ids: array(id).min(1).max(500), hidden: boolean }` |
 | `folderAdd` | perm: content | `{ sectionId: id, names: array(fname).min(1).max(20), parentId: id.nullable.default(null), subs: array(fname).max(12).default([]) }` |
 | `folderSave` | perm: content | `{ id, name: fname, parentId: id.nullable }` |
 | `folderDelete` | perm: content | `{ id }` |

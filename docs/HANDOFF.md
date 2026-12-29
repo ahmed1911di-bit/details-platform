@@ -6,24 +6,24 @@ Stack: Next.js 16 (App Router), React 19, TypeScript, PostgreSQL with Drizzle, z
 
 ## 1. What is real and what is not
 
-| Area | State today | Where |
-|---|---|---|
-| Accounts, passwords, sessions, 2-device limit, lockout | Works | `src/actions/auth.ts`, `src/lib/auth.ts` |
-| Roles and permissions (admin, assistant, student) | Works, checked on the server for every action | `src/actions/define.ts`, `src/lib/perms.ts` |
-| Courses, chapters, lessons, files, exams, quizzes, plans | Works | `src/actions/content.ts`, `src/lib/content.ts` |
-| Progress, notes, favourites, mistakes, student questions | Works | `src/actions/student.ts` |
-| Orders, coupons, group price, refunds, invoices | Works with a **test gateway** | `src/lib/pay.ts` |
-| In-site notifications | Works. Notices about a lesson that was deleted or unpublished are not listed | `src/lib/messaging.ts`, `src/lib/notifs.ts` |
-| Question bank with real Java grading | Works. Needs the separate Java service (`JAVA_URL`) | `src/lib/bank-q.ts`, `src/lib/jgrade.ts` |
-| Offline video | Works in the browser, no app needed (section 10) | `src/lib/offline.ts`, `public/sw.js` |
-| SMS | **Not connected.** Codes go to the server log | `sendSms` in `src/lib/messaging.ts` |
-| Email | **Not connected.** Goes to the server log | `sendEmail` in `src/lib/messaging.ts` |
-| Real payment | **Not connected.** Moyasar code is written, tested only against simulated replies | `src/lib/pay.ts` |
-| Video hosting | Local disk. Bunny Stream code is written, tested only against simulated replies | `src/lib/media.ts` |
-| Video link tied to the student | Works for videos served by this app. **Not for Bunny** (section 2.4) | `sessionHolds` in `src/lib/auth.ts` |
-| Backups | **None configured** on the trial host | |
-| "Notify me when it opens" list | Works. SMS and email go out once a provider is set | `waitlistJoin`, `tellWaiting` in `src/lib/jobs.ts` |
-| Contact form | Works. Messages land in Admin > "الرسائل والطلبات" | `contactSend`, `src/app/admin/inbox` |
+| Area                                                     | State today                                                                       | Where                                              |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------- |
+| Accounts, passwords, sessions, 2-device limit, lockout   | Works                                                                             | `src/actions/auth.ts`, `src/lib/auth.ts`           |
+| Roles and permissions (admin, assistant, student)        | Works, checked on the server for every action                                     | `src/actions/define.ts`, `src/lib/perms.ts`        |
+| Courses, chapters, lessons, files, exams, quizzes, plans | Works                                                                             | `src/actions/content.ts`, `src/lib/content.ts`     |
+| Progress, notes, favourites, mistakes, student questions | Works                                                                             | `src/actions/student.ts`                           |
+| Orders, coupons, group price, refunds, invoices          | Works with a **test gateway**                                                     | `src/lib/pay.ts`                                   |
+| In-site notifications                                    | Works. Notices about a lesson that was deleted or unpublished are not listed      | `src/lib/messaging.ts`, `src/lib/notifs.ts`        |
+| Question bank with real Java grading                     | Works. Needs the separate Java service (`JAVA_URL`)                               | `src/lib/bank-q.ts`, `src/lib/jgrade.ts`           |
+| Offline video                                            | Works in the browser, no app needed (section 10)                                  | `src/lib/offline.ts`, `public/sw.js`               |
+| SMS                                                      | **Not connected.** Codes go to the server log                                     | `sendSms` in `src/lib/messaging.ts`                |
+| Email                                                    | **Not connected.** Goes to the server log                                         | `sendEmail` in `src/lib/messaging.ts`              |
+| Real payment                                             | **Not connected.** Moyasar code is written, tested only against simulated replies | `src/lib/pay.ts`                                   |
+| Video hosting                                            | Local disk. Bunny Stream code is written, tested only against simulated replies   | `src/lib/media.ts`                                 |
+| Video link tied to the student                           | Works for videos served by this app. **Not for Bunny** (section 2.4)              | `sessionHolds` in `src/lib/auth.ts`                |
+| Backups                                                  | **None configured** on the trial host                                             |                                                    |
+| "Notify me when it opens" list                           | Works. SMS and email go out once a provider is set                                | `waitlistJoin`, `tellWaiting` in `src/lib/jobs.ts` |
+| Contact form                                             | Works. Messages land in Admin > "الرسائل والطلبات"                                | `contactSend`, `src/app/admin/inbox`               |
 
 ## 2. What you need to do
 
@@ -47,7 +47,10 @@ Stack: Next.js 16 (App Router), React 19, TypeScript, PostgreSQL with Drizzle, z
 - A row is `{ type, text, link, readAt, createdAt }`. To add one, call `notify(userIds, type, text, link)`.
 - `answer` fires once, when a teacher's answer first becomes visible to the student. `refund` fires in `applyRefund`.
 - Browser push needs the `VAPID_*` keys. There is no email for `answer` yet.
-- New lesson and expiry notices need the scheduled job: call `GET /api/cron` every 10 minutes with `Authorization: Bearer CRON_SECRET`.
+- **Scheduled job: this is yours to switch on. It is not running yet.** Call `GET /api/cron` every 10 minutes with `Authorization: Bearer CRON_SECRET`.
+  - On Railway the `details-cron` service is already prepared as a staged change (every 15 minutes). It only needs a deploy. On another host, use that host's own scheduler.
+  - Until it runs: scheduled lessons do not change to published in the database (students still see them on their date), and there are no new-lesson notices, expiry reminders, "tell me when it is out" messages, or clean-up of old rows.
+  - Before the first run, decide about lessons that are already out: the first run sends one notice per course for all of them. To skip that, run `update items set notified_at = now() where status = 'published' and notified_at is null;` once.
 
 ### 2.4 Video access
 
@@ -59,6 +62,13 @@ The interface shows access states. It does not protect anything by itself.
 - A refund closes access to new links at once. A link already open keeps working until it expires.
 - There is no visible watermark, by the owner's decision (section 11 of the requirements). Do not add one over the video. Protection has to come from the link and, if needed, DRM from the video host.
 - The player reads the HTTP status of `video`: 401 signed out, 403 no subscription, 410 link expired or revoked, 429 too many, 0 offline. 410 is not sent today; use it if you add revocation.
+
+### Hiding content
+
+- `contentHide({ kind: "section" | "folder" | "item" | "plan", ids, hidden })` sets `hidden` on the row. The publish status does not change, so showing it again restores it as it was. It can be undone from the admin bar.
+- A tab is a section of kind `head`. Hiding it hides every section under it, up to the next tab.
+- "Hidden by itself or by anything above it" is decided in one place: the database functions `item_off(id)` and `section_off(id)` (migration `0023_hide`). Use `itemOff()` and `sectionOff()` from `src/db/schema.ts` in any new student query.
+- The server enforces it: course tree, search, counts, sitemap, direct lesson link, video and file actions, offline check, plans, notifications, and the interactive exam linked to a hidden paper.
 
 ### 2.5 Waiting list and contact messages
 
@@ -123,28 +133,28 @@ npm run test:e2e
 
 ## 9. Frontend map
 
-| Folder | What is in it |
-|---|---|
-| `src/app` | One folder per page. Pages are server components: they read data, check access and pass plain props down |
-| `src/components` | Student and visitor interface. Files marked `"use client"` hold the interaction |
-| `src/components/admin` | Admin interface |
-| `src/actions` | Every write, one function per operation. Input checked with zod, permission checked in `define.ts` |
-| `src/lib` | Rules and data reading, no interface |
-| `src/integrations` | Two small functions that send the waiting list and contact forms |
-| `src/mock` | Sample data for `/states` only |
+| Folder                 | What is in it                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------- |
+| `src/app`              | One folder per page. Pages are server components: they read data, check access and pass plain props down |
+| `src/components`       | Student and visitor interface. Files marked `"use client"` hold the interaction                          |
+| `src/components/admin` | Admin interface                                                                                          |
+| `src/actions`          | Every write, one function per operation. Input checked with zod, permission checked in `define.ts`       |
+| `src/lib`              | Rules and data reading, no interface                                                                     |
+| `src/integrations`     | Two small functions that send the waiting list and contact forms                                         |
+| `src/mock`             | Sample data for `/states` only                                                                           |
 
 Styles are plain CSS: `src/app/globals.css` (tokens at the top, light and dark through `light-dark()`) and `src/app/bank.css` (questions, quizzes, mistakes). There is no CSS framework. Reuse these before writing new ones:
 
-| Need | Use |
-|---|---|
+| Need                                      | Use                                                                                                                           |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | Arabic text that contains code or English | `Rich` in `qx.tsx`. It splits the text with `runs()` so `"a".compareTo("b")` keeps its order. For titles use `Bd` in `ui.tsx` |
-| Code with line numbers inside a question | `Numbered` in `code.tsx`. Long lines wrap |
-| Fill-in-the-blank code | `CodeBlanks` in `blanks.tsx` |
-| Java solution files with tabs | `CodeView` in `code.tsx` |
-| Anything that opens and closes | A native `<details>`. `folds.tsx` animates all of them |
-| A button that calls the server | `useAct().run()` in `client.tsx` |
-| Dialog, bottom sheet | `Modal` in `client.tsx`, `Sheet` in `sheet.tsx` |
-| Exam countdown and daily pace | `Countdown` in `course.tsx`, numbers from `paceOf()` in `src/lib/pace.ts` |
+| Code with line numbers inside a question  | `Numbered` in `code.tsx`. Long lines wrap                                                                                     |
+| Fill-in-the-blank code                    | `CodeBlanks` in `blanks.tsx`                                                                                                  |
+| Java solution files with tabs             | `CodeView` in `code.tsx`                                                                                                      |
+| Anything that opens and closes            | A native `<details>`. `folds.tsx` animates all of them                                                                        |
+| A button that calls the server            | `useAct().run()` in `client.tsx`                                                                                              |
+| Dialog, bottom sheet                      | `Modal` in `client.tsx`, `Sheet` in `sheet.tsx`                                                                               |
+| Exam countdown and daily pace             | `Countdown` in `course.tsx`, numbers from `paceOf()` in `src/lib/pace.ts`                                                     |
 
 Rules worth keeping:
 
@@ -179,5 +189,5 @@ Rules worth keeping:
 3. Payment sandbox, then the five cases in section 2.2.
 4. Video host, playback, then the offline download from that host on a real iPhone.
 5. Protection of Bunny links (section 2.4).
-6. Scheduled job for `/api/cron`, then the load test on the new host.
+6. Switch on the scheduled job for `/api/cron` (section 2.3), then the load test on the new host.
 7. `APP_ENV=production` and the domain.

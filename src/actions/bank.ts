@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql, getTableColumns } from "drizzle-orm";
 import { z } from "zod";
 import { bankExams, bankRuns, bankSaves, bankStats, db, questions } from "@/db";
 import { bad, forbidden, missing } from "@/lib/api";
@@ -19,6 +19,7 @@ import {
   savedOf,
   startRun,
   statsOf,
+  examOff,
 } from "@/lib/bank";
 import { emptyA, full, grade, reveal, toBQ } from "@/lib/bank-q";
 import type { User } from "@/lib/auth";
@@ -97,11 +98,15 @@ export const bankExamStart = action(
   "user",
   z.object({ examId: id, minutes: z.number().int().min(1).max(300).nullable().default(null) }),
   async ({ examId, minutes }, user) => {
-    const [e] = await db.select().from(bankExams).where(eq(bankExams.id, examId));
+    const [e] = await db
+      .select({ ...getTableColumns(bankExams), off: examOff() })
+      .from(bankExams)
+      .where(eq(bankExams.id, examId));
     if (!e) throw missing("الاختبار غير موجود");
     const c = await theCourse(e.courseId),
       g = await gate(user, c);
-    if (!e.live && !(g.own && user.role !== "student") && !user.preview) throw missing("الاختبار غير موجود");
+    if ((!e.live || e.off) && !(g.own && user.role !== "student") && !user.preview)
+      throw missing("الاختبار غير موجود");
     if (!g.own && !e.isFree) throw forbidden(LOCKED);
     const by = await questionsOf(e.secs.flatMap((s) => s.qs.map((q) => q[0])));
     return {

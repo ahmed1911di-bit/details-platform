@@ -4545,17 +4545,22 @@ main > .hsec.abt {
     background 0.2s,
     color 0.2s;
 }
-:is(.cc0, .cc1, .cc2) .sec[open] {
+:is(.cc0, .cc1, .cc2) :is(.sec, .sech) {
+  transition:
+    background-color 0.25s,
+    border-color 0.25s;
+}
+:is(.cc0, .cc1, .cc2) .sec[open]:not(.closing) {
   border-color: color-mix(in srgb, var(--kc) 55%, var(--line));
 }
-:is(.cc0, .cc1, .cc2) .sec[open] > .sech {
+:is(.cc0, .cc1, .cc2) .sec[open]:not(.closing) > .sech {
   background: var(--ks);
 }
-:is(.cc0, .cc1, .cc2) .sec[open] > .sech .secn {
+:is(.cc0, .cc1, .cc2) .sec[open]:not(.closing) > .sech .secn {
   background: var(--kc);
   color: #fff;
 }
-:is(.cc0, .cc1, .cc2) .sec[open] > .sech .chev {
+:is(.cc0, .cc1, .cc2) .sec[open]:not(.closing) > .sech .chev {
   color: var(--kt);
 }
 @media (hover: hover) {
@@ -4890,11 +4895,6 @@ main p > a:not(.btn) {
 /* الأقسام القصيرة ما تخلي الصفحة تنط لفوق */
 .ppanels {
   min-height: 50svh;
-}
-.ppanels.sliding {
-  min-height: 0;
-  overflow: clip;
-  overflow-clip-margin: 14px;
 }
 .going {
   position: absolute;
@@ -7526,5 +7526,25 @@ body:has([data-done]) .lnear .nx {
   }
   .lbar button b svg {
     display: none;
+  }
+}
+/* ---------- الإخفاء عن الطلاب ---------- */
+.hideb.on {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.trow.hid > .tt > a,
+.trow.hid > svg,
+.fhd.hid > b,
+.shead.hid > b,
+.sec.hid > .sech > b {
+  opacity: 0.6;
+}
+.hidc {
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .tree .fhd {
+    column-gap: 4px;
   }
 }

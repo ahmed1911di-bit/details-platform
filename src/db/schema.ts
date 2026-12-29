@@ -224,6 +224,8 @@ export const sections = pgTable(
     number: integer("number"),
     title: text("title").notNull(),
     position: integer("position").notNull().default(0),
+    /** مخفي عن الطلاب مع كل اللي داخله. إخفاء التبويب (head) يخفي الأقسام اللي تحته */
+    hidden: boolean("hidden").notNull().default(false),
   },
   (t) => [index("sections_course").on(t.courseId, t.position)],
 );
@@ -237,6 +239,8 @@ export const folders = pgTable("folders", {
   parentId: uuid("parent_id").references((): AnyPgColumn => folders.id, { onDelete: "set null" }),
   name: text("name").notNull(),
   position: integer("position").notNull().default(0),
+  /** مخفي عن الطلاب مع كل اللي داخله */
+  hidden: boolean("hidden").notNull().default(false),
 });
 
 /** عنوان يفصل بين الدروس («السلايدات»، «ADT»). مكانه من نفس ترتيب الدروس: يطلع قبل أول درس رقمه مثله أو بعده */
@@ -268,6 +272,8 @@ export const items = pgTable(
     type: itemType("type").notNull(),
     title: text("title").notNull(),
     status: itemStatus("status").notNull().default("draft"),
+    /** مخفي عن الطلاب من لوحة التحكم، بدون ما تتغير حالته */
+    hidden: boolean("hidden").notNull().default(false),
     publishOn: date("publish_on"),
     isFree: boolean("is_free").notNull().default(false),
     position: integer("position").notNull().default(0),
@@ -958,6 +964,8 @@ export const studyPlans = pgTable("study_plans", {
   /** خطوات الخطة: كل خطوة لها عنوان وشرح ودروس */
   steps: jsonb("steps").$type<PlanStep[]>().notNull().default([]),
   createdAt: created(),
+  /** مخفية عن الطلاب */
+  hidden: boolean("hidden").notNull().default(false),
 });
 
 /** خطوات الخطة اللي أشّر عليها الطالب */
@@ -1099,3 +1107,8 @@ export const contactMessages = pgTable(
   },
   (t) => [index("contact_messages_open").on(t.doneAt, t.createdAt)],
 );
+
+/* ---------- الإخفاء ---------- */
+/** مخفي فعليًا: هو نفسه، أو مجلده، أو قسمه، أو تبويبه. دوال في قاعدة البيانات (0023) عشان يكون الشرط واحد في كل مكان */
+export const itemOff = (id: AnyPgColumn = items.id) => sql<boolean>`item_off(${id})`;
+export const sectionOff = (id: AnyPgColumn = sections.id) => sql<boolean>`section_off(${id})`;

@@ -1,5 +1,6 @@
 "use client";
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { grow } from "./grow";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const EASE = "cubic-bezier(.3,.7,.2,1)";
@@ -32,19 +33,20 @@ export function swap(
       ],
       { duration: 260, delay: 50, easing: EASE, fill: "backwards" },
     ),
-    box.animate([{ height: `${h[0]}px` }, { height: `${h[1]}px` }], { duration: 310, easing: EASE }),
   ];
   let over = false;
   const stop = () => {
     if (over) return;
     over = true;
+    halt();
+    box.style.height = "";
     l.forEach((a) => a.cancel());
     box.classList.remove("sliding");
     old.classList.remove("going");
     old.style.top = "";
     end();
   };
-  l[2].onfinish = stop;
+  const halt = grow(box, h[0], h[1], 320, stop);
   return stop;
 }
 /** ينقل بين الأسئلة: إطار الكرت ثابت، والسؤال القديم يخفت والجديد يطلع مكانه */

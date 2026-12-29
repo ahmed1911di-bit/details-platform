@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql, not } from "drizzle-orm";
 import {
   bankExams,
   bankRuns,
@@ -55,8 +55,11 @@ export const examsOf = (courseId: string, all = false) =>
   db
     .select()
     .from(bankExams)
-    .where(and(eq(bankExams.courseId, courseId), all ? undefined : bankExams.live))
+    .where(and(eq(bankExams.courseId, courseId), all ? undefined : and(bankExams.live, not(examOff()))))
     .orderBy(asc(bankExams.position), asc(bankExams.createdAt));
+/** ورقته مخفية من لوحة التحكم: الحل التفاعلي ينخفي معها */
+export const examOff = () =>
+  sql<boolean>`coalesce((select bool_and(item_off(p.item_id)) from past_exams p where p.bank_exam_id = ${bankExams.id}), false)`;
 export const examSize = (e: { secs: BankSec[] }) => ({
   n: e.secs.reduce((n, s) => n + s.qs.length, 0),
   marks: round(e.secs.reduce((n, s) => n + s.qs.reduce((m, q) => m + q[1], 0), 0)),

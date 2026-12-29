@@ -58,7 +58,7 @@ export type StudentRow = {
 /** كل اشتراك مع نشاط صاحبه: الإنجاز، والمشاهدة، والاختبارات، وآخر دخول */
 export const studentRows = (course?: string) =>
   db.execute<StudentRow>(sql`
-  with live as (select id, course_id from items where status = 'published' or (status = 'scheduled' and publish_on <= ${today()}))
+  with live as (select id, course_id from items where not item_off(id) and (status = 'published' or (status = 'scheduled' and publish_on <= ${today()})))
   select u.id, u.name, u.phone, u.email, c.name as course, c.id as course_id,
     case when e.source = 'grant' then 'grant' when o.group_id is not null then 'group' else 'single' end as source, coalesce(o.total, 0) as paid,
     e.created_at as since, e.expires_on::text as until, e.expires_on >= ${today()} as live,

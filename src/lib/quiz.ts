@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, sql, ne, not } from "drizzle-orm";
 import {
   answers,
   attempts,
@@ -12,6 +12,7 @@ import {
   users,
   type AnswerValue,
   type Tx,
+  itemOff,
 } from "@/db";
 import { full, grade, needsJava, toBQ } from "./bank-q";
 import type { Marks } from "./bank-types";
@@ -280,6 +281,9 @@ export const lessonFinder = async (qs: Pick<Question, "lessonIds">[]) => {
 /** الدروس اللي تشرح فكرة السؤال */
 export const lessonsOf = async (ids: string[]) => {
   if (!ids.length) return [];
-  const l = await db.select({ id: items.id, title: items.title }).from(items).where(inArray(items.id, ids));
+  const l = await db
+    .select({ id: items.id, title: items.title })
+    .from(items)
+    .where(and(inArray(items.id, ids), ne(items.status, "draft"), not(itemOff())));
   return ids.map((i) => l.find((x) => x.id === i)).filter((x) => !!x);
 };

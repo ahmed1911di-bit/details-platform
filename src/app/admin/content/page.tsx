@@ -66,7 +66,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
     ]);
     const card = (x: Course, k: number) => {
       const t = trees[k],
-        live = t.items.filter((i) => i.live).length,
+        live = t.items.filter((i) => i.live && !i.off).length,
+        off = t.items.filter((i) => i.off).length,
         draft = t.items.filter((i) => i.status === "draft").length,
         n = subs.find((s) => s.id === x.id)?.n ?? 0;
       return (
@@ -90,6 +91,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
             {x.hidden && <span className="chip warn">مخفية</span>}
             <span className="chip ok">{live} منشور</span>
             {draft > 0 && <span className="chip">{draft} مسودة</span>}
+            {off > 0 && <span className="chip warn">{off} مخفي</span>}
             <span className="chip">{num(n)} مشترك</span>
           </div>
           <div className="row" style={{ alignItems: "baseline" }}>
@@ -178,7 +180,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
           id: s.id,
           kind: s.kind,
           title: s.title,
-          folders: s.folders.map((f) => ({ id: f.id, name: f.name, parentId: f.parentId })),
+          hidden: s.hidden,
+          folders: s.folders.map((f) => ({
+            id: f.id,
+            name: f.name,
+            parentId: f.parentId,
+            hidden: f.hidden,
+          })),
           items: [
             ...s.dividers.map((d) => ({ d, i: null, p: d.position - 0.5 })),
             ...s.items.map((i) => ({ d: null, i, p: i.position })),
@@ -196,6 +204,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
                     folderId: d.folderId,
                     javaCount: 0,
                     media: null,
+                    hidden: false,
                     dvd: true,
                   }
                 : {
@@ -207,6 +216,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
                     isFree: i.isFree,
                     folderId: s.folders.some((f) => f.id === i.folderId) ? i.folderId : null,
                     javaCount: i.javaCount,
+                    hidden: i.hidden,
                     media: lib.find((m) => m.id === i.mediaId)?.status ?? null,
                   },
             ),

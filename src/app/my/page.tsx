@@ -1,7 +1,7 @@
 import { PageTop } from "@/components/pagetop";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql, ne, not } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { Countdown, GroupWait, ItemRow } from "@/components/course";
 import { Bd, Empty, Ic, NeedLogin, Ring } from "@/components/ui";
@@ -15,6 +15,7 @@ import {
   notes,
   progress,
   questions,
+  itemOff,
 } from "@/db";
 import { SavedLink } from "@/components/offline";
 import { NotifyMe } from "@/components/waitlist";
@@ -82,6 +83,7 @@ export default async function My() {
         and(
           eq(progress.userId, user.id),
           eq(items.status, "published"),
+          not(itemOff()),
           ids.length ? or(inArray(items.courseId, ids), eq(items.isFree, true)) : undefined,
         ),
       )
@@ -104,7 +106,16 @@ export default async function My() {
       .select({ n: sql<number>`count(*)::int` })
       .from(mistakes)
       .innerJoin(questions, eq(questions.id, mistakes.questionId))
-      .where(and(eq(mistakes.userId, user.id), isNull(mistakes.resolvedAt), isNull(questions.deletedAt))),
+      .innerJoin(items, eq(items.id, questions.itemId))
+      .where(
+        and(
+          eq(mistakes.userId, user.id),
+          isNull(mistakes.resolvedAt),
+          isNull(questions.deletedAt),
+          ne(items.status, "draft"),
+          not(itemOff()),
+        ),
+      ),
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(notes)

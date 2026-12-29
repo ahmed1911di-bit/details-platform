@@ -1,11 +1,11 @@
 import { PageTop } from "@/components/pagetop";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql, ne, not } from "drizzle-orm";
 import { Solved } from "@/components/answer";
 import { MistakeCard, LessonLinks, Rich } from "@/components/quiz";
 import { Bd, Empty, Ic, NeedLogin } from "@/components/ui";
-import { bankStats, courses, db, items, mistakes, questions, sections } from "@/db";
+import { bankStats, courses, db, items, mistakes, questions, sections, itemOff } from "@/db";
 import { currentUser } from "@/lib/auth";
 import { pubQ } from "@/lib/bank-q";
 import { lessonFinder } from "@/lib/quiz";
@@ -21,7 +21,14 @@ export default async function Mistakes() {
     .innerJoin(items, eq(items.id, questions.itemId))
     .innerJoin(sections, eq(sections.id, items.sectionId))
     .innerJoin(courses, eq(courses.id, items.courseId))
-    .where(and(eq(mistakes.userId, user.id), isNull(questions.deletedAt), sql`${items.status} <> 'draft'`))
+    .where(
+      and(
+        eq(mistakes.userId, user.id),
+        isNull(questions.deletedAt),
+        ne(items.status, "draft"),
+        not(itemOff()),
+      ),
+    )
     .orderBy(asc(courses.position), asc(sections.position), asc(questions.position));
   const bank = await db
     .select({ slug: courses.slug, name: courses.name, n: sql<number>`count(*)::int` })

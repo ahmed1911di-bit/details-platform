@@ -197,6 +197,27 @@ export const sectionOrder = action(
   },
 );
 
+/* ---------- الإخفاء ---------- */
+const HIDE = { section: sections, folder: folders, item: items, plan: studyPlans },
+  HIDE_AR = { section: "قسم", folder: "مجلد", item: "درس", plan: "خطة" };
+/** يخفي أي شيء عن الطلاب ويرجّعه مثل ما كان، بدون ما تتغير حالة نشره. إخفاء القسم أو المجلد يشمل كل اللي داخله */
+export const contentHide = action(
+  content,
+  z.object({
+    kind: z.enum(["section", "folder", "item", "plan"]),
+    ids: z.array(id).min(1).max(500),
+    hidden: z.boolean(),
+  }),
+  async ({ kind, ids, hidden }, user) => {
+    const t = HIDE[kind],
+      l = await db.update(t).set({ hidden }).where(inArray(t.id, ids)).returning();
+    if (!l.length) throw missing();
+    const name = l.length > 1 ? elements(l.length) : "name" in l[0] ? l[0].name : l[0].title;
+    await audit(user, `${hidden ? "أخفى" : "أظهر"} ${l.length > 1 ? "عناصر" : HIDE_AR[kind]}`, name);
+    return { n: l.length };
+  },
+);
+
 /* ---------- المجلدات ---------- */
 const fname = z.string().trim().min(1, "اكتب اسم المجلد").max(60);
 /** المجلد الرئيسي في نفس القسم، ومستويين بس */
@@ -895,7 +916,14 @@ export const cloneCourse = action(
       for (const s of secs) {
         const [ns] = await tx
           .insert(sections)
-          .values({ courseId: nc.id, kind: s.kind, number: s.number, title: s.title, position: s.position })
+          .values({
+            courseId: nc.id,
+            kind: s.kind,
+            number: s.number,
+            title: s.title,
+            position: s.position,
+            hidden: s.hidden,
+          })
           .returning();
         secMap.set(s.id, ns.id);
         const fm = new Map<string, string>();
@@ -908,6 +936,7 @@ export const cloneCourse = action(
                 .values({
                   sectionId: ns.id,
                   name: f.name,
+                  hidden: f.hidden,
                   parentId: f.parentId ? fm.get(f.parentId) : null,
                   position: f.position,
                 })

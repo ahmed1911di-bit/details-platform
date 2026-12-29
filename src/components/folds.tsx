@@ -1,9 +1,8 @@
 "use client";
 import { useEffect } from "react";
+import { grow } from "./grow";
 
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** بداية هادية ونهاية هادية، بدون قفزة أول ما يضغط */
-const EASE = "cubic-bezier(.4,0,.2,1)";
 const tall = (e: Element) => e.getBoundingClientRect().height;
 /** الآيفون أحيانًا يعرض الكود مسحوب لآخره أول ما ينفتح قسمه: نحركه ونرجعه لأول السطر */
 function settle(d: HTMLElement) {
@@ -14,7 +13,7 @@ function settle(d: HTMLElement) {
   l.forEach((x) => (x.scrollLeft = 1));
   requestAnimationFrame(() => l.forEach((x) => (x.scrollLeft = 0)));
 }
-const LIVE = new WeakMap<HTMLDetailsElement, Animation>();
+const LIVE = new WeakMap<HTMLDetailsElement, () => void>();
 /** يفتح أو يقفل بارتفاع يتغير بنعومة: المحتوى ثابت مكانه والقسم ينزل لتحت، والقفل نفس الحركة بالعكس. نستخدم سكربت لأن متصفح الآيفون ما يدعم هالحركة من الستايل */
 export function slideTo(d: HTMLDetailsElement, open: boolean) {
   // إذا انقفل القسم يتقفل معه كل اللي مفتوح داخله، بعد ما تخلص الحركة عشان ما ينط
@@ -28,7 +27,8 @@ export function slideTo(d: HTMLDetailsElement, open: boolean) {
     return;
   }
   let from = tall(d);
-  LIVE.get(d)?.cancel();
+  LIVE.get(d)?.();
+  d.style.height = "";
   d.classList.toggle("closing", !open);
   if (open) {
     d.open = true;
@@ -46,24 +46,20 @@ export function slideTo(d: HTMLDetailsElement, open: boolean) {
   const dist = Math.abs(to - from);
   d.style.overflow = "hidden";
   d.style.boxSizing = "border-box";
-  const a = d.animate([{ height: `${from}px` }, { height: `${to}px` }], {
-    duration: Math.min(480, 280 + dist * 0.3),
-    easing: EASE,
-    // يبقى على آخر ارتفاع لين نقفله إحنا، عشان ما يومض مفتوح للحظة
-    fill: "forwards",
-  });
-  LIVE.set(d, a);
-  a.onfinish = () => {
-    if (!open) {
-      d.open = false;
-      inner();
-    }
-    a.cancel();
-    d.classList.remove("closing");
-    d.style.overflow = "";
-    d.style.boxSizing = "";
-    LIVE.delete(d);
-  };
+  LIVE.set(
+    d,
+    grow(d, from, to, Math.min(480, 280 + dist * 0.3), () => {
+      if (!open) {
+        d.open = false;
+        inner();
+      }
+      d.classList.remove("closing");
+      d.style.height = "";
+      d.style.overflow = "";
+      d.style.boxSizing = "";
+      LIVE.delete(d);
+    }),
+  );
 }
 /** كل الأقسام القابلة للفتح في الموقع تستخدم نفس الحركة */
 export function Folds() {

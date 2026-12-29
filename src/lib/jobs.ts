@@ -1,6 +1,6 @@
 /** المهام الدورية: تُستدعى من /api/cron أو من npm run cron */
-import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
-import { courses, db, enrollments, items, mediaAssets, users, waitlist } from "@/db";
+import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql, not } from "drizzle-orm";
+import { courses, db, enrollments, items, mediaAssets, users, waitlist, itemOff } from "@/db";
 import { freshTrees, publicTree, readiness } from "./content";
 import { env, siteUrl } from "./env";
 import { addDays, daysUntil, days, elements, fdate, today } from "./fmt";
@@ -87,7 +87,7 @@ export async function runJobs() {
   const fresh = await db
     .update(items)
     .set({ notifiedAt: new Date() })
-    .where(and(eq(items.status, "published"), isNull(items.notifiedAt)))
+    .where(and(eq(items.status, "published"), isNull(items.notifiedAt), not(itemOff())))
     .returning({ id: items.id, title: items.title, courseId: items.courseId });
   for (const c of await db.select().from(courses)) {
     const l = fresh.filter((f) => f.courseId === c.id);

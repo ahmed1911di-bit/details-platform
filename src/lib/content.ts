@@ -1,11 +1,13 @@
 import { flatFolders, folderPath, type FolderRow } from "./folders";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, not, sql } from "drizzle-orm";
 import { cache } from "react";
 import {
   attempts,
   courses,
   db,
   inOp,
+  itemOff,
+  sectionOff,
   dividers,
   enrollments,
   examDates,
@@ -53,16 +55,21 @@ export type Item = {
   badge: Badge | null;
   note: string;
   minutes: number | null;
+  /** hidden: مخفي هو نفسه. off: مخفي هو أو اللي فوقه (مجلده، قسمه، تبويبه) */
+  hidden: boolean;
+  off: boolean;
 };
 /** عنوان فاصل بين الدروس */
 export type Divider = { id: string; title: string; folderId: string | null; position: number };
 /** items: دروسه المباشرة. path: اسمه مع المجلد اللي فوقه */
-export type Folder = FolderRow & { path: string; items: Item[] };
+export type Folder = FolderRow & { path: string; hidden: boolean; items: Item[] };
 export type Section = {
   id: string;
   kind: (typeof sections.$inferSelect)["kind"];
   number: number | null;
   title: string;
+  hidden: boolean;
+  off: boolean;
   loose: Item[];
   folders: Folder[];
   dividers: Divider[];
@@ -87,8 +94,12 @@ export const courseById = async (id: string) => (await everyCourse()).find((c) =
 
 /** شجرة المادة كاملة بترتيبها. المصدر الوحيد لكل الأرقام في الموقع، فما تختلف بين صفحة وثانية. */
 export async function loadTree(course: Course, opts: { drafts?: boolean } = {}): Promise<Tree> {
-  const [secs, fols, its, divs] = await Promise.all([
-    db.select().from(sections).where(eq(sections.courseId, course.id)).orderBy(asc(sections.position)),
+  const [allSecs, allFols, its, divs] = await Promise.all([
+    db
+      .select({ ...getTableColumns(sections), off: sectionOff() })
+      .from(sections)
+      .where(eq(sections.courseId, course.id))
+      .orderBy(asc(sections.position)),
     db
       .select({ f: folders })
       .from(folders)
@@ -111,6 +122,8 @@ export async function loadTree(course: Course, opts: { drafts?: boolean } = {}):
         mediaId: items.mediaId,
         badge: items.badge,
         note: items.note,
+        hidden: items.hidden,
+        off: itemOff(),
         minutes: sql<number | null>`(select e.minutes from past_exams e where e.item_id = items.id)`,
         durationSec: sql<number>`coalesce((select m.duration_sec from media_assets m where m.id = items.media_id and m.kind = 'video'), 0) + coalesce((select sum(m.duration_sec)::int from exam_videos v join media_assets m on m.id = v.media_id where v.item_id = items.id), 0)`,
         drill: sql<boolean>`coalesce((select z.interactive from quizzes z where z.item_id = items.id), false)`,
@@ -133,14 +146,20 @@ export async function loadTree(course: Course, opts: { drafts?: boolean } = {}):
       .where(eq(sections.courseId, course.id))
       .orderBy(asc(dividers.position)),
   ]);
-  const day = today();
+  // المخفي ما يوصل للطالب أبدًا: لا في القوائم ولا في البحث ولا في الأعداد
+  const day = today(),
+    shut = new Set(allFols.filter((x) => x.f.hidden).map((x) => x.f.id)),
+    secs = allSecs.filter((s) => opts.drafts || !s.off),
+    fols = allFols.filter(
+      ({ f }) => opts.drafts || !(shut.has(f.id) || (f.parentId && shut.has(f.parentId))),
+    );
   const list: Item[] = its
     .map((i) => {
       const live =
         i.status === "published" || (i.status === "scheduled" && !!i.publishOn && i.publishOn <= day);
       return { ...i, live, soon: !live && i.status !== "draft" };
     })
-    .filter((i) => opts.drafts || i.status !== "draft");
+    .filter((i) => opts.drafts || (i.status !== "draft" && !i.off));
   const out: Section[] = secs.map((s) => {
     const mine = list.filter((i) => i.sectionId === s.id);
     const own = flatFolders(fols.filter((x) => x.f.sectionId === s.id).map((x) => x.f));
@@ -149,6 +168,7 @@ export async function loadTree(course: Course, opts: { drafts?: boolean } = {}):
       name: f.name,
       parentId: f.parentId,
       path: folderPath(f, own),
+      hidden: f.hidden,
       items: mine.filter((i) => i.folderId === f.id),
     }));
     const ids = new Set(fs.map((f) => f.id));
@@ -158,6 +178,8 @@ export async function loadTree(course: Course, opts: { drafts?: boolean } = {}):
       kind: s.kind,
       number: s.number,
       title: s.title,
+      hidden: s.hidden,
+      off: s.off,
       loose,
       folders: fs,
       dividers: divs.flatMap(({ sectionId, ...d }) =>
@@ -268,16 +290,18 @@ export async function owns(user: User | null, courseId: string) {
   return (await activeEnrollments(user.id)).some((e) => e.courseId === courseId);
 }
 
-type ItemRow = typeof items.$inferSelect;
+/** off: مخفي عن الطلاب هو أو اللي فوقه */
+export type ItemRow = typeof items.$inferSelect & { off: boolean };
+export const itemRow = { ...getTableColumns(items), off: itemOff() };
 export async function getItem(id: string): Promise<ItemRow | null> {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
-  return (await db.select().from(items).where(eq(items.id, id)))[0] ?? null;
+  return (await db.select(itemRow).from(items).where(eq(items.id, id)))[0] ?? null;
 }
 export type Access = "open" | "locked" | "soon" | "hidden";
 export async function accessTo(user: User | null, i: ItemRow): Promise<Access> {
   if (can(user, "content")) return "open";
   if (user?.preview) return "open"; // يجرب المسودة قبل ما ينشرها
-  if (i.status === "draft") return "hidden";
+  if (i.status === "draft" || i.off) return "hidden";
   const live =
     i.status === "published" || (i.status === "scheduled" && !!i.publishOn && i.publishOn <= today());
   if (!live) return "soon";
@@ -309,17 +333,26 @@ export const currentTerm = cache(async () => {
 });
 export async function nextExam(courseId: string) {
   const [e] = await db
-    .select()
+    .select({ ...getTableColumns(examDates), planOff: planOff() })
     .from(examDates)
+    .leftJoin(studyPlans, eq(studyPlans.id, examDates.planId))
     .where(and(eq(examDates.courseId, courseId), gte(examDates.day, today())))
     .orderBy(asc(examDates.day), sql`${examDates.time} nulls first`)
     .limit(1);
-  return e ?? null;
+  if (!e) return null;
+  const { planOff: off, ...x } = e;
+  return off ? { ...x, planId: null } : x;
 }
+/** خطة مخفية، أو خطة قسم مخفي */
+const planOff = () =>
+  sql<boolean>`(coalesce(${studyPlans.hidden}, false) or section_off(${studyPlans.sectionId}))`;
 /** خطة وحدة مع موعد اختبارها القادم إذا مربوطة بموعد */
 export async function planById(id: string) {
   if (!/^[0-9a-f-]{36}$/.test(id)) return null;
-  const [p] = await db.select().from(studyPlans).where(eq(studyPlans.id, id));
+  const [p] = await db
+    .select({ ...getTableColumns(studyPlans), off: planOff() })
+    .from(studyPlans)
+    .where(eq(studyPlans.id, id));
   if (!p) return null;
   const [e] = await db
     .select()
@@ -332,7 +365,11 @@ export async function planById(id: string) {
 /** كل خطط المادة اللي فيها محتوى: خطط الأقسام، وخطط المواعيد القادمة */
 export async function coursePlans(courseId: string) {
   const [l, next] = await Promise.all([
-    db.select().from(studyPlans).where(eq(studyPlans.courseId, courseId)).orderBy(asc(studyPlans.createdAt)),
+    db
+      .select()
+      .from(studyPlans)
+      .where(and(eq(studyPlans.courseId, courseId), not(planOff())))
+      .orderBy(asc(studyPlans.createdAt)),
     db
       .select({ id: examDates.planId })
       .from(examDates)
@@ -351,7 +388,9 @@ export const sectionPlans = async (courseId: string) =>
   (await db
     .select()
     .from(studyPlans)
-    .where(and(eq(studyPlans.courseId, courseId), isNotNull(studyPlans.sectionId)))) as SecPlan[];
+    .where(
+      and(eq(studyPlans.courseId, courseId), isNotNull(studyPlans.sectionId), not(planOff())),
+    )) as SecPlan[];
 
 /* ---------- تفاصيل الدرس ---------- */
 export async function lessonExtras(i: ItemRow) {

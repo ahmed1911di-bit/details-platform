@@ -18,6 +18,8 @@ export const ICONS = {
   text: '<path d="M4 6h16M4 12h16M4 18h10"/>',
   quiz: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>',
   exam: '<path d="M9 4h6v3H9z"/><path d="M7 5H5v16h14V5h-2M9 12l2 2 4-4"/>',
+  eyeoff:
+    '<path d="M10 5.2A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3 3.8M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   check: '<path d="M5 12l5 5 9-10"/>',
   circ: '<circle cx="12" cy="12" r="8"/>',

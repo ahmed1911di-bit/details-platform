@@ -6,6 +6,7 @@ import { count, elements } from "@/lib/fmt";
 import { flatFolders, folderPath, type FolderRow } from "@/lib/folders";
 import { call, Confirm, Modal, Switch, useAct } from "../client";
 import { Bd, Ic, TYPE_LABEL, TypeIcon, type ItemKind } from "../ui";
+import { HiddenChip, HideBtn } from "./hide";
 import { isMedia, MediaPicker, PICK, type AssetLite } from "./upload";
 
 type It = {
@@ -18,10 +19,12 @@ type It = {
   folderId: string | null;
   javaCount: number;
   media: string | null;
+  hidden: boolean;
   /** عنوان فاصل، مو درس */
   dvd?: boolean;
 };
-type Sec = { id: string; kind: string; title: string; folders: FolderRow[]; items: It[] };
+type Fol = FolderRow & { hidden: boolean };
+type Sec = { id: string; kind: string; title: string; hidden: boolean; folders: Fol[]; items: It[] };
 export const STATUS = { draft: "مسودة", published: "منشور", scheduled: "مجدول", soon: "قريبًا" } as const;
 /** الأقسام مقفلة لين يفتحها، وتبقى مثل ما تركها وهو يتنقل */
 const OPEN = new Set<string>(),
@@ -136,8 +139,8 @@ export function ContentTree({
     void run(() => call("folderOrder", { sectionId: s.id, ids: l.map((f) => f.id) }), "تم ترتيب المجلدات");
   };
   /** المجلد يترتب بين اللي معه في نفس المستوى، واللي داخله يتحرك معه */
-  const near = (s: Sec, f: FolderRow) => s.folders.filter((x) => x.parentId === f.parentId);
-  const sortIn = (s: Sec, f: FolderRow, j: number) => {
+  const near = (s: Sec, f: Fol) => s.folders.filter((x) => x.parentId === f.parentId);
+  const sortIn = (s: Sec, f: Fol, j: number) => {
     const l = near(s, f);
     orderFolders(s, flatFolders([...moveIn(l, l.indexOf(f), j), ...s.folders.filter((x) => !l.includes(x))]));
   };
@@ -220,6 +223,14 @@ export function ContentTree({
   };
   const tools = (s: Sec, si: number) => (
     <span className="acts" onClick={(e) => e.preventDefault()}>
+      <HideBtn
+        kind="section"
+        id={s.id}
+        name={s.title}
+        hidden={s.hidden}
+        tab={s.kind === "head"}
+        set={(hidden) => setSecs((l) => l.map((x) => (x.id === s.id ? { ...x, hidden } : x)))}
+      />
       <button
         type="button"
         className="btn icon"
@@ -303,6 +314,15 @@ export function ContentTree({
     </form>
   );
 
+  /** مخفي بسبب اللي فوقه: تبويبه أو قسمه أو مجلده */
+  const secShut = (s: Sec) => {
+    if (s.kind === "head" || s.kind === "end") return false;
+    return !!secs.slice(0, secs.indexOf(s)).findLast((x) => x.kind === "head")?.hidden;
+  };
+  const folShut = (s: Sec, id: string | null): boolean => {
+    const f = s.folders.find((x) => x.id === id);
+    return !!f && (f.hidden || folShut(s, f.parentId));
+  };
   const real = (l: It[]) => l.filter((i) => !i.dvd).length;
   /** عنوان فاصل: يتعدل اسمه وينسحب مثل الدرس */
   const divider = (s: Sec, i: It) => (
@@ -363,7 +383,7 @@ export function ContentTree({
     ) : (
       <div
         key={i.id}
-        className={`trow ${i.folderId ? "inf" : ""} ${s.folders.find((f) => f.id === i.folderId)?.parentId ? "in2" : ""} ${drag?.id === i.id ? "drag" : ""} ${over === i.id ? "over" : ""}`}
+        className={`trow ${i.hidden || s.hidden || secShut(s) || folShut(s, i.folderId) ? "hid" : ""} ${i.folderId ? "inf" : ""} ${s.folders.find((f) => f.id === i.folderId)?.parentId ? "in2" : ""} ${drag?.id === i.id ? "drag" : ""} ${over === i.id ? "over" : ""}`}
         {...dz(i.id, s, i.folderId, i.id)}
       >
         <input
@@ -393,7 +413,8 @@ export function ContentTree({
               {!i.media ? "بدون ملف" : i.media === "processing" ? "يتجهز" : "الملف فيه مشكلة"}
             </span>
           )}
-          {i.type === "code" && <span className="chip pri">{i.javaCount} ملف</span>}
+          {i.type === "code" && <span className="chip pri">{i.javaCount} ملف</span>}{" "}
+          {i.hidden && <HiddenChip own />}
         </span>
         <span className="acts">
           <select
@@ -456,6 +477,13 @@ export function ContentTree({
               />
             </label>
           }
+          <HideBtn
+            kind="item"
+            id={i.id}
+            name={i.title}
+            hidden={i.hidden}
+            set={(hidden) => patch(i.id, { hidden })}
+          />
           <button className="btn icon" onClick={() => bump(s, i, -1)} aria-label="أعلى">
             <Ic n="up" />
           </button>
@@ -558,6 +586,23 @@ export function ContentTree({
           >
             نشر المحدد
           </button>
+          {[true, false].map((hidden) => (
+            <button
+              key={`${hidden}`}
+              className={`btn ${busy ? "busy" : ""}`}
+              onClick={async () => {
+                if (
+                  await run(
+                    () => call("contentHide", { kind: "item", ids: [...pick], hidden }),
+                    (y) => `${hidden ? "انخفى" : "رجع للطلاب"} ${elements(y.n)}`,
+                  )
+                )
+                  setPick(new Set());
+              }}
+            >
+              <Ic n={hidden ? "eyeoff" : "eye"} /> {hidden ? "إخفاء" : "إظهار"}
+            </button>
+          ))}
           <select
             className="fit"
             value=""
@@ -600,12 +645,16 @@ export function ContentTree({
           </button>
         </div>
       )}
+      <p className="sm mut row" style={{ margin: 0, gap: 6 }}>
+        <Ic n="eye" /> العين تخفي أي تبويب أو قسم أو مجلد أو درس عن الطلاب مع كل اللي داخله، وترجّعه مثل ما
+        كان.
+      </p>
       <div className="tree">
         {secs.map((s, si) =>
           s.kind === "head" ? (
             <div
               key={s.id}
-              className={`shead ${over === s.id && drag?.kind === "sec" ? "over" : ""}`}
+              className={`shead ${s.hidden ? "hid" : ""} ${over === s.id && drag?.kind === "sec" ? "over" : ""}`}
               onDragOver={(e) => {
                 if (drag?.kind === "sec") {
                   e.preventDefault();
@@ -626,6 +675,7 @@ export function ContentTree({
                 <Bd>{s.title}</Bd>
               </b>
               <span className="chip pri">تبويب</span>
+              {s.hidden && <HiddenChip own />}
               <span className="sp" />
               {tools(s, si)}
             </div>
@@ -639,7 +689,7 @@ export function ContentTree({
                 else OPEN.delete(s.id);
                 keepOpen();
               }}
-              className={`sec ${over === s.id && drag?.kind === "sec" ? "over" : ""}`}
+              className={`sec ${s.hidden || secShut(s) ? "hid" : ""} ${over === s.id && drag?.kind === "sec" ? "over" : ""}`}
               onDragOver={(e) => {
                 if (drag?.kind === "sec") {
                   e.preventDefault();
@@ -660,6 +710,7 @@ export function ContentTree({
                 <b style={{ flex: "1 1 160px" }}>
                   <Bd>{s.title}</Bd>
                 </b>
+                {(s.hidden || secShut(s)) && <HiddenChip own={s.hidden} />}
                 <span className="xs mut">{elements(real(s.items))}</span>
                 {tools(s, si)}
                 <span className="chev">
@@ -686,7 +737,7 @@ export function ContentTree({
                   return (
                     <div key={f.id}>
                       <div
-                        className={`fhd ${f.parentId ? "sub" : ""} ${over === f.id ? "over" : ""}`}
+                        className={`fhd ${s.hidden || secShut(s) || folShut(s, f.id) ? "hid" : ""} ${f.parentId ? "sub" : ""} ${over === f.id ? "over" : ""}`}
                         {...dz(f.id, s, f.id, l[0]?.id ?? null)}
                       >
                         <span
@@ -700,7 +751,22 @@ export function ContentTree({
                         <b style={{ flex: 1 }}>
                           <Bd>{f.name}</Bd>
                         </b>
+                        {folShut(s, f.id) && <HiddenChip own={f.hidden} />}
                         <span className="xs mut">{elements(all)}</span>
+                        <HideBtn
+                          kind="folder"
+                          id={f.id}
+                          name={f.name}
+                          hidden={f.hidden}
+                          set={(hidden) =>
+                            setSecs((l) =>
+                              l.map((x) => ({
+                                ...x,
+                                folders: x.folders.map((y) => (y.id === f.id ? { ...y, hidden } : y)),
+                              })),
+                            )
+                          }
+                        />
                         <button
                           className="btn icon"
                           onClick={() => ask(`dadd:${s.id}:${f.id}`)}

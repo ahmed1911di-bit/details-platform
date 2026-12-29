@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { below, shownBelow } from "./motion";
 
 /** يخلي الزر المختار ظاهر إذا الشريط ينسحب يمين ويسار */
 export const intoView = (e: HTMLElement | null | undefined, smooth = true) => {
@@ -25,6 +26,15 @@ export function TabLinks({
     box = useRef<HTMLElement>(null),
     first = useRef(true);
   useEffect(() => setTo(cur), [cur]);
+  // وصل محتوى التبويب الجديد: يطلع سطر بعد سطر
+  const was = useRef(cur),
+    seen = useRef<Map<Element, string | null>>(undefined);
+  useLayoutEffect(() => {
+    if (was.current === cur) return;
+    was.current = cur;
+    below(box.current!, seen.current);
+    seen.current = undefined;
+  }, [cur]);
   // لو ما انفتحت الصفحة (انقطع النت مثلًا) يرجع اللون لمكانه
   useEffect(() => {
     if (to === cur) return;
@@ -50,7 +60,10 @@ export function TabLinks({
             if (x.on) {
               e.preventDefault();
               setTo(cur);
-            } else setTo(x.href);
+            } else {
+              seen.current = shownBelow(box.current!);
+              setTo(x.href);
+            }
           }}
         >
           {typeof x.label === "string" ? <bdi>{x.label}</bdi> : x.label}

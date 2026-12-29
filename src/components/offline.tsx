@@ -396,7 +396,6 @@ export function Downloads() {
     name = all.some(([k]) => k === course) ? course : (last?.place?.course ?? "") || all[0][0],
     mine = (all.find(([k]) => k === name) ?? all[0])[1],
     chapters = groups(mine, (v) => v.place?.section ?? ""),
-    few = mine.length <= 5 || chapters.length === 1,
     ready = mine.filter((v) => !lockOf(v)),
     next = cur && ready[ready.findIndex((v) => v.id === cur.id) + 1],
     // نفس التاريخ للكل؟ نكتبه مرة وحدة فوق بدل ما يتكرر مع كل مقطع
@@ -508,11 +507,7 @@ export function Downloads() {
             dirs = groups(l, (v) => v.place?.folder ?? ""),
             short = p?.number != null ? (title.split("|")[1]?.trim() ?? title) : title;
           return (
-            <details
-              className="card ofk"
-              key={title}
-              open={few || l.some((v) => v.id === cur?.id || jobOf(v.id)) || undefined}
-            >
+            <details className="card ofk" key={title}>
               <summary>
                 {p?.number != null && <span className="ofn">{p.number}</span>}
                 <span className="oft">

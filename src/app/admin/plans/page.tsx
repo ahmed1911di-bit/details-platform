@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { asc, eq, sql } from "drizzle-orm";
 import { Do, ExamDateForm, Pop } from "@/components/admin/forms";
+import { HiddenChip, HideBtn } from "@/components/admin/hide";
 import { Denied, guard, Title } from "@/components/admin/guard";
 import { PlanNew } from "@/components/admin/plan-edit";
 import { TabLinks } from "@/components/tabs";
@@ -162,6 +163,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ c
                     ? "نص بدون خطوات"
                     : "فاضية"}
               </span>
+              {p.hidden && <HiddenChip own />}
+              <HideBtn kind="plan" id={p.id} name={p.title} hidden={p.hidden} />
               <Link className="btn" href={`/admin/plans/${p.id}`}>
                 <Ic n="edit" /> تعديل
               </Link>

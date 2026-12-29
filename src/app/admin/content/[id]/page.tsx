@@ -2,6 +2,7 @@ import Link from "next/link";
 import { and, asc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { Denied, guard, Title } from "@/components/admin/guard";
+import { HiddenChip, HideBtn } from "@/components/admin/hide";
 import { ItemEditor } from "@/components/admin/item";
 import { PreviewBtn } from "@/components/preview";
 import { Bd } from "@/components/ui";
@@ -42,6 +43,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         </Link>
       </nav>
       <Title t="تعديل عنصر">
+        {i.off && <HiddenChip own={i.hidden} />}
+        <HideBtn kind="item" id={i.id} name={i.title} hidden={i.hidden} />
         <PreviewBtn to={`/lesson/${i.id}`}>معاينة كطالب</PreviewBtn>
         {i.type === "quiz" && (
           <Link className="btn pri" href={`/admin/quizzes/${i.id}`}>

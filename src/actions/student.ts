@@ -50,6 +50,7 @@ import {
   currentTerm,
   getItem,
   owns,
+  itemRow,
   planById,
   publicTree,
   readiness,
@@ -197,7 +198,10 @@ const keysIn = z.object({ keys: z.array(vkey).max(1000) });
 const itemsOf = async (keys: string[]) => {
   const ids = [...new Set(keys.map((k) => unkey(k).itemId))];
   return new Map(
-    (ids.length ? await db.select().from(items).where(inArray(items.id, ids)) : []).map((i) => [i.id, i]),
+    (ids.length ? await db.select(itemRow).from(items).where(inArray(items.id, ids)) : []).map((i) => [
+      i.id,
+      i,
+    ]),
   );
 };
 /** أحجام مقاطع الخانة قبل ما يحمّلها */
@@ -656,7 +660,7 @@ export const planTick = action(
   z.object({ planId: id, step: z.string().min(1).max(120), on: z.boolean() }),
   async ({ planId, step, on }, user) => {
     const x = await planById(planId);
-    if (!x || !(await owns(user, x.p.courseId))) throw missing();
+    if (!x || x.p.off || !(await owns(user, x.p.courseId))) throw missing();
     if (!isAuto(step) && !planOf(x.p).steps.some((s, i) => stepKey(s, i) === step))
       throw bad("الخطة تغيّرت. حدّث الصفحة.");
     if (on) await db.insert(planTicks).values({ userId: user.id, planId, step }).onConflictDoNothing();

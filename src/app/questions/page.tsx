@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql, ne, not } from "drizzle-orm";
 import { PageTop } from "@/components/pagetop";
 import { askState, QuestionCard } from "@/components/my-question";
 import { TabLinks } from "@/components/tabs";
 import { Empty, NeedLogin } from "@/components/ui";
-import { courses, db, items, lessonQuestions } from "@/db";
+import { courses, db, items, lessonQuestions, itemOff } from "@/db";
 import { currentUser } from "@/lib/auth";
 import { questionsN } from "@/lib/fmt";
 export const metadata: Metadata = { title: "أسئلتي", robots: { index: false } };
@@ -29,7 +29,7 @@ export default async function MyQuestions({ searchParams }: { searchParams: Prom
     .from(lessonQuestions)
     .innerJoin(items, eq(items.id, lessonQuestions.itemId))
     .innerJoin(courses, eq(courses.id, items.courseId))
-    .where(and(eq(lessonQuestions.userId, user.id), sql`${items.status} <> 'draft'`))
+    .where(and(eq(lessonQuestions.userId, user.id), ne(items.status, "draft"), not(itemOff())))
     .orderBy(desc(lessonQuestions.createdAt))
     .limit(200);
   const all = rows.map((q) => ({ ...q, state: askState(q) })),

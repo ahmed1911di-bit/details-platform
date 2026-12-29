@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /** أي انتقال بالكود (فلتر، تبويب، زر) يشغّل شريط التحميل */
 export const navStart = (msg = "") => window.dispatchEvent(new CustomEvent("nav-start", { detail: msg }));
@@ -24,6 +24,33 @@ export function BackLink({ href, cls, children }: { href: string; cls?: string; 
     </Link>
   );
 }
+/** مكان النزول في كل صفحة طلع منها، بالترتيب. المتصفح يحفظه بنفسه، بس يضيّعه إذا الصفحة اللي راح لها حدّثت نفسها */
+const SPOTS: { url: string; y: number }[] = [];
+// لازم نعرف إنه «رجوع» قبل ما Next يرسم الصفحة، فننتظره من أول ما ينقرأ الملف، قبل ما يبدأ Next. 1: للحين ما رجعناه لمكانه
+if (typeof window !== "undefined")
+  window.addEventListener("popstate", () => (document.documentElement.dataset.back = "1"));
+/** الصفحة انفتحت الحين بزر الرجوع: لا تنزّله لمكان ثاني */
+export const returned = () => document.documentElement.dataset.back !== undefined;
+const here = () => location.pathname + location.search;
+/** يرجّعه لمكانه أول ما يطول المحتوى كفاية. لو لمس الشاشة نتركه */
+const returnTo = (y: number) => {
+  const off = new AbortController(),
+    end = performance.now() + 1500;
+  for (const k of ["touchstart", "wheel", "keydown", "pointerdown"])
+    addEventListener(k, () => off.abort(), { passive: true, signal: off.signal });
+  let ok = 0;
+  const step = () => {
+    if (off.signal.aborted) return;
+    if (Math.abs(scrollY - y) < 3) ok++;
+    else if (document.documentElement.scrollHeight - innerHeight >= y - 2) {
+      ok = 0;
+      window.scrollTo({ top: y, behavior: "instant" });
+    }
+    if (ok < 3 && performance.now() < end) requestAnimationFrame(step);
+    else off.abort();
+  };
+  step();
+};
 /** شريط تحميل يطلع لحظة الضغط، ومع الدروس يطلع معه تنبيه صغير إذا طوّل */
 export function NavProgress() {
   const path = usePathname(),
@@ -31,7 +58,33 @@ export function NavProgress() {
     [st, setSt] = useState<"" | "on" | "end">(""),
     [msg, setMsg] = useState(""),
     live = useRef(false),
+    moved = useRef(false),
+    from = useRef<{ url: string; y: number }>(undefined),
     r = useRouter();
+  /* كل صفحة جديدة تنفتح من أولها. Next يسويها بنفسه، بس في سفاري تفوته إذا الصفحة حوّلت لغيرها
+     (مثل «اشترك الآن» لغير المسجل)، فيبقى واقف بنصها. «رجوع» والتبويبات مكانها يبقى */
+  useLayoutEffect(() => {
+    const fresh = moved.current,
+      was = from.current;
+    moved.current = false;
+    from.current = undefined;
+    const root = document.documentElement;
+    if (root.dataset.back === "1") {
+      root.dataset.back = "0";
+      const i = SPOTS.findLastIndex((s) => s.url === here());
+      if (i < 0) return;
+      const { y } = SPOTS[i];
+      SPOTS.length = i;
+      return returnTo(y);
+    }
+    if (was && was.url !== here()) SPOTS.push(was);
+    if (SPOTS.length > 60) SPOTS.shift();
+    if (LAST.now === path || !fresh || location.hash) return;
+    const top = () => scrollY > 0 && window.scrollTo({ top: 0, behavior: "instant" });
+    top();
+    const id = requestAnimationFrame(top);
+    return () => cancelAnimationFrame(id);
+  }, [path, q]);
   useEffect(() => {
     if (LAST.now !== path) {
       LAST.path = LAST.now;
@@ -60,6 +113,9 @@ export function NavProgress() {
     const go = (e: Event) => show((e as CustomEvent<string>).detail);
     const f = (e: MouseEvent) => {
       const a = (e.target as Element).closest?.("a");
+      delete document.documentElement.dataset.back;
+      from.current = { url: here(), y: scrollY };
+      moved.current = !a?.closest(".tabs,.fchips,.ptabs,.bktabs");
       if (
         !a ||
         e.defaultPrevented ||

@@ -1,7 +1,7 @@
 "use client";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { navStart } from "./nav";
+import { navStart, returned } from "./nav";
 import { Ic } from "./ui";
 
 export function CourseSearch({
@@ -44,6 +44,7 @@ export function CourseSearch({
 /** جاي من خطة المذاكرة لتشابتر معين: ننزل له بهدوء */
 export function OpenAt({ id }: { id: string }) {
   useEffect(() => {
+    if (returned()) return;
     const t = setTimeout(
       () =>
         document.getElementById(`s-${id}`)?.scrollIntoView({

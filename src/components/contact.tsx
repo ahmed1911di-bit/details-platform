@@ -105,7 +105,6 @@ export function ContactForm({
           value={text}
           onChange={(e) => setText(e.target.value)}
           maxLength={2000}
-          dir="auto"
           placeholder={
             topic === "الاشتراك والدفع" || topic === "استرجاع مبلغ"
               ? "اكتب المشكلة، ورقم الفاتورة إذا عندك."

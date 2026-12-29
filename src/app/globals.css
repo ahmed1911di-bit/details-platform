@@ -928,10 +928,19 @@ details.faq p {
 }
 .player .scr .sct {
   display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--font), sans-serif;
   color: #fff;
   font-size: clamp(14px, 2.4vw, 22px);
   margin-bottom: 10px;
+}
+/* في الجوال زر التشغيل قريب من فوق، فالعنوان يرتفع عشان ما يلامسه */
+@media (max-width: 600px) {
+  .player .scr {
+    padding: 10px 16px;
+  }
 }
 .player .big {
   position: absolute;
@@ -2767,12 +2776,17 @@ textarea:not(.mono):not(.qtext) {
   display: grid;
   gap: 6px;
 }
+/* الجوال والبريد وكلمة المرور تنكتب من تحت عنوانها، و«إظهار» في الطرف الثاني */
+label > input:is([type="tel"], [type="email"], [name="username"], [placeholder="05XXXXXXXX"]),
 .pw input {
-  padding-right: 76px;
+  text-align: right;
+}
+.pw input {
+  padding-left: 76px;
 }
 .pw button {
   position: absolute;
-  right: 4px;
+  left: 4px;
   top: 34px;
   height: 44px;
   min-width: 64px;

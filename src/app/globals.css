@@ -9018,6 +9018,15 @@ details[open] > .sumx svg.i {
   }
 }
 
+/* لون معرّف عشان يقدر يتدرج وقت تبديل الفاتح والداكن (theme-fade.ts) */
+@property --pg {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+body {
+  --pg: var(--bg);
+}
 /* ---------- مكان الساعة في الآيفون: سفاري يلوّنه وأنت في أول الصفحة من خلفية html ---------- */
 @media (max-width: 809px) {
   html {
@@ -9038,11 +9047,17 @@ details[open] > .sumx svg.i {
   html:has(main :is(.ptop.crs, .lcol).cc2, main .cc2 .ptop.crs) {
     --top: light-dark(#e3ecfe, #152548);
   }
-  html[data-top] {
+  /* سفاري يقرأ لون body قبل html. فلونه لون أعلى الصفحة، وفوقه طبقة بلون الموقع هي اللي تبان */
+  body {
+    background-image: linear-gradient(var(--pg), var(--pg));
+  }
+  html[data-top],
+  html[data-top] body {
     background-color: var(--top);
   }
   /* القائمة الجانبية مفتوحة في أول الصفحة: لو ما رسمها سفاري فوق، ياخذ لونها على الأقل وما يبقى فاضي */
-  html[data-up] {
+  html[data-up],
+  html[data-up] body {
     background-color: var(--card);
   }
   html[data-up] body::before {

@@ -376,6 +376,20 @@ export function Header({
     },
     fresh = seen ? 0 : unread,
     news = admin?.reduce((a, x) => a + x.n, 0) ?? 0;
+  // أول الصفحة: مكان الساعة ياخذ لون أعلاها (globals.css). وهو نازل يرجع لون الموقع، عشان ما يبان تحت آخر الصفحة
+  useEffect(() => {
+    const html = document.documentElement,
+      f = () => {
+        const top = scrollY < 160;
+        if (top !== (html.dataset.top !== undefined)) {
+          if (top) html.dataset.top = "";
+          else delete html.dataset.top;
+        }
+      };
+    f();
+    addEventListener("scroll", f, { passive: true });
+    return () => removeEventListener("scroll", f);
+  }, []);
   const first = courses[1]?.slug ?? courses[0]?.slug ?? "java-1";
   useEffect(() => {
     setBell(false);

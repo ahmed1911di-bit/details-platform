@@ -141,6 +141,7 @@ export default async function Root({ children }: { children: ReactNode }) {
       dir="rtl"
       data-theme={theme === "dark" || theme === "light" ? theme : undefined}
       className={`${latin.variable} ${arabic.variable} ${mono.variable} ${riyal.variable}`}
+      data-top=""
       suppressHydrationWarning
     >
       <body>

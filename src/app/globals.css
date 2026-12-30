@@ -9017,3 +9017,40 @@ details[open] > .sumx svg.i {
     background: var(--card);
   }
 }
+
+/* ---------- مكان الساعة في الآيفون: سفاري يلوّنه وأنت في أول الصفحة من خلفية html ---------- */
+@media (max-width: 809px) {
+  html {
+    --top: var(--bg);
+  }
+  html:has(main .ptop) {
+    --top: var(--soft);
+  }
+  html:has(main .hero3) {
+    --top: light-dark(#dcf3e9, #0f2430);
+  }
+  html:has(main :is(.ptop.crs, .lcol).cc0, main .cc0 .ptop.crs) {
+    --top: light-dark(#e0f5eb, #0e2c26);
+  }
+  html:has(main :is(.ptop.crs, .lcol).cc1, main .cc1 .ptop.crs) {
+    --top: light-dark(#ece8fe, #201a46);
+  }
+  html:has(main :is(.ptop.crs, .lcol).cc2, main .cc2 .ptop.crs) {
+    --top: light-dark(#e3ecfe, #152548);
+  }
+  html[data-top] {
+    background-color: var(--top);
+  }
+  /* القائمة الجانبية مفتوحة في أول الصفحة: لو ما رسمها سفاري فوق، ياخذ لونها على الأقل وما يبقى فاضي */
+  html[data-up] {
+    background-color: var(--card);
+  }
+  html[data-up] body::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    inset-inline: 0;
+    height: 120px;
+    background: var(--top);
+  }
+}

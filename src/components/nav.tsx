@@ -137,7 +137,8 @@ export function NavProgress() {
     const f = (e: MouseEvent) => {
       const a = (e.target as Element).closest?.("a");
       delete document.documentElement.dataset.back;
-      from.current = { url: here(), y: scrollY };
+      // القائمة الجانبية تنزّل الصفحة شوي وهي مفتوحة في أولها، فما نحسبها
+      from.current = { url: here(), y: scrollY - (Number(document.documentElement.dataset.up) || 0) };
       tab.current = !!a?.closest(".tabs,.fchips,.ptabs,.bktabs");
       if (
         !a ||

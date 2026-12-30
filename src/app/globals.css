@@ -496,6 +496,8 @@ svg.i {
   position: absolute;
   inset: 0;
   background: rgba(5, 8, 20, 0.55);
+}
+.drawer :is(.bk, .px, .mnh, .mnf) {
   touch-action: none;
 }
 .drawer .pn {
@@ -4696,6 +4698,11 @@ html:not([data-go]) .ptop + .wrap > :nth-child(n + 3):not(dialog) {
   :root:not([data-theme="light"]) .thm .tm {
     display: none;
   }
+}
+/* وقت تبديل الفاتح والداكن في الجوال: theme-fade.ts هو اللي يحرك الألوان */
+html[data-thm],
+html[data-thm] :is(*, *::before, *::after) {
+  transition: none !important;
 }
 ::view-transition-old(root),
 ::view-transition-new(root) {

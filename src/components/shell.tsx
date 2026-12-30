@@ -9,6 +9,7 @@ import type { IconName } from "./icons";
 import { ADMIN_GROUPS } from "@/lib/perms";
 import { lockAll, recheck } from "@/lib/offline";
 import { useTrap } from "./focus";
+import { themeFade } from "./theme-fade";
 import { useGlide } from "./glide";
 import { MenuGroup } from "./menu-group";
 import { PreviewBtn } from "./preview";
@@ -83,6 +84,7 @@ function Menu({
     root = useRef<HTMLDivElement>(null),
     r = useRouter();
   const from = useRef(path),
+    lift = useRef<() => void>(undefined),
     end = useRef(0),
     done = useRef(onClose);
   done.current = onClose;
@@ -121,7 +123,23 @@ function Menu({
   /* سفاري الجديد ما يرسم الأشياء المثبّتة ورا الساعة، بس يرسم اللي يمشي مع الصفحة. فالقائمة تمشي مع الصفحة وتبدأ
      من فوق الساعة: يمين لونها، ويسار الصفحة معتّمة. والصفحة ما تنسحب وهي مفتوحة، فتبقى مكانها */
   useLayoutEffect(() => {
-    const e = root.current!;
+    const e = root.current!,
+      html = document.documentElement,
+      // أول الصفحة: فوقها ما فيه صفحة، فسفاري ما يرسم شيء ورا الساعة. ننزّل الصفحة وننزل معها بنفس القدر: ما يتحرك شيء
+      // قدامه، بس يصير فوقها مكان تنرسم فيه القائمة
+      up = Math.max(0, UP - Math.round(scrollY));
+    const undo = () => {
+      if (!html.dataset.up) return;
+      html.style.paddingTop = "";
+      delete html.dataset.up;
+      scrollTo({ top: Math.max(0, scrollY - up), behavior: "instant" });
+    };
+    if (up) {
+      html.dataset.up = String(up);
+      html.style.paddingTop = `${up}px`;
+      scrollTo({ top: scrollY + up, behavior: "instant" });
+    }
+    lift.current = undo;
     e.style.top = `${Math.round(scrollY) - UP}px`;
     e.style.height = `${innerHeight + UP * 2}px`;
     // بعد ما تاخذ مكانها، وبدون ما يحرك المتصفح الصفحة عشان يوصل للزر
@@ -136,10 +154,13 @@ function Menu({
     return () => {
       removeEventListener("scroll", f);
       removeEventListener("resize", z);
+      undo();
     };
   }, []);
   useLayoutEffect(() => {
-    if (from.current !== path) root.current!.classList.add("pin");
+    if (from.current === path) return;
+    root.current!.classList.add("pin");
+    lift.current?.();
   }, [path]);
   useEffect(() => {
     if (from.current === path) return;
@@ -408,9 +429,9 @@ export function Header({
         r.dataset.theme = to;
       };
     // الألوان تتبدل بتلاشي خفيف بدل نقزة
-    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches)
-      document.startViewTransition(set);
-    else set();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) set();
+    else if (matchMedia("(pointer: coarse)").matches || !document.startViewTransition) themeFade(set);
+    else document.startViewTransition(set);
     document.cookie = `theme=${to};path=/;max-age=31536000;samesite=lax`;
   };
   const staff = me && me.role !== "student";

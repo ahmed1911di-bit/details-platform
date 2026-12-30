@@ -266,7 +266,7 @@ export default async function My() {
                     ? "اسأل من صفحة أي درس"
                     : qs.wait
                       ? `${questionsN(qs.wait)} بدون جواب للحين`
-                      : "كلها انجاوبت",
+                      : "وصلتك كل الأجوبة",
                 ],
                 [
                   "/notes",

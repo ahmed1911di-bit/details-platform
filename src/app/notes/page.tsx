@@ -4,7 +4,7 @@ import Link from "next/link";
 import { and, asc, eq, ilike, sql } from "drizzle-orm";
 import { CourseSearch } from "@/components/course-client";
 import { NoteRow } from "@/components/lesson";
-import { Bd, Empty, Ic, NeedLogin } from "@/components/ui";
+import { Bd, Empty, NeedLogin } from "@/components/ui";
 import { courses, db, items, notes, sections, itemOff } from "@/db";
 import { currentUser } from "@/lib/auth";
 export const metadata: Metadata = { title: "ملاحظاتي", robots: { index: false } };

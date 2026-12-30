@@ -3,7 +3,7 @@ import { and, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql, not } from 
 import { courses, db, items, mediaAssets, orders, waitlist, itemOff } from "@/db";
 import { freshTrees, publicTree, readiness } from "./content";
 import { env, siteUrl } from "./env";
-import { daysUntil, days, elements, fdate, today } from "./fmt";
+import { elements, today } from "./fmt";
 import { refreshAsset } from "./media";
 import { audience, notify, sendEmail, sendSms } from "./messaging";
 import { reconcile } from "./pay";

@@ -192,7 +192,7 @@ const p1 = await add({
   isFree: true,
   tags: ["Classes"],
 });
-const p2 = await add({
+await add({
   sectionId: c1,
   folderId: await fold(c1, 0),
   type: "video",

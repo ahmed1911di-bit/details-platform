@@ -36,15 +36,25 @@ export function ContactActs({ id, done }: { id: string; done: boolean }) {
   );
 }
 export function WaitRemove({ id }: { id: string }) {
-  const { run } = useAct();
+  const { run } = useAct(),
+    [del, setDel] = useState(false);
   return (
-    <button
-      type="button"
-      className="btn icon"
-      aria-label="شيله من القائمة"
-      onClick={() => void run(() => call("waitlistRemove", { id }), "انشال من القائمة")}
-    >
-      <Ic n="x" />
-    </button>
+    <>
+      <button type="button" className="btn icon" aria-label="شيله من القائمة" onClick={() => setDel(true)}>
+        <Ic n="x" />
+      </button>
+      {del && (
+        <Confirm
+          title="شيله من القائمة"
+          text="ما راح يوصله تنبيه لما تنزل المادة، وما نقدر نرجّعه."
+          yes="شيله"
+          onClose={() => setDel(false)}
+          onYes={() => {
+            setDel(false);
+            void run(() => call("waitlistRemove", { id }), "انشال من القائمة");
+          }}
+        />
+      )}
+    </>
   );
 }

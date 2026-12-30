@@ -1,7 +1,6 @@
 import { TabLinks } from "@/components/tabs";
 import { PageTop } from "@/components/pagetop";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { desc } from "drizzle-orm";
 import { Bd, Empty, Ic } from "@/components/ui";
 import { announcements, db } from "@/db";

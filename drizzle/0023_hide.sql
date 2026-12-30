@@ -2,9 +2,10 @@ ALTER TABLE "folders" ADD COLUMN "hidden" boolean DEFAULT false NOT NULL;--> sta
 ALTER TABLE "items" ADD COLUMN "hidden" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "sections" ADD COLUMN "hidden" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "study_plans" ADD COLUMN "hidden" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+-- kind::text: القيمة head انضافت في ترحيل سابق ضمن نفس العملية، وPostgreSQL 16 وأقدم ترفض استخدامها قبل ما تنحفظ
 CREATE FUNCTION section_off(sid uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
   SELECT coalesce((SELECT s.hidden OR (s.kind <> 'end' AND coalesce((SELECT h.hidden FROM sections h
-    WHERE h.course_id = s.course_id AND h.kind = 'head' AND h.position <= s.position
+    WHERE h.course_id = s.course_id AND h.kind::text = 'head' AND h.position <= s.position
     ORDER BY h.position DESC LIMIT 1), false)) FROM sections s WHERE s.id = sid), false)
 $$;
 --> statement-breakpoint

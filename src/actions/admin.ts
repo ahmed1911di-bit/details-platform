@@ -529,12 +529,20 @@ export const grant = action(
   async ({ userId, courseId, until }, user) => {
     const [u, c] = [await student(userId), await theCourse(courseId)];
     if (until < today()) throw bad("تاريخ النهاية لازم يكون قادم");
+    const refunded = sql`exists (select 1 from orders o where o.id = ${enrollments.orderId} and o.status = 'refunded')`;
     await db
       .insert(enrollments)
       .values({ userId, courseId, source: "grant", expiresOn: until })
       .onConflictDoUpdate({
         target: [enrollments.userId, enrollments.courseId],
-        set: { expiresOn: until, revokedAt: null, remindedAt: null },
+        set: {
+          expiresOn: until,
+          revokedAt: null,
+          remindedAt: null,
+          // رجعنا له فلوسه ثم فتحناها له: صارت منحة، وما تنحسب مدفوعة في التقارير
+          source: sql`case when ${refunded} then 'grant' else ${enrollments.source} end`,
+          orderId: sql`case when ${refunded} then null else ${enrollments.orderId} end`,
+        },
       });
     await audit(user, "منح صلاحية", `${who(u)} ← ${c.name} حتى ${fdate(until)}`);
     await notify([userId], "reply", `انفتحت لك ${c.name} حتى ${fdate(until)}`, `/courses/${c.slug}`);

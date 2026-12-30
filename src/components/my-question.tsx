@@ -20,7 +20,7 @@ export const askState = (q: { answer: string; status: string }) =>
   (q.status === "new" ? "wait" : q.answer.trim() ? "done" : "closed") as "wait" | "done" | "closed";
 const CHIP = {
   wait: ["warn", "clock", "ينتظر الجواب"],
-  done: ["ok", "check", "انجاوب"],
+  done: ["ok", "check", "وصل الجواب"],
   closed: ["", "check", "انقفل"],
 } as const;
 
@@ -75,7 +75,7 @@ export function QuestionCard({ q }: { q: MyQ }) {
       )}
       {s === "wait" && (
         <p className="sm mut" style={{ margin: 0 }}>
-          وصل للمدرّس. يوصلك إشعار لما يجاوب.
+          وصل للمدرّس. يوصلك إشعار إذا رد عليك.
         </p>
       )}
       {s === "closed" && (

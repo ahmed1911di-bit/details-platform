@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm";
 import { db, orders } from "@/db";
 import { safeEqual } from "@/lib/crypto";
 import { env, need } from "@/lib/env";
-import { applyRefund, reconcile, recordEvent, validCallback } from "@/lib/pay";
+import { hookText } from "@/lib/http";
+import { applyRefund, moyasarRefunded, reconcile, recordEvent, validCallback } from "@/lib/pay";
 
 /**
  * يستقبل نوعين من إشعارات Moyasar:
@@ -14,13 +15,21 @@ export async function POST(req: Request) {
   if (env.payment() !== "moyasar") return new Response(null, { status: 404 });
   const q = new URL(req.url).searchParams;
   const signedOrder = q.get("order");
-  const body = (await req.json().catch(() => ({}))) as {
+  const raw = await hookText(req);
+  if (raw === null) return new Response(null, { status: 413 });
+  let body: {
     id?: string;
     type?: string;
     secret_token?: string;
     data?: { id?: string; invoice_id?: string; status?: string; verification_code?: string };
-  };
-  let orderId: string | null = null;
+  } = {};
+  try {
+    body = JSON.parse(raw) ?? {};
+  } catch {
+    // إشعار الفاتورة يكفيه الرابط الموقّع
+  }
+  let orderId: string | null = null,
+    refunded: string | null = null;
   if (signedOrder) {
     if (!validCallback(signedOrder, q.get("t") ?? "")) return new Response(null, { status: 401 });
     orderId = signedOrder;
@@ -28,15 +37,18 @@ export async function POST(req: Request) {
     if (!body.secret_token || !safeEqual(body.secret_token, need("MOYASAR_WEBHOOK_SECRET")))
       return new Response(null, { status: 401 });
     const ref = body.data?.invoice_id;
-    if (body.type === "payment_refunded" && body.data?.id) {
-      const [o] = await db.select().from(orders).where(eq(orders.paymentRef, body.data.id));
-      if (o) await applyRefund(o, null);
-    }
+    if (body.type === "payment_refunded") refunded = body.data?.id ?? null;
     if (ref)
       orderId =
         (await db.select({ id: orders.id }).from(orders).where(eq(orders.providerRef, ref)))[0]?.id ?? null;
   }
   try {
+    if (refunded) {
+      const [o] = await db.select().from(orders).where(eq(orders.paymentRef, refunded));
+      // الجزئي ما يسحب المادة، ونسأل البوابة بدل ما نصدّق الإشعار
+      if (o?.provider === "moyasar" && o.status === "paid" && (await moyasarRefunded(refunded)))
+        await applyRefund(o, null);
+    }
     if (orderId) await reconcile(orderId);
   } catch (e) {
     console.error(e);

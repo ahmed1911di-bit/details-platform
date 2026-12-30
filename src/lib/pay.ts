@@ -14,6 +14,7 @@ import {
   refunds,
   terms,
   users,
+  type Tx,
 } from "@/db";
 import { bad } from "./api";
 import { audit } from "./audit";
@@ -203,6 +204,12 @@ export async function recordEvent(provider: string, eventId: string, type: strin
   await db.insert(paymentEvents).values({ provider, eventId, type, orderId }).onConflictDoNothing();
 }
 
+/** رجع المبلغ كامل عند Moyasar؟ */
+export async function moyasarRefunded(ref: string) {
+  const p = await moyasar<{ amount: number; refunded?: number }>("GET", `/payments/${ref}`);
+  return p.amount > 0 && (p.refunded ?? 0) >= p.amount;
+}
+
 /** استرداد كامل من البوابة ثم سحب الصلاحية */
 export async function refundOrder(
   orderId: string,
@@ -253,13 +260,14 @@ export async function applyRefund(o: Order, by: { id: string; name: string | nul
   ).catch(console.error);
 }
 
-/** يرجع الكوبون إذا كان صالح الآن. المادة تنفحص في couponFits */
+/** يرجع الكوبون إذا كان صالح الآن. المادة تنفحص في couponFits. tx: يحجز سطره عشان ما ياخذ آخر استخدام اثنين بنفس اللحظة */
 export const couponFits = (k: { courseIds: string[] }, courseId: string) =>
   !k.courseIds.length || k.courseIds.includes(courseId);
-export async function findCoupon(code: string, day: string) {
-  const [c] = await db.select().from(coupons).where(eq(coupons.code, code.trim().toUpperCase()));
+export async function findCoupon(code: string, day: string, tx?: Tx) {
+  const q = (tx ?? db).select().from(coupons).where(eq(coupons.code, code.trim().toUpperCase()));
+  const [c] = await (tx ? q.for("update") : q);
   if (!c || !c.active || c.expiresOn < day) return null;
-  const [{ n }] = await db.execute<{ n: number }>(
+  const [{ n }] = await (tx ?? db).execute<{ n: number }>(
     sql`select count(*)::int as n from orders where coupon_id = ${c.id} and (status in ('paid','refunded') or (status = 'pending' and created_at > now() - interval '1 hour'))`,
   );
   return n < c.maxUses ? c : null;

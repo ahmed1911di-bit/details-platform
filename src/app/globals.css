@@ -4409,6 +4409,8 @@ html:not([data-go]) .ptop + .wrap > :nth-child(n + 3):not(dialog) {
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+  /* مكان شريط التمرير محجوز، عشان ما تنزاح القائمة إذا انفتحت مجموعة وطالت */
+  scrollbar-gutter: stable;
 }
 @media (max-width: 860px) {
   .sidew {
@@ -6259,6 +6261,7 @@ input::-webkit-date-and-time-value {
   gap: 4px;
 }
 .ups .nm {
+  text-align: right;
   overflow-wrap: anywhere;
   font-weight: 600;
 }

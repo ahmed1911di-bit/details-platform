@@ -8,7 +8,6 @@ import {
   pendingReviews,
   progress,
   questions,
-  quizzes,
   users,
   type AnswerValue,
   type Tx,

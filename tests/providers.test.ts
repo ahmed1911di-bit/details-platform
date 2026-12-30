@@ -112,6 +112,15 @@ test("Moyasar: فشل الاسترداد يبقي الصلاحية، ونجاح�
   );
   assert.ok((await owned()).revokedAt);
 });
+test("Moyasar: إشعار استرداد جزئي أو قديم ما يسحب المادة، والكامل يسحبها بعد سؤال البوابة", async () => {
+  const p = { id: "pay_1", amount: 19900, currency: "SAR" };
+  reply = () => ({ ...p, status: "refunded", refunded: 5000 });
+  assert.equal(await pay.moyasarRefunded("pay_1"), false);
+  reply = () => ({ ...p, status: "paid", refunded: 0 });
+  assert.equal(await pay.moyasarRefunded("pay_1"), false);
+  reply = () => ({ ...p, status: "refunded", refunded: 19900 });
+  assert.equal(await pay.moyasarRefunded("pay_1"), true);
+});
 /* ---------- ستريم ---------- */
 /** ستريم وهمي بنفس أشكال الردود في docs.streampay.sa، وله ذاكرة */
 const S = {

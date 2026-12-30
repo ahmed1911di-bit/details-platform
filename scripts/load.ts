@@ -4,7 +4,18 @@
  * شغّلها على نسخة تجربة فيها نفس مواصفات الاستضافة، ومن جهاز ثاني غير الخادم.
  */
 import { and, eq, inArray, like } from "drizzle-orm";
-import { attempts, closeDb, courses, db, devices, enrollments, items, sessions, users } from "../src/db";
+import {
+  attempts,
+  closeDb,
+  courses,
+  db,
+  devices,
+  enrollments,
+  items,
+  quizzes,
+  sessions,
+  users,
+} from "../src/db";
 import { sha, token } from "../src/lib/crypto";
 import { addDays, today } from "../src/lib/fmt";
 
@@ -40,7 +51,11 @@ const [c] = await db
     .from(items)
     .where(and(eq(items.courseId, c.id), eq(items.status, "published"))),
   vids = live.filter((i) => i.type === "video" && i.mediaId),
-  quiz = live.find((i) => i.type === "quiz");
+  // التدريب التفاعلي ما له محاولة تتسلّم، فنختار اختبار عادي
+  drill = new Set(
+    (await db.select().from(quizzes).where(eq(quizzes.interactive, true))).map((x) => x.itemId),
+  ),
+  quiz = live.find((i) => i.type === "quiz" && !drill.has(i.id));
 await clean();
 const raws: string[] = [];
 for (let i = 0; i < N; i += 500) {

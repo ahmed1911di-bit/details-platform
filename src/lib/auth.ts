@@ -104,17 +104,22 @@ export function isStaff(u: { role: string } | null) {
 }
 export const allowed = (u: User | null, p: Perm) => can(u, p);
 
-/** نثق بترويسة الـ IP فقط من المنصة المستضيفة (TRUST_PROXY) */
+/**
+ * عنوان الزائر من الوسيط اللي قدام الموقع (TRUST_PROXY في .env.example).
+ * ترويسة Cloudflare يقدر أي أحد يكتبها، فما نقراها إلا إذا الموقع فعلًا خلفه. وفي X-Forwarded-For
+ * الوسيط يضيف العنوان الحقيقي في الأخير، واللي قبله ممكن يكون مزوّر.
+ */
 export async function clientInfo() {
   const h = await headers();
-  const trust = process.env.TRUST_PROXY !== "0";
-  const ip = trust
-    ? (h.get("cf-connecting-ip") ??
-      h.get("x-real-ip") ??
-      h.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      "0.0.0.0")
-    : "0.0.0.0";
-  const rawCity = h.get("x-vercel-ip-city") ?? h.get("cf-ipcity");
+  const trust = process.env.TRUST_PROXY ?? "1",
+    cf = trust === "cloudflare";
+  const ip =
+    (trust !== "0" &&
+      ((cf && h.get("cf-connecting-ip")) ||
+        h.get("x-real-ip") ||
+        h.get("x-forwarded-for")?.split(",").at(-1)?.trim())) ||
+    "0.0.0.0";
+  const rawCity = h.get("x-vercel-ip-city") ?? (cf ? h.get("cf-ipcity") : null);
   let city: string | null = null;
   try {
     city = rawCity ? decodeURIComponent(rawCity).slice(0, 60) : null;

@@ -122,7 +122,7 @@ export const sessions = pgTable(
     expiresAt: at("expires_at").notNull(),
     createdAt: created(),
   },
-  (t) => [index("sessions_user").on(t.userId)],
+  (t) => [index("sessions_user").on(t.userId), index("sessions_device").on(t.deviceId)],
 );
 
 export const loginEvents = pgTable(
@@ -770,6 +770,10 @@ export const orders = pgTable(
     index("orders_user").on(t.userId),
     index("orders_status").on(t.status, t.paidAt),
     index("orders_group").on(t.groupId),
+    index("orders_course").on(t.courseId),
+    index("orders_coupon").on(t.couponId),
+    index("orders_provider_ref").on(t.providerRef),
+    index("orders_payment_ref").on(t.paymentRef),
   ],
 );
 
@@ -815,7 +819,11 @@ export const enrollments = pgTable(
     remindedAt: at("reminded_at"),
     createdAt: created(),
   },
-  (t) => [uniqueIndex("enrollments_user_course").on(t.userId, t.courseId)],
+  (t) => [
+    uniqueIndex("enrollments_user_course").on(t.userId, t.courseId),
+    index("enrollments_course").on(t.courseId),
+    index("enrollments_order").on(t.orderId),
+  ],
 );
 
 /* ---------- نشاط الطالب ---------- */
@@ -832,7 +840,11 @@ export const progress = pgTable(
     completedAt: at("completed_at"),
     openedAt: at("opened_at").notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.itemId] }), index("progress_recent").on(t.userId, t.openedAt)],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.itemId] }),
+    index("progress_recent").on(t.userId, t.openedAt),
+    index("progress_item").on(t.itemId),
+  ],
 );
 
 export const favorites = pgTable(
@@ -1059,15 +1071,19 @@ export const notifications = pgTable(
   (t) => [index("notifications_user").on(t.userId, t.createdAt)],
 );
 
-export const pushSubscriptions = pgTable("push_subscriptions", {
-  endpoint: text("endpoint").primaryKey(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  p256dh: text("p256dh").notNull(),
-  auth: text("auth").notNull(),
-  createdAt: created(),
-});
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    endpoint: text("endpoint").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: created(),
+  },
+  (t) => [index("push_user").on(t.userId)],
+);
 
 export const auditLog = pgTable(
   "audit_log",

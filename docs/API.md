@@ -2,17 +2,17 @@
 
 Run `npm run docs:api` after you change an action. Do not edit by hand.
 
-Every row is `POST /api/a/<name>` with a JSON body. Success: 200 + JSON. Failure: `{ "error": "Arabic message" }` with 400, 401, 403, 404, 409, 415 or 429.
+Every row is `POST /api/a/<name>` with a JSON body. Success: 200 + JSON. Failure: `{ "error": "Arabic message" }` with 400, 401, 403, 404, 409, 413, 415 or 429.
 
 ## Auth
 
 | Action | Who | Input |
 |---|---|---|
 | `registerSend` | any | `signup` |
-| `register` | any | `signup.extend({ code: codeIn }` |
+| `register` | any | `signup.extend({ code: codeIn })` |
 | `login` | any | `{ id: identity, password: pass }` |
 | `loginSend` | any | `step2` |
-| `loginCode` | any | `step2.extend({ code: codeIn }` |
+| `loginCode` | any | `step2.extend({ code: codeIn })` |
 | `confirmDevice` | any | `{ ticket: string }` |
 | `forgotSend` | any | `{ id: identity }` |
 | `forgotCheck` | any | `{ id: identity, code: codeIn }` |
@@ -67,7 +67,7 @@ Shared shapes:
 | `profile` | user | `{ name: string.trim.min(2).max(80) }` |
 | `prefs` | user | `{ content: boolean, ann: boolean }` |
 | `deviceRemove` | user | `{ id }` |
-| `deleteAccount` | student | `{ confirm: literal(, { error: }) }` |
+| `deleteAccount` | student | `{ confirm: literal("حذف") }` |
 | `notifsRead` | user | `{ id: id.optional }` |
 | `pushOn` | user | `{ endpoint: url.max(1000).refine((u) => u.startsWith("https://") && PUSH_HOSTS.test(new URL(u).hostname)), p256dh: string.max(200), auth: string.max(100) }` |
 | `pushOff` | user | `{ endpoint: string.max(1000) }` |
@@ -82,6 +82,27 @@ Shared shapes:
 - `keysIn`: `object({ keys: array(vkey).max(1000) })`
 - `noteText`: `string.trim.min(1).max(1000)`
 - `reach`: `string.trim.max(200).transform((s, ctx) => { const via = s.includes("@") ? ("email" as const) : ("phone" as const), p = (via === "email" ? email : phone).safeParse(s)`
+
+## Student: question bank
+
+| Action | Who | Input |
+|---|---|---|
+| `bankStart` | user | `{ courseId: id, mode: enum(["ch", "mix", "scn", "bad", "saved"]), chs: array(number.int.min(0).max(99)).max(40).default([]), kinds: array(enum(QKINDS)).max(QKINDS.length).default([]), diffs: array(enum(DIFF_KEYS)).max(3).default([]), from: enum(["all", "top", "final"]).default("all"), n: number.int.min(1).max(400).default(15), minutes: number.int.min(1).max(300).nullable.default(null) }` |
+| `mistakeStart` | student | `{ courseId: id, key: string.max(60).default("") }` |
+| `bankExamStart` | user | `{ examId: id, minutes: number.int.min(1).max(300).nullable.default(null) }` |
+| `bankKeep` | user | `{ id, on: boolean }` |
+| `bankRetry` | user | `{ id }` |
+| `bankSave` | user | `{ id, at, ans: record(string.regex(/^\d{1,3}$/), answer).default({}) }` |
+| `bankCheck` | user | `{ id, i: at, value: answer }` |
+| `bankAgain` | user | `{ id, i: at }` |
+| `bankMark` | user | `{ id, i: at, me: record(string.regex(/^\d{1,2}$/), boolean).optional, rub: array(number.int.min(0).max(40)).max(41).optional }` |
+| `bankNoTimer` | user | `{ id }` |
+| `bankFinish` | user | `{ id, ans: record(string.regex(/^\d{1,3}$/), answer).default({}) }` |
+
+Shared shapes:
+
+- `id`: `uuid`
+- `at`: `number.int.min(0).max(500)`
 
 ## Admin: content
 
@@ -152,18 +173,48 @@ Shared shapes:
 - `mfName`: `string.trim.min(1).max(80)`
 - `how`: `{ interactive: boolean.default(false), timed: boolean.default(true), minutes: number.int.min(1).max(240).default(10), oneByOne: boolean.default(false) }`
 
+## Admin: question bank
+
+| Action | Who | Input |
+|---|---|---|
+| `bankQSave` | perm: bank | `{ id: id.optional, courseId: id, chapter, level: enum(LEVEL_KEYS).default("mid"), diff: enum(DIFF_KEYS).default("mid"), sources: array(string.trim.min(1).max(120)).max(12).default([]), inFinal: boolean.default(false), live: boolean.default(true), after: id.optional,...qBody }` |
+| `bankQBulk` | perm: bank | `{ courseId: id, ids, level: enum(LEVEL_KEYS).optional, diff: enum(DIFF_KEYS).optional, chapter: chapter.optional, live: boolean.optional, inFinal: boolean.optional, addSrc: string.trim.min(1).max(120).optional, delSrc: string.trim.min(1).max(120).optional }` |
+| `bankQCopy` | perm: bank | `{ courseId: id, id }` |
+| `bankQDelete` | perm: bank | `{ courseId: id, ids }` |
+| `bankToQuiz` | perm: bank | `{ courseId: id, itemId: id, ids }` |
+| `quizToBank` | perm: bank | `{ questionId: id, chapter, level: enum(LEVEL_KEYS).default("mid") }` |
+| `bankExamSave` | perm: bank | `{ id: id.optional, courseId: id, title: string.trim.min(1).max(200), kind: enum(["mock", "past"]), examKind: enum(EXAM_KINDS).optional, minutes: number.int.min(5).max(300), live: boolean, isFree: boolean, secs: secs.optional }` |
+| `bankExamDelete` | perm: bank | `{ id }` |
+| `bankToExam` | perm: bank | `{ courseId: id, examId: id, sec: number.int.min(0).max(19), ids }` |
+| `bankQMove` | perm: bank | `{ courseId: id, id, to: number.int.min(1).max(2000) }` |
+| `bankExamOrder` | perm: bank | `{ courseId: id, ids: array(id).max(300) }` |
+| `bankExamSet` | perm: bank | `{ id, live: boolean.optional, isFree: boolean.optional }` |
+| `bankExamCopy` | perm: bank | `{ id }` |
+| `bankCtl` | perm: bank | `{ courseId: id, hide: array(number.int.min(0).max(99)).max(60), order: array(number.int.min(0).max(99)).max(60), names: record(string.regex(/^\d{1,2}$/), string.trim.max(120)), off: array(enum(["mix", "past", "mock", "scn"])).max(4), note: string.trim.max(1000), free: array(number.int.min(0).max(99)).max(60) }` |
+| `bankFree` | perm: bank | `{ courseId: id, chs: array(number.int.min(0).max(99)).max(40) }` |
+| `picUp` | user | `{ b64: string.max(6_000_000) }` |
+| `codeTry` | user | `{...qBody, prompt: string.max(3000).default("") }` |
+| `bankImport` | perm: bank | `{ courseId: id, b64: string.max(14_000_000), save: boolean }` |
+
+Shared shapes:
+
+- `id`: `uuid`
+- `chapter`: `number.int.min(0).max(99).nullable`
+- `ids`: `array(id).min(1).max(1000)`
+- `secs`: `array( object({ t: string.trim.min(1).max(120), qs: array(tuple([id, number.min(0.25).max(100)])).max(150) })).min(1).max(20)`
+
 ## Admin: people, sales, settings
 
 | Action | Who | Input |
 |---|---|---|
-| `annAdd` | perm: announcements | `{ courseId: id.nullable, title: line, body: line(, 5000), pinned: boolean, membersOnly: boolean, notify: boolean }` |
-| `annSave` | perm: announcements | `{ id, pinned: boolean.optional, title: line.optional, body: line(, 5000).optional }` |
+| `annAdd` | perm: announcements | `{ courseId: id.nullable, title: line, body: line("اكتب نص الإعلان", 5000), pinned: boolean, membersOnly: boolean, notify: boolean }` |
+| `annSave` | perm: announcements | `{ id, pinned: boolean.optional, title: line.optional, body: line("اكتب نص الإعلان", 5000).optional }` |
 | `annDelete` | perm: announcements | `{ id }` |
-| `examDateSave` | perm: plans | `{ id: id.optional, courseId: id, name: line(, 80), day, time: hour, planId: id.nullable.default(null) }` |
+| `examDateSave` | perm: plans | `{ id: id.optional, courseId: id, name: line("اكتب اسم الاختبار", 80), day, time: hour, planId: id.nullable.default(null) }` |
 | `examDateDelete` | perm: plans | `{ id }` |
 | `planSave` | perm: plans | `{ id: id.optional, courseId: id, title: line, body: string.trim.max(10_000).default(""), steps: array(step).max(60).default([]), sectionId: id.nullable.default(null), ordered: boolean.default(false) }` |
 | `planDelete` | perm: plans | `{ id }` |
-| `askSave` | perm: questions | `{ id, body: line(, 1500), answer: string.trim.max(5000), status: enum(["new", "published", "archived"]) }` |
+| `askSave` | perm: questions | `{ id, body: line("اكتب السؤال", 1500), answer: string.trim.max(5000), status: enum(["new", "published", "archived"]) }` |
 | `askDelete` | perm: questions | `{ id }` |
 | `groupActivate` | perm: groups | `{ id }` |
 | `groupOpen` | perm: groups | `{ id, open: boolean }` |
@@ -178,8 +229,8 @@ Shared shapes:
 | `undo` | perm: home | `{ id }` |
 | `preview` | perm: home | `{ mode: enum(["member", "visitor", "off"]) }` |
 | `redo` | perm: home | `{ id }` |
-| `surveyAdd` | perm: surveys | `{ courseId: id, type: enum(["rating", "choice", "text"]), prompt: line(, 500), options: array(line).max(12).default([]) }` |
-| `surveyEdit` | perm: surveys | `{ id, prompt: line(, 500) }` |
+| `surveyAdd` | perm: surveys | `{ courseId: id, type: enum(["rating", "choice", "text"]), prompt: line("اكتب السؤال", 500), options: array(line).max(12).default([]) }` |
+| `surveyEdit` | perm: surveys | `{ id, prompt: line("اكتب السؤال", 500) }` |
 | `surveyDelete` | perm: surveys | `{ id }` |
 | `grant` | perm: students | `{ userId: id, courseId: id, until: day }` |
 | `revoke` | perm: students | `{ userId: id, courseId: id }` |
@@ -187,17 +238,17 @@ Shared shapes:
 | `logoutAll` | perm: students | `{ userId: id }` |
 | `deviceDrop` | perm: students | `{ userId: id, id }` |
 | `clearFlag` | perm: students | `{ userId: id }` |
-| `termAdd` | perm: terms | `{ name: line(, 80), startsOn: day, endsOn: day }` |
-| `termSave` | perm: terms | `{ id, name: line(, 80), startsOn: day, endsOn: day }` |
+| `termAdd` | perm: terms | `{ name: line("اكتب اسم الفصل", 80), startsOn: day, endsOn: day }` |
+| `termSave` | perm: terms | `{ id, name: line("اكتب اسم الفصل", 80), startsOn: day, endsOn: day }` |
 | `extendAll` | perm: terms | `{ courseId: id, until: day }` |
 | `extendOne` | perm: terms | `{ contact: string.trim.min(1), courseId: id, until: day }` |
-| `marketerSave` | perm: marketers | `{ id: id.optional, name: line(, 80), contact: string.trim.max(120).default(""), rate: number.int.min(0).max(100).default(0), note: string.trim.max(500).default(""), active: boolean.default(true) }` |
+| `marketerSave` | perm: marketers | `{ id: id.optional, name: line("اكتب اسم المسوّق", 80), contact: string.trim.max(120).default(""), rate: number.int.min(0).max(100).default(0), note: string.trim.max(500).default(""), active: boolean.default(true) }` |
 | `marketerDelete` | perm: marketers | `{ id }` |
 | `couponSave` | perm: coupons | `{ id,...couponBits }` |
 | `couponAdd` | perm: coupons | `{ code: string.trim.toUpperCase.regex(/^[A-Z0-9_-]{3,24}$/), type: enum(["pct", "amt"]), value: number.positive,...couponBits }` |
 | `couponToggle` | perm: coupons | `{ id, active: boolean }` |
 | `refund` | perm: refunds | `{ orderId: id, reason: line }` |
-| `assistantAdd` | perm: assistants | `{ name: line(, 80), contact: string.trim.min(1), perms }` |
+| `assistantAdd` | perm: assistants | `{ name: line("اكتب الاسم", 80), contact: string.trim.min(1), perms }` |
 | `assistantPerms` | perm: assistants | `{ userId: id, perms }` |
 | `assistantRemove` | perm: assistants | `{ userId: id }` |
 | `siteSave` | cfg | `{ heroTitle: opt(80).default(""), heroText: opt(300).default(""), showPath: boolean.default(true), teacher: opt(80), bio: opt(5000), aboutShort: opt(500), introMediaId: id.nullable, introAt: enum(["top", "own"]).default("top"), whatsapp: union([literal(""), phone]), askWhatsapp: union([literal(""), phone]).default(""), email: union([literal(""), email]), telegram: http, x: http }` |
@@ -210,9 +261,9 @@ Shared shapes:
 | `courseShow` | cfg | `{ id, hidden: boolean }` |
 | `courseDelete` | cfg | `{ id }` |
 | `courseSave` | cfg | `{ id, name: courseBits.name.optional, nameAr: courseBits.nameAr.optional, code: courseBits.code.optional, description: opt(600), price: number.min(0).max(10_000), groupUrl: http, alertsUrl: http.optional, introMediaId: id.nullable, groupPrice: number.min(1).max(10_000).nullable.default(null), groupMin: number.int.min(2).max(50).default(5), salePrice: number.min(1).max(10_000).nullable.default(null), saleUntil: iso.da …` |
-| `faqSave` | cfg | `{ faq: array({ q: line(, 300), a: line(, 2000) })).max(30) }` |
+| `faqSave` | cfg | `{ faq: array({ q: line("اكتب السؤال", 300), a: line("اكتب الجواب", 2000) })).max(30) }` |
 | `legalSave` | cfg | `{ terms: opt(30_000), privacy: opt(30_000), refund: opt(30_000), approved: boolean }` |
-| `testimonialAdd` | cfg | `{ text: line(, 600) }` |
+| `testimonialAdd` | cfg | `{ text: line("اكتب الرأي", 600) }` |
 | `testimonialDelete` | cfg | `{ id }` |
 | `contactDone` | perm: inbox | `{ id, done: boolean }` |
 | `contactDelete` | perm: inbox | `{ id }` |
@@ -227,6 +278,6 @@ Shared shapes:
 - `perms`: `array(enum(ASSIGNABLE.map((a) => a.key) as [string,...string[]])).max(20)`
 - `http`: `union([ literal(""), url.refine((u) => /^https:\/\//.test(u)), ])`
 - `link`: `string.trim.max(300).refine(okLink)`
-- `lines`: `array(object({ t: line(, 60), d: opt(200) })).max(8)`
+- `lines`: `array(object({ t: line("اكتب عنوان السطر", 60), d: opt(200) })).max(8)`
 - `sec`: `enum(HOME_KEYS)`
 - `homeZ`: `object({ site: object({ heroTitle: opt(80), heroText: opt(300), aboutShort: opt(500), introMediaId: id.nullable, introAt: enum(["top", "own"]) }), home: object({ bar: object({ on: boolean, text: opt(160), url: link, label: opt(30), until: union([literal(""), d`

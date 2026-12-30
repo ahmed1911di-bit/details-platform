@@ -9,7 +9,6 @@ import { Pics, Rich } from "@/components/qx";
 import { QTYPE } from "@/lib/labels";
 import { Bd, Empty, Ic } from "@/components/ui";
 import { answers, courses, db, items, pendingReviews, questions, users } from "@/db";
-import Link from "next/link";
 import { TabLinks } from "@/components/tabs";
 import { ago } from "@/lib/fmt";
 import { manual } from "@/lib/grade";

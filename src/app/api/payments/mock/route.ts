@@ -2,12 +2,14 @@ import { eq } from "drizzle-orm";
 import { db, orders } from "@/db";
 import { hmac, safeEqual } from "@/lib/crypto";
 import { env } from "@/lib/env";
+import { hookText } from "@/lib/http";
 import { recordEvent, settle } from "@/lib/pay";
 
 /** بوابة وهمية لبيئة التجربة فقط. ترسل إشعارًا موقّعًا مثل البوابة الحقيقية، وما تشتغل في الإنتاج. */
 export async function POST(req: Request) {
   if (env.payment() !== "mock") return new Response(null, { status: 404 });
-  const raw = await req.text();
+  const raw = await hookText(req);
+  if (raw === null) return new Response(null, { status: 413 });
   if (!safeEqual(req.headers.get("x-signature") ?? "", hmac(raw, "mock-webhook")))
     return new Response(null, { status: 401 });
   const { id, orderId, paid, method, amount } = JSON.parse(raw) as {

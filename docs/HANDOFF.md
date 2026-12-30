@@ -1,6 +1,8 @@
-# Backend handoff
+# Backend handoff: detailed notes
 
-Read this first: **this project is not frontend only.** The database, accounts, sessions, permissions, course content, quizzes, progress, orders, coupons, refunds and the whole admin panel already run on a real PostgreSQL backend inside the same Next.js app. Please do not rebuild them. What is missing is listed in section 2.
+Start with [FINAL_HANDOFF.md](FINAL_HANDOFF.md). This file is the longer companion: why things work the way they do, feature by feature. If the two differ, FINAL_HANDOFF and its five companions are newer (30 December 2026).
+
+**this project is not frontend only.** The database, accounts, sessions, permissions, course content, quizzes, progress, orders, coupons, refunds and the whole admin panel already run on a real PostgreSQL backend inside the same Next.js app. Please do not rebuild them. What is missing is listed in section 2.
 
 Stack: Next.js 16 (App Router), React 19, TypeScript, PostgreSQL with Drizzle, zod. The interface is Arabic, right to left.
 
@@ -110,7 +112,7 @@ The interface shows access states. It does not protect anything by itself.
 - Daily database backup and one tested restore. Back up uploaded media too.
 - `APP_ENV=production` refuses the test gateway and console messages, turns on HSTS and lets search engines in.
 - Load test on your host before exam week: `npm run test:load -- 200 60` (students, seconds). It creates temporary students, then deletes them. It refuses to run with `APP_ENV=production`. Run it from another machine.
-- Result on a 2-core machine that also ran the database and the test itself, with students who open a new page about every 4 seconds: 100 students, 95% of requests under 0.15 s. 200 students, under 1.6 s. 300 students, under 4.5 s. No errors in any run. Those are very active students, so real numbers per student are lower.
+- Last result (30 December 2026) on a 2-core machine that also ran the database and the test itself: 100 students, 95% of requests under 0.16 s. 200 students, under 1.8 s. No errors. Those are very active students, so real numbers per student are lower. An earlier run with 300 gave under 4.5 s.
 - One Node process does all the page rendering, so a faster core helps more than extra cores. To go further, move files to S3 and Bunny, then run more than one instance.
 - The course tree is shared in memory for 5 seconds (`TREE_CACHE_SECONDS`, 0 turns it off) and cleared on every admin edit. With several instances an edit can take up to 5 seconds to show on the others.
 

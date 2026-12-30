@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db, orders } from "@/db";
 import { env } from "@/lib/env";
+import { hookText } from "@/lib/http";
 import { applyRefund, reconcile, recordEvent } from "@/lib/pay";
 import { streamRefunded, streamSigned } from "@/lib/stream";
 
@@ -10,7 +11,8 @@ import { streamRefunded, streamSigned } from "@/lib/stream";
  */
 export async function POST(req: Request) {
   if (env.payment() !== "stream") return new Response(null, { status: 404 });
-  const raw = await req.text();
+  const raw = await hookText(req);
+  if (raw === null) return new Response(null, { status: 413 });
   if (!streamSigned(raw, req.headers.get("x-webhook-signature"))) return new Response(null, { status: 401 });
   let b: {
     event_type?: string;

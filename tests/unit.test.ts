@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { decodeHtml, embedHtml, isHtml, needsFrame } from "../src/lib/html";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gradeAnswer, isClose, normCode, normOutput } from "../src/lib/grade";
+import { gradeAnswer, isClose, normCode } from "../src/lib/grade";
 import { highlight } from "../src/lib/java";
 import { clock, count, parseClock, results, sar, sarText } from "../src/lib/fmt";
 import { readXlsx, writeCsv, writeXlsx } from "../src/lib/xlsx";

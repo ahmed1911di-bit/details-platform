@@ -29,20 +29,10 @@ import { can } from "@/lib/perms";
 import { audit } from "@/lib/audit";
 import { clock, elements, parseClock } from "@/lib/fmt";
 import { cleanCode } from "@/lib/java";
-import {
-  BADGE_KEYS,
-  blanksOf,
-  EXAM_FOLDERS,
-  EXAM_KINDS,
-  fileTitle,
-  QTYPE,
-  shortTitle,
-  type QType,
-} from "@/lib/labels";
-import { parseRow, Q_COLS } from "@/lib/quiz-import";
+import { BADGE_KEYS, EXAM_FOLDERS, EXAM_KINDS, fileTitle } from "@/lib/labels";
 import { deleteAsset, fileUrl, finishUpload, playbackUrl, refreshAsset, startUpload } from "@/lib/media";
 import { copyBank } from "@/lib/bank-copy";
-import { build, qBody, qPoints, spread, tidy } from "@/lib/question";
+import { build, qBody, qPoints, spread } from "@/lib/question";
 import { readSheet } from "@/lib/question-sheet";
 import { regrade } from "@/lib/quiz";
 import { getSettings, saveSetting } from "@/lib/settings";

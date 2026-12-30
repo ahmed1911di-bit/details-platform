@@ -47,13 +47,12 @@ import {
   mistakes,
   answers,
   mediaFolders,
-  sessions,
 } from "../src/db";
 import { hmac } from "../src/lib/crypto";
 import { hashPassword } from "../src/lib/password";
 import { addDays, today } from "../src/lib/fmt";
 import { BULK_COLS } from "../src/actions/content";
-import { readXlsx, writeXlsx } from "../src/lib/xlsx";
+import { writeXlsx } from "../src/lib/xlsx";
 
 const URL_ = process.env.SITE_URL ?? "http://localhost:3000";
 if (process.env.APP_ENV === "production") throw new Error("لا تشغل الاختبارات على الإنتاج");
@@ -613,6 +612,14 @@ test("الاسترداد يسحب الصلاحية، والسجل ما ينحذ�
   assert.equal((await admin.call("refund", { orderId: o.id, reason: "اختبار" })).status, 200);
   assert.equal((await c.call("video", { itemId: paid.id })).status, 403);
   assert.equal((await admin.call("refund", { orderId: o.id, reason: "اختبار" })).status, 400);
+  // نفتحها له بعد الاسترداد: منحة، وما تنحسب مدفوعة
+  const [u] = await db.select().from(users).where(eq(users.phone, p));
+  assert.equal(
+    (await admin.call("grant", { userId: u.id, courseId: c2.id, until: addDays(today(), 3) })).status,
+    200,
+  );
+  const [e] = await db.select().from(enrollments).where(eq(enrollments.userId, u.id));
+  assert.deepEqual([e.source, e.orderId, e.revokedAt], ["grant", null, null]);
   await assert.rejects(db.execute(sql`delete from audit_log`));
   await assert.rejects(db.execute(sql`update audit_log set action = 'x'`));
   const z = unzipSync(new Uint8Array(await (await admin.fetch("/api/export/sales")).arrayBuffer())),
@@ -797,11 +804,27 @@ test("المهام الدورية: نشر المجدول وإشعار واحد �
 });
 test("حذف الحساب يمسح البيانات الشخصية ويبقي الفاتورة", async () => {
   const [me] = await db.select().from(users).where(eq(users.phone, phone));
+  await db.execute(
+    sql`insert into bank_saves(user_id, question_id) select ${me.id}, id from questions limit 1`,
+  );
+  await db.execute(
+    sql`insert into plan_ticks(user_id, plan_id, step) select ${me.id}, id, 'x' from study_plans limit 1`,
+  );
   assert.equal((await student.call("deleteAccount", { confirm: "لا" })).status, 400);
   assert.equal((await student.call("deleteAccount", { confirm: "حذف" })).status, 200);
   const [u] = await db.select().from(users).where(eq(users.id, me.id));
   assert.ok(!u.name && !u.phone && !u.email && u.deletedAt);
   assert.equal((await db.select().from(orders).where(eq(orders.userId, me.id))).length, 1);
+  // كل جدول فيه user_id ما يبقى فيه شيء يخصه، غير اللي نحتاجه للحسابات
+  const left = await db.execute<{ t: string }>(
+    sql`select c.table_name as t from information_schema.columns c join information_schema.tables b using (table_schema, table_name) where c.table_schema = 'public' and c.column_name = 'user_id' and b.table_type = 'BASE TABLE'`,
+  );
+  for (const { t } of left.filter((x) => !["orders", "enrollments", "lesson_questions"].includes(x.t))) {
+    const [{ n }] = await db.execute<{ n: number }>(
+      sql`select count(*)::int as n from ${sql.identifier(t)} where user_id = ${me.id}`,
+    );
+    assert.equal(n, 0, t);
+  }
   assert.equal((await student.call("video", { itemId: paid.id })).status, 403);
 });
 test("ترويسات الأمان", async () => {
@@ -1677,7 +1700,7 @@ const see = async (c: Client, u: string) =>
 const NEEDS = await (async () => {
   const { readFile } = await import("node:fs/promises"),
     out: { name: string; need: string }[] = [];
-  for (const f of ["admin", "auth", "content", "student"])
+  for (const f of ["admin", "auth", "content", "student", "bank", "bank-admin"])
     for (const m of (await readFile(`src/actions/${f}.ts`, "utf8")).matchAll(
       /export const (\w+) = action\(\s*(?:"(\w+)"|([\w(]+))/g,
     ))
@@ -1685,7 +1708,7 @@ const NEEDS = await (async () => {
   return out;
 })();
 test("كل عملية بالموقع: الزائر والطالب والمساعد بدون صلاحية ما يوصلون لشيء مو لهم", async () => {
-  assert.ok(NEEDS.length > 110);
+  assert.equal(NEEDS.length, 193);
   const st = new Client(),
     helper = new Client(),
     ph = rnd();
@@ -3967,4 +3990,77 @@ test("التحكم بالبنك: إخفاء تشابتر وترتيبه واسم
     .limit(1);
   assert.equal(f.id, n.id);
   assert.equal((await admin.call("bankExamDelete", { id: n.id })).status, 200);
+});
+test("كوبون لمرة وحدة: طلاب بنفس اللحظة ما ياخذه إلا واحد، والطالب ما يبقى له إلا طلب واحد مفتوح", async () => {
+  const cs: Client[] = [];
+  for (let i = 0; i < 8; i++) {
+    cs.push(new Client());
+    await cs[i].login(rnd());
+  }
+  for (let n = 0; n < 6; n++) {
+    const code = `RACE${n}${Date.now() % 1e6}`,
+      [k] = await db
+        .insert(coupons)
+        .values({ code, type: "amt", value: 10000, expiresOn: "2090-01-01", maxUses: 1 })
+        .returning();
+    await db.execute(sql`delete from rate_limits`);
+    const r = await Promise.all(
+      cs.map((c) => c.call("checkout", { courseId: c2.id, code, expected: c2.price - 10000 })),
+    );
+    assert.equal(r.filter((x) => x.status === 200).length, 1, `جولة ${n}`);
+    assert.equal((await db.select().from(orders).where(eq(orders.couponId, k.id))).length, 1);
+  }
+  const one = new Client(),
+    ph = rnd();
+  await one.login(ph);
+  await Promise.all(
+    [1, 2, 3, 4].map(() => one.call("checkout", { courseId: c2.id, code: "", expected: c2.price })),
+  );
+  const [u] = await db.select().from(users).where(eq(users.phone, ph));
+  assert.equal(
+    (
+      await db
+        .select()
+        .from(orders)
+        .where(and(eq(orders.userId, u.id), eq(orders.status, "pending")))
+    ).length,
+    1,
+  );
+});
+test("حدود المحاولات: ترويسة IP مزوّرة ما تتجاوزها، وجهاز واحد ما يقفل حساب غيره", async () => {
+  await db.execute(sql`delete from rate_limits`);
+  const say = (h: Record<string, string>) =>
+    new Client().call(
+      "contactSend",
+      { topic: "سؤال", reply: rnd(), message: "رسالة اختبار للحدود" },
+      { origin: URL_, ...h },
+    );
+  const got: number[] = [];
+  for (let i = 0; i < 8; i++)
+    got.push(
+      (await say({ "cf-connecting-ip": `9.9.9.${i}`, "x-forwarded-for": `8.8.8.${i}, 1.1.1.1` })).status,
+    );
+  assert.deepEqual(got.slice(6), [429, 429]);
+  // 60 محاولة غلط من جهاز واحد: صاحب الحساب يدخل عادي من شبكته
+  const ph = rnd(),
+    owner = new Client();
+  await owner.login(ph);
+  for (let i = 0; i < 60; i++)
+    await new Client().call("login", { id: ph, password: "غلط" }, { origin: URL_, "x-real-ip": "7.7.7.7" });
+  const r = await owner.call("login", { id: ph, password: PASS }, { origin: URL_, "x-real-ip": "6.6.6.6" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  await db.execute(sql`delete from rate_limits`);
+});
+test("طلب بحجم كبير: مرفوض قبل ما ينقرأ كله، والحجم العادي يمشي", async () => {
+  const big = "a".repeat(9e6);
+  assert.equal((await visitor.call("login", { id: "0500000009", password: "x", big })).status, 413);
+  assert.equal((await visitor.call("bankImport", { b64: big })).status, 401);
+  // الصور وتجربة الكود: للي عنده صلاحية البنك أو الكويزات بس
+  const st = new Client();
+  await st.login(rnd());
+  assert.equal((await st.call("picUp", { b64: "iVBORw0KGgo=" })).status, 403);
+  assert.equal((await st.call("picUp", { b64: "a".repeat(5_900_000) })).status, 403, "حجم مسموح");
+  const hook = await fetch(`${URL_}/api/payments/mock`, { method: "POST", body: big });
+  assert.equal(hook.status, 413);
+  assert.notEqual((await admin.call("bankImport", { courseId: c2.id, b64: big, save: false })).status, 413);
 });

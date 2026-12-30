@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   attempts,
   bankRuns,
+  bankSaves,
   bankStats,
   courses,
   db,
@@ -513,6 +514,7 @@ export const mistakeCheck = action(
   "student",
   z.object({ questionId: id, value: answer }),
   async ({ questionId, value }, user) => {
+    await limit(`bank:${user.id}`, 90, 60); // ممكن يشغّل الكود على Java
     const [m] = await db
       .select()
       .from(mistakes)
@@ -615,6 +617,7 @@ export const drillCheck = action(
   "user",
   z.object({ itemId: id, questionId: id, value: answer }),
   async ({ itemId, questionId, value }, user) => {
+    await limit(`bank:${user.id}`, 90, 60);
     const [ask] = await db
       .select()
       .from(questions)
@@ -831,46 +834,59 @@ export const checkout = action(
       throw bad("دفعت ضمن مجموعة، والمادة تنفتح لك أول ما تتفعل");
     await sellable(c);
     const g = group ? await joinable(group, c.id, term.id) : null;
-    // محاولاتي السابقة غير المدفوعة ما تحجز من حد الكوبون
-    const old = await db
-      .update(orders)
-      .set({ status: "failed" })
-      .where(and(eq(orders.userId, user.id), eq(orders.courseId, c.id), eq(orders.status, "pending")))
-      .returning({ provider: orders.provider, providerRef: orders.providerRef });
+    const { o, old, total } = await db.transaction(async (tx) => {
+      // طلبات نفس الطالب ورا بعض، وسطر الكوبون محجوز: ضغطتين أو طالبين بنفس اللحظة ما يتجاوزون الحد
+      await tx.execute(sql`select id from users where id = ${user.id} for update`);
+      // محاولاتي السابقة غير المدفوعة ما تحجز من حد الكوبون
+      const old = await tx
+        .update(orders)
+        .set({ status: "failed" })
+        .where(and(eq(orders.userId, user.id), eq(orders.courseId, c.id), eq(orders.status, "pending")))
+        .returning({ provider: orders.provider, providerRef: orders.providerRef });
+      const k = code && !g ? await findCoupon(code, today(), tx) : null;
+      if (code && !g && !k) throw bad(COUPON_BAD);
+      if (k && !couponFits(k, c.id)) throw bad(await couponFor(k));
+      const price = priceNow(c),
+        discount = g ? Math.max(0, price - g.price) : k ? discountOf(price, k) : 0,
+        total = price - discount;
+      if (total !== expected) throw new ApiError(409, "تغيّر السعر. حدّث الصفحة وراجع المبلغ قبل الدفع.");
+      if (total > 0 && total < 100) throw bad(COUPON_BAD);
+      const [o] = await tx
+        .insert(orders)
+        .values({
+          userId: user.id,
+          courseId: c.id,
+          termId: term.id,
+          couponId: k?.id,
+          groupId: g?.id,
+          price,
+          discount,
+          total,
+          provider: total ? env.payment() : "free",
+        })
+        .returning();
+      return { o, old, total };
+    });
     await Promise.all(old.map(dropCheckout));
-    const k = code && !g ? await findCoupon(code, today()) : null;
-    if (code && !g && !k) throw bad(COUPON_BAD);
-    if (k && !couponFits(k, c.id)) throw bad(await couponFor(k));
-    const price = priceNow(c),
-      discount = g ? Math.max(0, price - g.price) : k ? discountOf(price, k) : 0,
-      total = price - discount;
-    if (total !== expected) throw new ApiError(409, "تغيّر السعر. حدّث الصفحة وراجع المبلغ قبل الدفع.");
-    if (total > 0 && total < 100) throw bad(COUPON_BAD);
-    const [o] = await db
-      .insert(orders)
-      .values({
-        userId: user.id,
-        courseId: c.id,
-        termId: term.id,
-        couponId: k?.id,
-        groupId: g?.id,
-        price,
-        discount,
-        total,
-        provider: total ? env.payment() : "free",
-      })
-      .returning();
     if (!total) {
       await settle(o.id, null, "كوبون");
       return { url: `/checkout/result?order=${o.id}` };
     }
+    let url: string;
     try {
-      return { url: await createCheckout(o, c.name) };
+      url = await createCheckout(o, c.name);
     } catch (e) {
       console.error(e);
       await db.update(orders).set({ status: "failed" }).where(eq(orders.id, o.id));
       throw new ApiError(502, "بوابة الدفع ما ردّت. ما انخصم منك شيء، حاول مرة ثانية.");
     }
+    // بدأ الدفع من صفحة ثانية قبل ما يجهز هذا الرابط: نقفله عشان ما يبقى رابطين شغّالين
+    const [now] = await db.select().from(orders).where(eq(orders.id, o.id));
+    if (now.status === "failed") {
+      await dropCheckout(now);
+      throw new ApiError(409, "فتحت الدفع من صفحة ثانية. كمّل منها، أو حدّث هذه الصفحة.");
+    }
+    return { url };
   },
 );
 /** ينشئ رابط مجموعة. لكل طالب رابط واحد مفتوح لكل مادة */
@@ -952,6 +968,8 @@ export const deleteAccount = action(
         bankStats,
         htmlStates,
         watchDays,
+        planTicks,
+        bankSaves,
         mistakes,
         notifications,
         pushSubscriptions,

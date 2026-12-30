@@ -1,13 +1,13 @@
 # منصة ديتيلز
 
-منصة شروحات Java: موقع الطالب، ولوحة تحكم من 18 صفحة، ودفع، وفيديو محمي.
+منصة شروحات Java: موقع الطالب، ولوحة تحكم كاملة، ودفع، وفيديو محمي.
 Next.js 16 + TypeScript + PostgreSQL (Drizzle).
 
-**لمبرمج الباك إند:** ابدأ من [docs/HANDOFF.md](docs/HANDOFF.md)، وكل العمليات في [docs/API.md](docs/API.md).
+**للمبرمج:** ابدأ من [docs/FINAL_HANDOFF.md](docs/FINAL_HANDOFF.md)، وقائمة شغلك مرتبة في [docs/DEVELOPER_TODO.md](docs/DEVELOPER_TODO.md).
 
 ## التشغيل على جهازك
 
-المتطلبات: Node 22 أو أحدث، وPostgreSQL، وffmpeg (للفيديو المحلي).
+المتطلبات: Node 22 أو أحدث، وPostgreSQL 16 أو 17، وffmpeg (للفيديو المحلي).
 
 ```bash
 cp .env.example .env      # عبّ DATABASE_URL و SESSION_SECRET و CRON_SECRET و ADMIN_PHONE
@@ -55,7 +55,7 @@ docker compose up -d --build
 
 `APP_ENV=production` يرفض بوابة الدفع الوهمية والرسائل الوهمية. `APP_ENV=staging` لبيئة التجربة، ويمنع محركات البحث.
 
-خلف Cloudflare أو Vercel تنقرأ المدينة وعنوان IP من ترويساتهم. إذا الموقع مكشوف بدون وسيط ضع `TRUST_PROXY=0`.
+عنوان الزائر ينقرأ من `X-Real-IP` (Railway وVercel وCaddy). إذا الموقع خلف Cloudflare ضع `TRUST_PROXY=cloudflare`، وإذا مكشوف بدون وسيط ضع `TRUST_PROXY=0`. القيمة الغلط تضعف حدود المحاولات.
 
 ## الاختبارات
 
@@ -74,18 +74,7 @@ npm run test:e2e          # معايير القبول عبر HTTP (على بيئ
 - `src/lib/` الدخول، والدفع `pay.ts`، والفيديو والملفات `media.ts`، والتصحيح `grade.ts`، والمهام الدورية `jobs.ts`
 - `src/app/` الصفحات، و`src/components/` المكونات
 
-### الجداول
-
-| المجموعة    | الجداول                                                                                                                     |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------- |
-| الحسابات    | users, staff_permissions, devices, sessions, login_events, otp_codes, rate_limits                                           |
-| المحتوى     | courses, sections, folders, items, media_assets, item_files, timestamps, java_files, past_exams, exam_videos                |
-| الاختبارات  | quizzes, questions, attempts, answers, pending_reviews, mistakes                                                            |
-| بنك الأسئلة | questions (بـ course_id بدل item_id), pics, bank_exams, bank_runs, bank_stats                                               |
-| الشراء      | terms, coupons, orders, payment_events, refunds, enrollments                                                                |
-| النشاط      | progress, favorites, notes, watch_days, replay_events (بدون أي ربط بالطالب)                                                 |
-| التواصل     | announcements, study_plans, exam_dates, survey_questions, survey_responses, testimonials, notifications, push_subscriptions |
-| الإدارة     | audit_log (قاعدة البيانات ترفض تعديله أو حذفه), settings                                                                    |
+الجداول وعلاقاتها وقواعد العمل في [docs/DATABASE_AND_API.md](docs/DATABASE_AND_API.md).
 
 ## الخطوط
 

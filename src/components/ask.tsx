@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { clock } from "@/lib/fmt";
+import { splitTitle } from "@/lib/labels";
 import { call, toast } from "./client";
 import { playerNow, seekTo } from "./player";
 import { Bd, Ic } from "./ui";
@@ -44,20 +45,14 @@ export function AskBox({
     q = text.trim();
   const send = async () => {
     if (q.length < 3) return toast("اكتب سؤالك أول", true);
-    const link = `${location.origin}/lesson/${itemId}${at ? `?t=${at}` : ""}`;
-    const msg = [
-      `أهلًا، عندي سؤال في مادة ${course}`,
-      `القسم: ${section}`,
-      `الدرس: ${lesson}`,
-      at !== null && `الدقيقة: ${clock(at)}`,
-      "",
-      "سؤالي:",
-      q,
-      "",
-      link,
-    ]
-      .filter((x) => x !== false)
-      .join("\n");
+    // رسالة قصيرة: المادة والدقيقة، ثم الدرس، ثم السؤال. الرابط موجود مع السؤال في لوحة التحكم
+    const ch = splitTitle(section).chapter,
+      msg = [
+        `سؤال في ${course}${at === null ? "" : `، الدقيقة ${clock(at)}`}`,
+        `${ch && !/chapter/i.test(lesson) ? `${ch} · ` : ""}${lesson}`,
+        "",
+        q,
+      ].join("\n");
     // نفتح واتساب مع الضغطة نفسها، وإلا المتصفح يمنع النافذة
     if (whatsapp)
       window.open(`https://wa.me/${whatsapp}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
@@ -109,7 +104,7 @@ export function AskBox({
       {sent && !text && (
         <div className="alert ok sm" role="status">
           <Ic n="check" />
-          <span style={{ flex: 1 }}>وصل سؤالك، ويوصلك إشعار لما ينجاوب.</span>
+          <span style={{ flex: 1 }}>وصل سؤالك، ويوصلك إشعار إذا رد عليك المدرّس.</span>
           <Link className="btn s" href="/questions">
             أسئلتي
           </Link>

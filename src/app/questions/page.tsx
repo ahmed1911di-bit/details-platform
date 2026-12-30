@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, desc, eq, sql, ne, not } from "drizzle-orm";
+import { and, desc, eq, ne, not } from "drizzle-orm";
 import { PageTop } from "@/components/pagetop";
 import { askState, QuestionCard } from "@/components/my-question";
 import { TabLinks } from "@/components/tabs";
@@ -44,7 +44,7 @@ export default async function MyQuestions({ searchParams }: { searchParams: Prom
         title="أسئلتي"
         sub={
           all.length
-            ? `${questionsN(all.length)}، انجاوب منها ${done.length}.`
+            ? `${questionsN(all.length)}، ${done.length ? `وصل جواب ${done.length} منها` : "وما وصل جواب للحين"}.`
             : "كل سؤال ترسله من صفحة الدرس تلقاه هنا مع جوابه."
         }
       />
@@ -55,7 +55,7 @@ export default async function MyQuestions({ searchParams }: { searchParams: Prom
               label="حالة السؤال"
               list={[
                 { href: "/questions", label: `الكل (${all.length})`, on: s !== "done" && s !== "wait" },
-                { href: "/questions?s=done", label: `انجاوبت (${done.length})`, on: s === "done" },
+                { href: "/questions?s=done", label: `وصل جوابها (${done.length})`, on: s === "done" },
                 { href: "/questions?s=wait", label: `تنتظر الجواب (${wait.length})`, on: s === "wait" },
               ]}
             />
@@ -65,10 +65,10 @@ export default async function MyQuestions({ searchParams }: { searchParams: Prom
           ))}
           {!list.length &&
             (all.length ? (
-              <Empty>{s === "done" ? "ما انجاوب شيء منها للحين." : "كل أسئلتك انجاوبت."}</Empty>
+              <Empty>{s === "done" ? "ما وصل جواب للحين." : "ما عندك سؤال ينتظر الجواب."}</Empty>
             ) : (
               <Empty>
-                <p>ما أرسلت أسئلة للحين. افتح أي درس واكتب سؤالك تحته، ويوصلك إشعار لما ينجاوب.</p>
+                <p>ما أرسلت أسئلة للحين. افتح أي درس واكتب سؤالك تحته، ويوصلك إشعار إذا رد عليك المدرّس.</p>
                 <Link className="btn pri" href="/my">
                   افتح لوحتي
                 </Link>

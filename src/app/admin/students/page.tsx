@@ -4,7 +4,7 @@ import { Search } from "@/components/admin/forms";
 import { Denied, guard, Title } from "@/components/admin/guard";
 import { Bd, Empty, Ic } from "@/components/ui";
 import { db, users } from "@/db";
-import { ago, count, num, today } from "@/lib/fmt";
+import { ago, count, today } from "@/lib/fmt";
 export const metadata = { title: "الطلاب" };
 const N = 50;
 export default async function Page({

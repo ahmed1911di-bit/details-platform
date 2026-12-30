@@ -14,15 +14,20 @@ function settle(d: HTMLElement) {
   l.forEach((x) => (x.scrollLeft = 1));
   requestAnimationFrame(() => l.forEach((x) => (x.scrollLeft = 0)));
 }
-/** كل اللي تحت القسم وظاهر على الشاشة: يتحرك معه. الثابت على الشاشة (شريط الدرس) ما نلمسه */
+/**
+ * كل اللي تحت القسم وظاهر على الشاشة: يتحرك معه. الثابت على الشاشة (شريط الدرس) ما نلمسه، ولا اللي جنبه
+ * (المحتوى جنب قائمة الإدارة). والقائمة الجانبية ما تلمس الصفحة اللي وراها، وإلا تغيّر لون قلاس الهيدر في الآيفون
+ */
+const ALONE = ".drawer,.sidew";
 const FIXED = ".lbar,.qbar,.abar,.pvbar,.rbb";
 function under(d: Element, reach: number) {
-  const l: HTMLElement[] = [];
-  for (let n: Element | null = d; n && n !== document.body; n = n.parentElement)
+  const l: HTMLElement[] = [],
+    end = d.getBoundingClientRect().bottom - 2;
+  for (let n: Element | null = d; n && n !== document.body && !n.matches(ALONE); n = n.parentElement)
     for (let s = n.nextElementSibling; s; s = s.nextElementSibling) {
       if (!(s instanceof HTMLElement) || s.matches("script,style,dialog") || s.matches(FIXED)) continue;
       const r = s.getBoundingClientRect();
-      if (!r.height || r.top > innerHeight + reach || r.bottom < -reach) continue;
+      if (!r.height || r.top < end || r.top > innerHeight + reach || r.bottom < -reach) continue;
       if (getComputedStyle(s).position === "fixed" || s.querySelector(FIXED)) continue;
       l.push(s);
     }
@@ -45,7 +50,7 @@ export function glide(
 ) {
   const dpr = Math.max(1, Math.round(devicePixelRatio)),
     snap = (x: number) => Math.round(x * dpr) / dpr,
-    foot = d.closest("dialog") ? null : document.querySelector<HTMLElement>("body>.foot"),
+    foot = d.closest(`dialog,${ALONE}`) ? null : document.querySelector<HTMLElement>("body>.foot"),
     c = getComputedStyle(d),
     num = (k: string) => parseFloat(c.getPropertyValue(k)) || 0,
     margin = num("margin-bottom"),
@@ -141,7 +146,7 @@ export function slideTo(d: HTMLDetailsElement, open: boolean) {
   }
   let from = tall(d);
   // ضغط وهي تتحرك: نكمل من نفس المكان
-  const foot = LIVE.has(d) ? document.querySelector("body>.foot") : null,
+  const foot = LIVE.has(d) && !d.closest(ALONE) ? document.querySelector("body>.foot") : null,
     foot0 = foot && pageTop(foot);
   LIVE.get(d)?.();
   d.classList.toggle("closing", !open);

@@ -248,12 +248,15 @@ export const login = action(
       all = `login-all:${value}`,
       net = `login-ip:${ip}`;
     // نعد المحاولة قبل المقارنة، ونرجّعها إذا كانت صحيحة
-    const [a, b, c] = [
-      await hit(near, PASS_TRIES, LOCK_MIN * 60),
-      await hit(all, 50, 3600),
-      await hit(net, 150, 3600),
-    ];
-    for (const r of [a, b, c]) if (!r.ok) throw locked(r.left);
+    // الجهاز المقفل ما تنعد محاولاته على الحساب كله، عشان ما يقفله أحد على صاحبه
+    for (const [key, max, sec] of [
+      [near, PASS_TRIES, LOCK_MIN * 60],
+      [net, 150, 3600],
+      [all, 50, 3600],
+    ] as const) {
+      const r = await hit(key, max, sec);
+      if (!r.ok) throw locked(r.left);
+    }
     const u = await by(via, value),
       hash = u && (await hashOf(u.id));
     if (!(await checkPassword(password, hash)) || !u || !hash)

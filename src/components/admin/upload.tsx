@@ -164,7 +164,7 @@ export function UploadBox({
       {jobs.map((j) => (
         <div key={j.k} style={{ marginTop: 10 }}>
           <div className="row sm">
-            <bdi style={{ flex: 1, overflowWrap: "anywhere" }}>{j.name}</bdi>
+            <bdi style={{ flex: 1, overflowWrap: "anywhere", textAlign: "right" }}>{j.name}</bdi>
             {j.err ? (
               <span className="err">{j.err}</span>
             ) : (

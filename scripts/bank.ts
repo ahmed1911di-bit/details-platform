@@ -4,18 +4,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { and, asc, eq, gte, ilike, sql } from "drizzle-orm";
-import {
-  bankExams,
-  courses,
-  db,
-  dividers,
-  folders,
-  items,
-  mediaAssets,
-  questions,
-  sections,
-  settings,
-} from "../src/db";
+import { bankExams, courses, db, dividers, folders, items, questions, sections, settings } from "../src/db";
 
 type Data = {
   free: number[];

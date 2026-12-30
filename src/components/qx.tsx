@@ -2,7 +2,6 @@
 import { useState, type ReactNode } from "react";
 import type { AnswerValue } from "@/db/schema";
 import type { Fig, Imgs } from "@/lib/bank-types";
-import { highlight } from "@/lib/java";
 import { runs } from "@/lib/runs";
 import { inset, paint } from "./blanks";
 import { toast } from "./client";

@@ -57,6 +57,8 @@ const out = async () => {
   window.location.replace("/");
 };
 type L = [href: string, icon: IconName, label: string];
+/** كم تطلع القائمة فوق الشاشة وتحتها، عشان تغطي مكان الساعة. نفس الرقم في .drawer */
+const UP = 120;
 /** قائمة الثلاث خطوط: مقسّمة أقسام. للإدارة تبويبين: لوحة التحكم، والموقع */
 function Menu({
   me,
@@ -87,13 +89,13 @@ function Menu({
   /** القائمة تنسحب لحظة الضغط، ما تنتظر الصفحة. go: يلحق شريط التحديد يتحرك وهي طالعة */
   const shut = (go = false) => {
     if (end.current) return;
-    const p = root.current?.querySelector<HTMLElement>(".pn"),
+    const p = root.current?.querySelectorAll<HTMLElement>(".pn,.px"),
       b = root.current?.querySelector<HTMLElement>(".bk"),
       fin = () => {
         clearTimeout(end.current);
         done.current();
       };
-    if (!p || !b || matchMedia("(prefers-reduced-motion: reduce)").matches) return fin();
+    if (!p?.length || !b || matchMedia("(prefers-reduced-motion: reduce)").matches) return fin();
     const o = {
       duration: 250,
       delay: go ? 70 : 0,
@@ -101,14 +103,10 @@ function Menu({
       fill: "both",
     } as const;
     root.current!.classList.add("out");
-    root.current!.animate(
-      [
-        { backgroundColor: getComputedStyle(root.current!).backgroundColor },
-        { backgroundColor: "rgba(5,8,20,0)" },
-      ],
-      o,
-    );
-    p.animate([{ transform: "none" }, { transform: "translateX(102%)" }], o).onfinish = fin;
+    b.animate([{ opacity: getComputedStyle(b).opacity }, { opacity: 0 }], o);
+    p.forEach((e) => {
+      e.animate([{ transform: "none" }, { transform: "translateX(102%)" }], o).onfinish = fin;
+    });
     end.current = window.setTimeout(fin, 1200);
   };
   // الصفحة نفتحها بعد ما تبدأ حركة القائمة، عشان تجهيزها ما يقطع الحركة
@@ -120,6 +118,29 @@ function Menu({
     shut(true);
     requestAnimationFrame(() => requestAnimationFrame(() => r.push(h)));
   };
+  /* سفاري الجديد ما يرسم الأشياء المثبّتة ورا الساعة، بس يرسم اللي يمشي مع الصفحة. فالقائمة تمشي مع الصفحة وتبدأ
+     من فوق الساعة: يمين لونها، ويسار الصفحة معتّمة. والصفحة ما تنسحب وهي مفتوحة، فتبقى مكانها */
+  useLayoutEffect(() => {
+    const e = root.current!;
+    e.style.top = `${Math.round(scrollY) - UP}px`;
+    e.style.height = `${innerHeight + UP * 2}px`;
+    // بعد ما تاخذ مكانها، وبدون ما يحرك المتصفح الصفحة عشان يوصل للزر
+    e.querySelector<HTMLElement>(".mnh button")?.focus({ preventScroll: true });
+    // لو تحركت الصفحة تحتها (انفتحت صفحة ثانية): نثبّتها على الشاشة
+    const pin = () => e.classList.add("pin"),
+      y = scrollY,
+      f = () => Math.abs(scrollY - y) > 2 && pin(),
+      z = () => (e.style.height = `${innerHeight + UP * 2}px`);
+    addEventListener("scroll", f, { passive: true });
+    addEventListener("resize", z);
+    return () => {
+      removeEventListener("scroll", f);
+      removeEventListener("resize", z);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (from.current !== path) root.current!.classList.add("pin");
+  }, [path]);
   useEffect(() => {
     if (from.current === path) return;
     from.current = path;
@@ -181,11 +202,13 @@ function Menu({
   return (
     <div className="drawer open" ref={root}>
       <div className="bk" onClick={() => shut()} />
+      {/* لون القائمة يكمل فوقها ورا الساعة، وتحتها ورا شريط سفاري */}
+      <i className="px" aria-hidden="true" />
       <nav className="pn" aria-label="القائمة">
         <div className="mnh">
           <Logo sm />
           <span className="sp" />
-          <button type="button" className="btn icon" onClick={() => shut()} aria-label="إغلاق" autoFocus>
+          <button type="button" className="btn icon" onClick={() => shut()} aria-label="إغلاق">
             <Ic n="x" />
           </button>
         </div>
@@ -409,19 +432,21 @@ export function Header({
       )}
       <header className="hd">
         <div className="wrap">
-          <button
-            type="button"
-            className="btn icon mb bell"
-            onClick={() => setOpen(true)}
-            aria-label={`القائمة${news ? `، ${news} بانتظارك في لوحة التحكم` : ""}`}
-            aria-expanded={open}
-          >
-            <Ic n="menu" />
-            {news > 0 && <em>{news > 99 ? "99+" : news}</em>}
-          </button>
-          <Link href="/" className="logo" aria-label="ديتيلز — الرئيسية">
-            <Logo />
-          </Link>
+          <div className="hdm">
+            <button
+              type="button"
+              className="btn icon mb bell"
+              onClick={() => setOpen(true)}
+              aria-label={`القائمة${news ? `، ${news} بانتظارك في لوحة التحكم` : ""}`}
+              aria-expanded={open}
+            >
+              <Ic n="menu" />
+              {news > 0 && <em>{news > 99 ? "99+" : news}</em>}
+            </button>
+            <Link href="/" className="logo" aria-label="ديتيلز — الرئيسية">
+              <Logo />
+            </Link>
+          </div>
           <nav className="nav" aria-label="القائمة الرئيسية">
             {nav.map(([h, l, m]) => (
               <Link key={m} href={h} className={on(m) ? "on" : ""} aria-current={on(m) ? "page" : undefined}>

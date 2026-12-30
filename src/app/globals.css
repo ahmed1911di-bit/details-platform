@@ -360,6 +360,10 @@ svg.i {
   border: 1px solid var(--line);
   box-shadow: 0 10px 30px light-dark(rgba(24, 34, 90, 0.1), rgba(0, 0, 0, 0.35));
 }
+
+.hdm {
+  display: contents;
+}
 .hd .wrap {
   display: flex;
   align-items: center;
@@ -466,14 +470,24 @@ svg.i {
 .mb {
   display: none;
 }
-/* لون التعتيم على .drawer نفسه مو على اللي داخله: سفاري الجديد يلون شريط الساعة من لون العنصر الثابت
-   اللي يلمس أعلى الشاشة، وبدونه تبان الصفحة فوق القائمة */
+/* تمشي مع الصفحة (absolute) وتطلع فوق الشاشة 120px. السبب في shell.tsx */
 .drawer {
-  position: fixed;
-  inset: 0;
+  position: absolute;
+  inset-inline: 0;
   z-index: 80;
   display: none;
-  background-color: rgba(5, 8, 20, 0.55);
+  overflow-x: clip;
+}
+.drawer.pin {
+  position: fixed;
+  top: -120px !important;
+}
+.drawer .px {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: min(330px, 88vw);
+  background: var(--card);
 }
 .drawer.open {
   display: block;
@@ -481,11 +495,13 @@ svg.i {
 .drawer .bk {
   position: absolute;
   inset: 0;
+  background: rgba(5, 8, 20, 0.55);
+  touch-action: none;
 }
 .drawer .pn {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: 120px;
+  bottom: 120px;
   inset-inline-start: 0;
   width: min(330px, 88vw);
   background: var(--card);
@@ -6386,7 +6402,7 @@ main {
 .side.gl a.on:hover {
   background: none;
 }
-.drawer .pn {
+.drawer :is(.pn, .px) {
   animation: slide 0.3s cubic-bezier(0.2, 0.8, 0.25, 1);
 }
 @keyframes slide {
@@ -6394,13 +6410,8 @@ main {
     transform: translateX(100%);
   }
 }
-@keyframes dim {
-  from {
-    background-color: rgba(5, 8, 20, 0);
-  }
-}
-.drawer {
-  animation: dim 0.24s ease;
+.drawer .bk {
+  animation: fade 0.24s ease;
 }
 .drawer.out {
   pointer-events: none;
@@ -8917,4 +8928,85 @@ details[open] > .sumx svg.i {
 }
 .adm > .stackg > .crumbs {
   margin-bottom: -14px;
+}
+
+/* ---------- القائمة اللي فوق في الجوال: قطعتين زجاج، والصفحة تبان بينهم ---------- */
+@media (max-width: 809px) {
+  .hd {
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    pointer-events: none;
+  }
+  .hd > .wrap {
+    justify-content: space-between;
+    padding: 0;
+  }
+  .hd > .pop {
+    top: 68px;
+    pointer-events: auto;
+  }
+  .hdm,
+  .hact {
+    display: flex;
+    align-items: center;
+    min-height: 58px;
+    padding: 0 8px;
+    pointer-events: auto;
+    border: 1px solid light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.16));
+    border-radius: 999px;
+    background: light-dark(rgba(255, 255, 255, 0.68), rgba(16, 22, 42, 0.64));
+    backdrop-filter: blur(20px) saturate(1.8);
+    box-shadow:
+      inset 0 1px 1px light-dark(rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.26)),
+      inset 0 -1px 1px light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.06)),
+      0 8px 26px light-dark(rgba(24, 34, 90, 0.16), rgba(0, 0, 0, 0.4));
+  }
+  .hdm {
+    gap: 4px;
+    padding-inline-end: 20px;
+  }
+  .hact {
+    gap: 0;
+  }
+  .hd .btn:not(.pri) {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+    color: var(--ink);
+  }
+  .hd .btn:not(.pri):active,
+  .hd .btn[aria-expanded="true"] {
+    background: light-dark(rgba(11, 16, 32, 0.08), rgba(255, 255, 255, 0.12));
+  }
+  .hd .btn {
+    border-radius: 999px;
+  }
+  .hdm .bell em {
+    top: 1px;
+    inset-inline-end: 0;
+  }
+}
+@media (max-width: 350px) {
+  .hdm {
+    padding-inline: 4px 14px;
+  }
+  .hact {
+    padding: 0 3px;
+  }
+}
+/* اللي مقفل الشفافية من إعدادات جواله، أو متصفحه ما يدعمها */
+@media (max-width: 809px) and (prefers-reduced-transparency: reduce) {
+  .hdm,
+  .hact {
+    background: var(--card);
+    backdrop-filter: none;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .hdm,
+  .hact {
+    background: var(--card);
+  }
 }

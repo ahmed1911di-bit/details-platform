@@ -31,9 +31,11 @@ export function burst(box: HTMLElement) {
 /** يقول للصفحة إن الدرس اكتمل الحين (زر تم، أو خلص الفيديو، أو سلّم الكويز) */
 export const cheer = (itemId: string) =>
   window.dispatchEvent(new CustomEvent("lesson-done", { detail: itemId }));
-const WELL = ["كفو عليك!", "ممتاز!", "بطل!", "ما شاء الله عليك!"];
+/** العبارة حسب مكانه في الخطة: بالبداية «كفو» و«شد حيلك» بالدور، وإذا عدّى نصها «هانت»، وقبل آخر خطوة «ما بقى شيء» */
+const well = (k: number, all: number) =>
+  all - k === 1 && k > 1 ? "ما بقى شيء! لا توقف" : k * 2 > all ? "هانت!" : k % 2 ? "كفو عليك!" : "شد حيلك!";
 /** تهنئة صغيرة تحت الشاشة لما يخلص خطوة من خطته. تبقى ظاهرة حتى لو انتقل للدرس اللي بعده */
-export function praise(text: string, k: number, big = false) {
+export function praise(text: string, k: number, all: number, big = false) {
   document.querySelector(".praise")?.remove();
   const e = document.createElement("div"),
     b = document.createElement("div"),
@@ -46,7 +48,7 @@ export function praise(text: string, k: number, big = false) {
   b.className = "chb";
   m.innerHTML =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-  h.textContent = big ? "خلصت الخطة كاملة!" : WELL[k % WELL.length];
+  h.textContent = big ? "خلصت الخطة كاملة!" : well(k, all);
   p.textContent = text;
   b.append(m);
   t.append(h, p);

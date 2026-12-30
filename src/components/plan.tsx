@@ -171,7 +171,12 @@ export function PlanView({
     clearTimeout(wait.current);
     wait.current = window.setTimeout(() => {
       setFill("");
-      praise(all === steps.length ? "بالتوفيق في اختبارك" : `خلصت «${s.title}»`, all, all === steps.length);
+      praise(
+        all === steps.length ? "بالتوفيق في اختبارك" : `خلصت «${s.title}»`,
+        all,
+        steps.length,
+        all === steps.length,
+      );
       wait.current = window.setTimeout(() => setHold(""), 1000);
     }, FILL);
   };

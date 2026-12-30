@@ -329,7 +329,8 @@ export default async function Lesson({ params, searchParams }: P) {
       : [],
     units = unitsOf(phases),
     // خطوته في الخطة: «شرح التشابتر الأول كامل»
-    inStep = phases.flatMap((p) => p.steps).find((k) => k.items.some((y) => y.id === id)),
+    allSteps = phases.flatMap((p) => p.steps),
+    inStep = allSteps.find((k) => k.items.some((y) => y.id === id)),
     ways = units.flatMap((k) => (k.item?.open ? [k.item] : [])),
     spot = ways.findIndex((k) => k.id === id),
     inPlan = plan && spot >= 0 ? plan.p : null,
@@ -458,6 +459,12 @@ export default async function Lesson({ params, searchParams }: P) {
                           href: `/plan/${inPlan.id}`,
                           step: inStep?.title ?? "",
                           last: !!inStep && inStep.items.every((k) => k.id === id || k.done),
+                          count: [
+                            allSteps.filter((s) =>
+                              s.items.length ? s.items.every((k) => k.id === id || k.done) : s.done,
+                            ).length,
+                            allSteps.length,
+                          ],
                           next: pn.next,
                         }
                       : undefined

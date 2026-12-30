@@ -31,6 +31,7 @@ export function LessonActions({
     href: string;
     step: string;
     /** آخر درس باقي في خطوته */ last: boolean;
+    /** كم خطوة تصير خالصة مع هذا الدرس، وكم في الخطة */ count: number[];
     next: Near;
   };
 }) {
@@ -81,7 +82,10 @@ export function LessonActions({
                 setD(true);
                 // التحديث يمسح المحفوظ من الصفحات، فالدرس اللي بعده والخطة يطلعون بالعدد الجديد
                 if (!(await run(() => call("done", { itemId, done: true })))) return setD(false);
-                if (plan.last && plan.step) praise(`خلصت «${plan.step}»`, itemId.charCodeAt(0));
+                if (plan.last && plan.step) {
+                  const [k, all] = plan.count;
+                  praise(k === all ? "بالتوفيق في اختبارك" : `خلصت «${plan.step}»`, k, all, k === all);
+                }
                 cheer(itemId);
                 if (n) go(e, n.href, -1);
               }}

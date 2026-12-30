@@ -5276,15 +5276,14 @@ button.pck {
   cursor: pointer;
 }
 @media (hover: hover) {
-  button.pck:hover {
-    border-color: var(--prit);
+  button.pck:not(.on):hover {
+    background: var(--card2);
   }
 }
 button.pck:active {
   transform: scale(0.9);
 }
 .pstep.nw > .pck {
-  border-color: var(--kc, var(--pri));
   color: var(--kt, var(--prit));
 }
 .pck.on {
@@ -8805,9 +8804,19 @@ button.hsn > svg.i {
 .bkpd .btn {
   flex: none;
 }
-/* الحلقة تبان على لون هادي */
-.pstep.nw > .pck.part:not(.on) {
-  border-color: var(--line);
+/* لون «وصلت هنا» حول الدائرة. لو شال العلامة، الحلقة الخضراء تنسحب أول وبعدها يطلع هو شوي شوي */
+.pck::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--kc, var(--pri));
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.pstep.nw > .pck:not(.part, .on)::after {
+  opacity: 1;
+  transition: opacity 0.5s 0.6s;
 }
 /* الصفحة تنفتح ورا القائمة وهي تنزاح: الرسمة تبدأ بعد ما تنزاح */
 .ptop.late .art rect {

@@ -53,14 +53,14 @@ export function praise(text: string, k: number, big = false) {
   e.append(b, t);
   document.body.append(e);
   burst(b);
-  setTimeout(
-    () => {
-      e.classList.add("bye");
-      setTimeout(() => e.remove(), 320);
-    },
-    big ? 5200 : 3400,
-  );
+  setTimeout(() => bye(e), big ? 5200 : 3400);
 }
+const bye = (e: Element) => {
+  e.classList.add("bye");
+  setTimeout(() => e.remove(), 320);
+};
+/** رجع شال العلامة: التهنئة ما لها داعي */
+export const unpraise = () => document.querySelectorAll(".praise").forEach(bye);
 const KEY = "cheered";
 type Data = {
   title: string;

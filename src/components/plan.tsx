@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { duration, minutesN, questionsN } from "@/lib/fmt";
 import { STEP_KINDS, splitTitle } from "@/lib/labels";
 import type { PItem, PStep as Base } from "@/lib/plan-view";
-import { praise } from "./cheer";
+import { praise, unpraise } from "./cheer";
 import { call, toast } from "./client";
 import { slideTo } from "./folds";
 import { goDown } from "./grow";
@@ -156,6 +156,13 @@ export function PlanView({
       ),
     );
     const ok = (x: PStep) => (x.items.length ? x.items.every((i) => v.has(i.id)) : v.has(x.key));
+    // شال العلامة: التهنئة تختفي، ولو كانت بتطلع بعد شوي ما تطلع
+    if (!on && was) {
+      clearTimeout(wait.current);
+      setFill("");
+      setHold("");
+      unpraise();
+    }
     if (!on || was || !ok(s)) return;
     // بالترتيب: الزر، ثم الخط ينزل للخطوة الجاية، ثم تنتقل «وصلت هنا»، ومعها التهنئة
     const all = steps.filter(ok).length;

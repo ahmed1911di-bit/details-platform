@@ -6507,9 +6507,17 @@ html[data-calm] #main :is(details, summary, summary *) {
 #main h2.rv.in {
   animation-name: fade;
 }
-h2.rv {
+/* الهامش ينقص بقد المسافة، عشان ما يتغير ارتفاع الصفحة (لو حدّثها يرجع لنفس المكان بالضبط) */
+#main h2.rv {
   padding-block: 0.2em 0.3em;
+  margin-top: -0.2em;
   margin-bottom: 0.2em;
+}
+#main > .hsec h2.rv {
+  margin-bottom: 0.4em;
+}
+#main .doc h2.rv {
+  margin-bottom: 0;
 }
 /* ملفات الحل: كل اكسرسايز لحاله */
 .exs {
@@ -9068,4 +9076,16 @@ body {
     height: 120px;
     background: var(--top);
   }
+}
+
+/* تحديث الصفحة وهو نازل فيها: reload-spot.tsx */
+html[data-re],
+html[data-re] body {
+  visibility: hidden;
+  background-color: var(--bg) !important;
+}
+html[data-rd] :is(*, *::before, *::after) {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
 }

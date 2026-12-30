@@ -265,6 +265,8 @@ const same = ({ e, r }: { e: HTMLElement; r: DOMRect }) => {
 };
 /** صفحة أو جزء جديد: سطر بعد سطر. هيكل التحميل يطلع مرة وحدة، والمحتوى يجي مكانه متدرج */
 const arrive = (l: Iterable<HTMLElement>, sk: boolean) => {
+  // حدّث الصفحة وهو نازل: كل شيء يطلع جاهز
+  if (document.documentElement.dataset.rd !== undefined) return;
   // جاي من القائمة: ننتظرها تنزاح، وبعدها تطلع الصفحة. حركتين فوق بعض تلخبط
   const wait = document.querySelector(".drawer") ? 200 : 0;
   const bones: HTMLElement[] = [],

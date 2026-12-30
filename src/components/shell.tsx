@@ -386,9 +386,22 @@ export function Header({
           else delete html.dataset.top;
         }
       };
+    // لو حدّث الصفحة يرجع لنفس المكان (reload-spot.tsx)
+    const keep = () => {
+      try {
+        const y = Math.round(scrollY - (Number(html.dataset.up) || 0));
+        sessionStorage.setItem("spot", JSON.stringify({ u: location.pathname + location.search, y }));
+      } catch {
+        /* بدون تخزين */
+      }
+    };
     f();
     addEventListener("scroll", f, { passive: true });
-    return () => removeEventListener("scroll", f);
+    addEventListener("pagehide", keep);
+    return () => {
+      removeEventListener("scroll", f);
+      removeEventListener("pagehide", keep);
+    };
   }, []);
   const first = courses[1]?.slug ?? courses[0]?.slug ?? "java-1";
   useEffect(() => {

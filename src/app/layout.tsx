@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
+import { Spot } from "@/components/reload-spot";
 import { Suspense, type ReactNode } from "react";
 import { Toaster } from "@/components/client";
 import { Motion } from "@/components/motion";
@@ -128,7 +129,8 @@ export default async function Root({ children }: { children: ReactNode }) {
       adminNav(),
       previewMode(),
     ]);
-  const theme = jar.get("theme")?.value,
+  const nonce = (await headers()).get("x-nonce") ?? undefined,
+    theme = jar.get("theme")?.value,
     // إذا تغير كلام الشريط يرجع يطلع حتى للي قفله
     barKey = createHash("sha1")
       .update(home.bar.text + home.bar.url)
@@ -145,6 +147,7 @@ export default async function Root({ children }: { children: ReactNode }) {
       suppressHydrationWarning
     >
       <body>
+        <Spot nonce={nonce} />
         <a className="skip" href="#main">
           انتقل للمحتوى
         </a>
@@ -244,6 +247,7 @@ export default async function Root({ children }: { children: ReactNode }) {
           <NavProgress />
         </Suspense>
         <Toaster />
+        <Spot nonce={nonce} end />
       </body>
     </html>
   );
